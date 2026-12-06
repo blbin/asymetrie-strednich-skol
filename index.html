@@ -78,11 +78,36 @@
             </div>
 
             <div class="control-group control-narrow">
-              <label for="explorer-year" class="field-label">Ročník (1. kolo)</label>
+              <div class="label-with-tip">
+                <label for="explorer-year" class="field-label">Ročník</label>
+                <button
+                  type="button"
+                  class="tip-btn"
+                  data-tip="Jednotlivé ročníky 2024–2026 nebo souhrn 2024–2026, který sčítá 3 nezávislé generace uchazečů bez dvojího započtení a vyhlazuje roční výkyvy. Karty ukazatelů vpravo zůstávají ukotvené na 1. kole 2026."
+                  aria-label="Vysvětlení výběru ročníků"
+                >?</button>
+              </div>
               <select id="explorer-year">
                 <option value="2026" selected>2026</option>
                 <option value="2025">2025</option>
                 <option value="2024">2024</option>
+                <option value="ALL">2024–2026 (souhrn)</option>
+              </select>
+            </div>
+
+            <div class="control-group control-narrow">
+              <div class="label-with-tip">
+                <label for="explorer-round" class="field-label">Kolo</label>
+                <button
+                  type="button"
+                  class="tip-btn"
+                  data-tip="1. kolo (cca 156 tis. uchazečů) vs. 2. kolo (cca 13 tis. uchazečů s vyšším podílem soukromých škol). 1. a 2. kolo se nesčítají, protože ve 2. kole se hlásí zčásti titíž žáci. 3. a další kola neprobíhají přes DiPSy."
+                  aria-label="Vysvětlení kol přijímacího řízení"
+                >?</button>
+              </div>
+              <select id="explorer-round">
+                <option value="1" selected>1. kolo</option>
+                <option value="2">2. kolo</option>
               </select>
             </div>
 
@@ -134,19 +159,45 @@
                 Přepínáním ročníku 2024–2026 lze sledovat stabilitu směrů realizovaného kapacitního přelivu (Vrstva 2) napříč ČR.
               </p>
             </div>
-            <div class="control-group control-narrow">
-              <label for="flows-year" class="field-label">Ročník toků</label>
-              <select id="flows-year">
-                <option value="2026" selected>2026</option>
-                <option value="2025">2025</option>
-                <option value="2024">2024</option>
-              </select>
+            <div class="filter-inline">
+              <div class="control-group control-narrow">
+                <div class="label-with-tip">
+                  <label for="flows-year" class="field-label">Ročník toků</label>
+                  <button
+                    type="button"
+                    class="tip-btn"
+                    data-tip="Přepíná jednotlivé ročníky nebo kumulativní souhrn 2024–2026 napříč Sankey diagramem, bilancí 14 krajů i tabulkou mezikrajských koridorů."
+                    aria-label="Vysvětlení ročníku toků"
+                  >?</button>
+                </div>
+                <select id="flows-year">
+                  <option value="2026" selected>2026</option>
+                  <option value="2025">2025</option>
+                  <option value="2024">2024</option>
+                  <option value="ALL">2024–2026 (souhrn)</option>
+                </select>
+              </div>
+              <div class="control-group control-narrow">
+                <div class="label-with-tip">
+                  <label for="flows-round" class="field-label">Kolo</label>
+                  <button
+                    type="button"
+                    class="tip-btn"
+                    data-tip="Přepíná mezi 1. kolem a 2. kolem přijímacího řízení. 3. a další kola neprobíhají centrálně přes DiPSy."
+                    aria-label="Vysvětlení kola přijímacího řízení"
+                  >?</button>
+                </div>
+                <select id="flows-round">
+                  <option value="1" selected>1. kolo</option>
+                  <option value="2">2. kolo</option>
+                </select>
+              </div>
             </div>
           </div>
 
           <div class="panel-block">
             <h3 class="block-title">
-              Mezioborový Sankey diagram realizovaného přelivu (Top 22 toků, Vrstva 2)
+              <span id="sankey-title">Mezioborový Sankey diagram realizovaného přelivu (Top 22 toků, Vrstva 2)</span>
               <button
                 type="button"
                 class="tip-btn"
@@ -159,11 +210,11 @@
 
           <div class="two-col-grid">
             <div class="panel-block">
-              <h3 class="block-title">Čistá mezikrajská bilance všech 14 krajů (2026, 1. kolo)</h3>
+              <h3 class="block-title" id="regions-balance-title">Čistá mezikrajská bilance všech 14 krajů (2026, 1. kolo)</h3>
               <div id="chart-regions-balance" class="chart-medium"></div>
             </div>
             <div class="panel-block">
-              <h3 class="block-title">Nejsilnější mezikrajské koridory (Vrstva 2)</h3>
+              <h3 class="block-title" id="corridors-title">Nejsilnější mezikrajské koridory (Vrstva 2)</h3>
               <div class="table-scroll">
                 <table class="data-table" id="corridors-table">
                   <thead>
@@ -334,6 +385,19 @@
           </div>
 
           <div class="panel-block">
+            <div class="map-focus-bar">
+              <div class="search-box map-focus-search">
+                <input
+                  id="map-school-search"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="Zvýraznit školu na mapě (název, město nebo REDIZO)…"
+                  aria-label="Zvýraznit školu na mapě"
+                />
+                <div id="map-search-results" class="search-dropdown" hidden></div>
+              </div>
+              <div id="map-focus-status" class="map-focus-status" hidden></div>
+            </div>
             <div class="map-status-bar">
               <span id="map-filter-summary" class="map-filter-summary"></span>
               <button type="button" id="map-reset-filters" class="reset-filter-btn" hidden>Zrušit filtry</button>
@@ -883,6 +947,18 @@
                 <div class="guide-card-title">Jak číst projekci 2035 (fixní kapacity)</div>
                 <p class="guide-card-body">
                   Stres-test DA nepředpovídá administrativní rušení tříd – ukazuje, co by se stalo v roce 2035 při zachování dnešních kapacit oborů a preferencí uchazečů. Slouží jako systém včasného varování pro zřizovatele a vedení škol.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Víceletá gymnázia (5./7. r.) a učební obory (H/E)</div>
+                <p class="guide-card-body">
+                  Šestiletá a osmiletá gymnázia (319 škol) mají v <em>Krajích a oborech</em> samostatnou kategorii a ve stres-testu vlastní simulace na věcích 11 a 13 let; u smíšených škol jsou všechny toky sjednoceny pod jedno REDIZO. Učební obory H/E samy JPZ neskládají (v tabulce mají —), ale 405 z 490 těchto škol se zobrazuje na <em>Mapě pozic</em> díky uchazečům přelitým z maturitní 1. priority se skórem JPZ.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">2. kolo a víceletý souhrn (2024–2026)</div>
+                <p class="guide-card-body">
+                  Přepínač kola odděluje 1. kolo a 2. kolo, protože ve 2. kole se hlásí zčásti titíž neúspěšní uchazeči a jejich sečtení by vedlo ke dvojímu započtení (3. a další kola neprobíhají přes DiPSy). Souhrn 2024–2026 naopak přesně sčítá 3 nezávislé ročníky ze surových dat bez ztráty slabších hran a vyhlazuje meziroční šum.
                 </p>
               </div>
             </div>

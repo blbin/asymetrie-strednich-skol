@@ -1,5 +1,18 @@
 export type LayerKey = "PRELIV_REALIZOVANY" | "PRELIV_PREFERENCE" | "PRELIV_VYSAVANI";
-export type YearKey = "2024" | "2025" | "2026";
+export type YearKey = "2024" | "2025" | "2026" | "ALL";
+export type RoundKey = "1" | "2";
+
+export interface KrajBalanceRow {
+  k: string;
+  exp: number;
+  imp: number;
+  bal: number;
+}
+
+export type ExtendedEdgesData = Record<
+  RoundKey,
+  Partial<Record<YearKey, Record<LayerKey, EdgeTuple[]>>>
+>;
 
 export interface KkovCatalogItem {
   k: string;
@@ -193,8 +206,11 @@ export interface AppData {
     nizka: number[];
     vysoka: number[];
   };
-  kraj_flows: Record<YearKey, FlowItem[]>;
-  kkov_flows: Record<YearKey, FlowItem[]>;
+  kraj_flows: Partial<Record<YearKey, FlowItem[]>>;
+  kkov_flows: Partial<Record<YearKey, FlowItem[]>>;
+  kraj_flows_ext?: Record<RoundKey, Record<YearKey, FlowItem[]>>;
+  kkov_flows_ext?: Record<RoundKey, Record<YearKey, FlowItem[]>>;
+  kraj_balance_ext?: Record<RoundKey, Record<YearKey, KrajBalanceRow[]>>;
   schools: SchoolRecord[];
-  edges: Record<YearKey, Record<LayerKey, EdgeTuple[]>>;
+  edges: Partial<Record<YearKey, Record<LayerKey, EdgeTuple[]>>>;
 }

@@ -1,4 +1,4 @@
-import type { LayerKey, YearKey } from "./types.ts";
+import type { LayerKey, RoundKey, YearKey } from "./types.ts";
 
 export type TabId = "explorer" | "regions" | "map" | "stresstest" | "guide";
 export type HistoryMode = "push" | "replace" | "none";
@@ -8,12 +8,15 @@ export interface AppUrlState {
   school: string;
   layer: LayerKey;
   year: YearKey;
+  round: RoundKey;
   flowsYear: YearKey;
+  flowsRound: RoundKey;
   mapRegion: string;
   mapFounder: string;
   mapArch: string;
   mapSector: string;
   mapKkov: string;
+  mapFocus: string;
   stressYear: number;
 }
 
@@ -22,17 +25,21 @@ export const DEFAULT_STATE: AppUrlState = {
   school: "600005542",
   layer: "PRELIV_REALIZOVANY",
   year: "2026",
+  round: "1",
   flowsYear: "2026",
+  flowsRound: "1",
   mapRegion: "ALL",
   mapFounder: "ALL",
   mapArch: "ALL",
   mapSector: "ALL",
   mapKkov: "ALL",
+  mapFocus: "",
   stressYear: 2035,
 };
 
 const VALID_TABS = new Set<TabId>(["explorer", "regions", "map", "stresstest", "guide"]);
-const VALID_YEARS = new Set<YearKey>(["2024", "2025", "2026"]);
+const VALID_YEARS = new Set<YearKey>(["2024", "2025", "2026", "ALL"]);
+const VALID_ROUNDS = new Set<RoundKey>(["1", "2"]);
 
 const LAYER_TO_SLUG: Record<LayerKey, string> = {
   PRELIV_REALIZOVANY: "realizovany",
@@ -86,8 +93,17 @@ const SLUG_TO_ARCH: Record<string, string> = {
 };
 
 function parseYearKey(raw: string | null, fallback: YearKey): YearKey {
-  if (raw && VALID_YEARS.has(raw as YearKey)) {
-    return raw as YearKey;
+  if (!raw) return fallback;
+  const normalized = raw.toLowerCase() === "all" ? "ALL" : raw;
+  if (VALID_YEARS.has(normalized as YearKey)) {
+    return normalized as YearKey;
+  }
+  return fallback;
+}
+
+function parseRoundKey(raw: string | null, fallback: RoundKey): RoundKey {
+  if (raw && VALID_ROUNDS.has(raw as RoundKey)) {
+    return raw as RoundKey;
   }
   return fallback;
 }
@@ -123,11 +139,17 @@ export function parseUrlState(
     rawLayer && SLUG_TO_LAYER[rawLayer] ? SLUG_TO_LAYER[rawLayer] : DEFAULT_STATE.layer;
 
   const rawYear = params.get("year");
+  const rawRound = params.get("round");
   const year = tab === "explorer" ? parseYearKey(rawYear, DEFAULT_STATE.year) : DEFAULT_STATE.year;
+  const round = tab === "explorer" ? parseRoundKey(rawRound, DEFAULT_STATE.round) : DEFAULT_STATE.round;
   const flowsYear =
     tab === "regions"
       ? parseYearKey(rawYear ?? params.get("flowsYear"), DEFAULT_STATE.flowsYear)
       : parseYearKey(params.get("flowsYear"), DEFAULT_STATE.flowsYear);
+  const flowsRound =
+    tab === "regions"
+      ? parseRoundKey(rawRound ?? params.get("flowsRound"), DEFAULT_STATE.flowsRound)
+      : parseRoundKey(params.get("flowsRound"), DEFAULT_STATE.flowsRound);
   const stressYear =
     tab === "stresstest"
       ? parseStressYear(rawYear ?? params.get("stressYear"), DEFAULT_STATE.stressYear)
@@ -155,17 +177,24 @@ export function parseUrlState(
   const mapKkov =
     rawKkov && validKkovCodes.has(rawKkov) ? rawKkov : DEFAULT_STATE.mapKkov;
 
+  const rawFocus = params.get("focus");
+  const mapFocus =
+    rawFocus && validSchoolIds.has(rawFocus) ? rawFocus : DEFAULT_STATE.mapFocus;
+
   return {
     tab,
     school,
     layer,
     year,
+    round,
     flowsYear,
+    flowsRound,
     mapRegion,
     mapFounder,
     mapArch,
     mapSector,
     mapKkov,
+    mapFocus,
     stressYear,
   };
 }
@@ -181,12 +210,18 @@ export function serializeUrlState(state: AppUrlState): string {
       params.set("layer", LAYER_TO_SLUG[state.layer] ?? state.layer);
     }
     if (state.year !== DEFAULT_STATE.year) {
-      params.set("year", state.year);
+      params.set("year", state.year === "ALL" ? "all" : state.year);
+    }
+    if (state.round !== DEFAULT_STATE.round) {
+      params.set("round", state.round);
     }
   } else if (state.tab === "regions") {
     params.set("tab", "regions");
     if (state.flowsYear !== DEFAULT_STATE.flowsYear) {
-      params.set("year", state.flowsYear);
+      params.set("year", state.flowsYear === "ALL" ? "all" : state.flowsYear);
+    }
+    if (state.flowsRound !== DEFAULT_STATE.flowsRound) {
+      params.set("round", state.flowsRound);
     }
   } else if (state.tab === "map") {
     params.set("tab", "map");
@@ -204,6 +239,9 @@ export function serializeUrlState(state: AppUrlState): string {
     }
     if (state.mapKkov !== DEFAULT_STATE.mapKkov) {
       params.set("kkov", state.mapKkov);
+    }
+    if (state.mapFocus !== DEFAULT_STATE.mapFocus) {
+      params.set("focus", state.mapFocus);
     }
   } else if (state.tab === "stresstest") {
     params.set("tab", "stresstest");
