@@ -319,6 +319,23 @@
               </p>
             </div>
             <div class="filter-inline">
+              <div class="control-group control-narrow">
+                <div class="label-with-tip">
+                  <label for="map-year" class="field-label">Ročník (1. kolo)</label>
+                  <button
+                    type="button"
+                    class="tip-btn"
+                    data-tip="Přepíná NSI, příchozí JPZ, archetyp, hranici mediánu JPZ i nabízené obory podle zvoleného ročníku 1. kola (nebo 3letého souhrnu 2024–2026)."
+                    aria-label="Vysvětlení ročníku v Mapě pozic škol"
+                  >?</button>
+                </div>
+                <select id="map-year">
+                  <option value="2026" selected>2026</option>
+                  <option value="2025">2025</option>
+                  <option value="2024">2024</option>
+                  <option value="ALL">2024–2026 (souhrn)</option>
+                </select>
+              </div>
               <div class="control-group">
                 <label for="map-region" class="field-label">Kraj</label>
                 <select id="map-region">

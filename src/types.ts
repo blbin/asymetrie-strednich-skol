@@ -9,12 +9,14 @@ export interface KrajBalanceRow {
   bal: number;
 }
 
-/** [kap, prij, dep_pct, nsi, jpz_in] */
+/** [kap, prij, dep_pct, nsi, jpz_in, ro_ri_tot, arch_idx] */
 export type SchoolPeriodStatsTuple = [
   number | null,
   number | null,
   number | null,
   number | null,
+  number | null,
+  number,
   number | null,
 ];
 
@@ -23,7 +25,9 @@ export interface ExtendedEdgesData {
   "2"?: Partial<Record<YearKey, Record<LayerKey, EdgeTuple[]>>>;
   school_stats?: Record<RoundKey, Partial<Record<YearKey, Record<string, SchoolPeriodStatsTuple>>>>;
   school_fields?: Partial<Record<YearKey, Record<string, SchoolFieldTuple[]>>>;
+  median_jpz_by_year?: Partial<Record<YearKey, number>>;
   kkov_names_extra?: Record<string, string>;
+  kkov_meta_extra?: Record<string, [string, string]>;
 }
 
 export interface KkovCatalogItem {

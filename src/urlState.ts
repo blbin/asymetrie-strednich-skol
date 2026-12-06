@@ -11,6 +11,7 @@ export interface AppUrlState {
   round: RoundKey;
   flowsYear: YearKey;
   flowsRound: RoundKey;
+  mapYear: YearKey;
   mapRegion: string;
   mapFounder: string;
   mapArch: string;
@@ -28,6 +29,7 @@ export const DEFAULT_STATE: AppUrlState = {
   round: "1",
   flowsYear: "2026",
   flowsRound: "1",
+  mapYear: "2026",
   mapRegion: "ALL",
   mapFounder: "ALL",
   mapArch: "ALL",
@@ -150,6 +152,10 @@ export function parseUrlState(
     tab === "regions"
       ? parseRoundKey(rawRound ?? params.get("flowsRound"), DEFAULT_STATE.flowsRound)
       : parseRoundKey(params.get("flowsRound"), DEFAULT_STATE.flowsRound);
+  const mapYear =
+    tab === "map"
+      ? parseYearKey(rawYear ?? params.get("mapYear"), DEFAULT_STATE.mapYear)
+      : parseYearKey(params.get("mapYear"), DEFAULT_STATE.mapYear);
   const stressYear =
     tab === "stresstest"
       ? parseStressYear(rawYear ?? params.get("stressYear"), DEFAULT_STATE.stressYear)
@@ -189,6 +195,7 @@ export function parseUrlState(
     round,
     flowsYear,
     flowsRound,
+    mapYear,
     mapRegion,
     mapFounder,
     mapArch,
@@ -225,6 +232,9 @@ export function serializeUrlState(state: AppUrlState): string {
     }
   } else if (state.tab === "map") {
     params.set("tab", "map");
+    if (state.mapYear !== DEFAULT_STATE.mapYear) {
+      params.set("year", state.mapYear === "ALL" ? "all" : state.mapYear);
+    }
     if (state.mapRegion !== DEFAULT_STATE.mapRegion) {
       params.set("region", state.mapRegion);
     }

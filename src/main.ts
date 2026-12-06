@@ -22,6 +22,14 @@ import {
   type TabId,
 } from "./urlState";
 
+const ARCH_ORDER = [
+  "Gravitační tahoun",
+  "Elitní sběrač přelivu",
+  "Smíšený / přestupní uzel",
+  "Stabilní lokální jádro",
+  "Záchranná síť",
+] as const;
+
 const ARCHETYPE_COLORS: Record<string, string> = {
   "Gravitační tahoun": "#0F4C5C",
   "Elitní sběrač přelivu": "#2B7A78",
@@ -95,6 +103,7 @@ let currentYear: YearKey = DEFAULT_STATE.year;
 let currentRound: RoundKey = DEFAULT_STATE.round;
 let flowsYear: YearKey = DEFAULT_STATE.flowsYear;
 let flowsRound: RoundKey = DEFAULT_STATE.flowsRound;
+let mapYear: YearKey = DEFAULT_STATE.mapYear;
 let mapRegion: string = DEFAULT_STATE.mapRegion;
 let mapFounder: string = DEFAULT_STATE.mapFounder;
 let mapArch: string = DEFAULT_STATE.mapArch;
@@ -216,6 +225,7 @@ function getCurrentUrlState(): AppUrlState {
     round: currentRound,
     flowsYear,
     flowsRound,
+    mapYear,
     mapRegion,
     mapFounder,
     mapArch,
@@ -233,7 +243,8 @@ function syncDocumentTitle(): void {
   } else if (currentTab === "regions") {
     document.title = `Kraje a obory (${formatPeriodLabel(flowsYear, flowsRound)}) · ${BASE_TITLE}`;
   } else if (currentTab === "map") {
-    document.title = `Mapa pozic škol · ${BASE_TITLE}`;
+    const myLbl = mapYear === "ALL" ? "2024–2026" : mapYear;
+    document.title = `Mapa pozic škol (${myLbl}) · ${BASE_TITLE}`;
   } else if (currentTab === "stresstest") {
     document.title = `Stres-test 2026–${stressYear} · ${BASE_TITLE}`;
   } else {
@@ -284,6 +295,9 @@ function syncControlsFromState(): void {
   const flowsRoundEl = document.getElementById("flows-round") as HTMLSelectElement | null;
   if (flowsRoundEl) flowsRoundEl.value = flowsRound;
 
+  const mapYearEl = document.getElementById("map-year") as HTMLSelectElement | null;
+  if (mapYearEl) mapYearEl.value = mapYear;
+
   const mapRegionEl = document.getElementById("map-region") as HTMLSelectElement | null;
   if (mapRegionEl) mapRegionEl.value = mapRegion;
 
@@ -313,18 +327,89 @@ function syncControlsFromState(): void {
   if (sliderLbl) sliderLbl.textContent = String(stressYear);
 }
 
-function schoolMatchesSector(s: SchoolRecord, sector: string): boolean {
-  if (sector === "ALL") return true;
-  const fields = s.f;
-  if (fields && fields.length > 0) {
-    return fields.some((t) => kkovByCode.get(t[0])?.m === sector);
-  }
-  return s.sec === sector;
+interface SchoolYearView {
+  school: SchoolRecord;
+  kap: number;
+  prij: number;
+  dep: number;
+  nsi: number;
+  jpz_i: number | null;
+  ro_ri: number;
+  arch: string;
+  fields: SchoolFieldTuple[];
 }
 
-function schoolMatchesKkov(s: SchoolRecord, kkov: string): boolean {
+function getKkovName(code: string): string {
+  return (
+    kkovByCode.get(code)?.n ??
+    extendedEdges?.kkov_meta_extra?.[code]?.[0] ??
+    extendedEdges?.kkov_names_extra?.[code] ??
+    code
+  );
+}
+
+function getKkovMacro(code: string): string | undefined {
+  return kkovByCode.get(code)?.m ?? extendedEdges?.kkov_meta_extra?.[code]?.[1];
+}
+
+function resolveSchoolYearView(s: SchoolRecord, year: YearKey): SchoolYearView {
+  if (year === "2026") {
+    return {
+      school: s,
+      kap: s.kap,
+      prij: s.prij,
+      dep: s.dep,
+      nsi: s.nsi,
+      jpz_i: s.jpz_i,
+      ro_ri: s.ro + s.ri,
+      arch: s.arch,
+      fields: s.f ?? [],
+    };
+  }
+  const st = extendedEdges?.school_stats?.["1"]?.[year]?.[s.id];
+  const fields = extendedEdges?.school_fields?.[year]?.[s.id] ?? [];
+  if (!st) {
+    return {
+      school: s,
+      kap: s.kap,
+      prij: s.prij,
+      dep: s.dep,
+      nsi: s.nsi,
+      jpz_i: s.jpz_i,
+      ro_ri: s.ro + s.ri,
+      arch: s.arch,
+      fields,
+    };
+  }
+  const archIdx = st[6];
+  const arch =
+    archIdx !== null && archIdx >= 0 && archIdx < ARCH_ORDER.length
+      ? ARCH_ORDER[archIdx]
+      : s.arch;
+  return {
+    school: s,
+    kap: st[0] ?? 0,
+    prij: st[1] ?? 0,
+    dep: st[2] ?? 0,
+    nsi: st[3] ?? 0,
+    jpz_i: st[4],
+    ro_ri: st[5],
+    arch,
+    fields,
+  };
+}
+
+function viewMatchesSector(v: SchoolYearView, sector: string): boolean {
+  if (sector === "ALL") return true;
+  if (v.fields.length > 0) {
+    return v.fields.some((t) => getKkovMacro(t[0]) === sector);
+  }
+  return v.school.sec === sector;
+}
+
+function viewMatchesKkov(v: SchoolYearView, kkov: string): boolean {
   if (kkov === "ALL") return true;
-  return (s.f ?? []).some((t) => t[0] === kkov);
+  return v.fields.some((t) => t[0] === kkov);
 }
 
 function populateKkovSelect(sectorFilter: string): void {
@@ -383,6 +468,7 @@ function applyUrlState(state: AppUrlState): void {
   currentRound = state.round;
   flowsYear = state.flowsYear;
   flowsRound = state.flowsRound;
+  mapYear = state.mapYear;
   mapRegion = state.mapRegion;
   mapFounder = state.mapFounder;
   mapArch = state.mapArch;
@@ -686,10 +772,18 @@ function renderInspector(
         : extendedEdges?.school_fields?.[currentYear]?.[s.id] ?? [];
   }
 
+  const archIdx = baseR1Stats?.[6] ?? null;
+  const activeArch =
+    currentYear === "2026"
+      ? s.arch
+      : archIdx !== null && archIdx >= 0 && archIdx < ARCH_ORDER.length
+        ? ARCH_ORDER[archIdx]
+        : s.arch;
+
   const archTagClass =
-    s.arch === "Gravitační tahoun" || s.arch === "Elitní sběrač přelivu"
+    activeArch === "Gravitační tahoun" || activeArch === "Elitní sběrač přelivu"
       ? "tag-teal"
-      : s.arch === "Záchranná síť"
+      : activeArch === "Záchranná síť"
       ? "tag-terra"
       : "tag-amber";
 
@@ -756,7 +850,7 @@ function renderInspector(
               ${activeFields
                 .map(([code, forma, delka, kap, prij, jpz]) => {
                   const catItem = kkovByCode.get(code);
-                  const fname = catItem?.n ?? extendedEdges?.kkov_names_extra?.[code] ?? code;
+                  const fname = getKkovName(code);
                   const formLbl = FORMA_LABELS[forma] ?? forma;
                   const codeBadge = catItem
                     ? `<button type="button" class="kkov-filter-btn" data-filter-kkov="${esc(code)}" title="Filtrovat tento obor v Mapě pozic škol">${esc(code)}</button>`
@@ -784,10 +878,18 @@ function renderInspector(
         ? `<p class="section-desc">Načítání oborů pro ${esc(yearLbl)}…</p>`
         : `<p class="section-desc">Škola v 1. kole ${esc(yearLbl)} neotevírala obory.</p>`;
 
-  const archTip = ARCHETYPE_TIPS[s.arch] ?? "";
+  const archTip = ARCHETYPE_TIPS[activeArch] ?? "";
+  const activeMed =
+    currentYear === "2026"
+      ? appData?.meta.median_real_in_jpz
+      : extendedEdges?.median_jpz_by_year?.[currentYear];
+  const archTipFull =
+    archTip && activeMed !== undefined && currentYear !== "2026"
+      ? `${archTip} (Za ${yearLbl} · 1. kolo; medián příchozího JPZ = ${fmtNum(activeMed, 1, " %")}.)`
+      : archTip;
   const scopeNoteHtml =
     currentRound === "2"
-      ? `<p class="inspector-scope-note">Ve 2. kole se přepínají síť, toky, NSI a JPZ přelivu; kapacity, P2+ a obory odpovídají 1. kolu období <strong>${esc(yearLbl)}</strong>.</p>`
+      ? `<p class="inspector-scope-note">Ve 2. kole se přepínají síť, toky, NSI a JPZ přelivu; kapacity, P2+, archetyp a obory odpovídají 1. kolu období <strong>${esc(yearLbl)}</strong>.</p>`
       : "";
   const r1Suffix = currentRound === "2" ? " · 1. k." : "";
   const capacityStr =
@@ -799,7 +901,7 @@ function renderInspector(
     <h2 class="inspector-title">${esc(s.n)}</h2>
     <p class="inspector-sub">REDIZO ${esc(s.id)}${s.u ? ` · ${esc(s.u)}, ` : " · "}${esc(s.ob)} (ORP ${esc(s.orp)}) · ${esc(s.kn)}</p>
     <div class="badge-row">
-      <span class="tag-pill ${archTagClass}"${archTip ? ` data-tip="${esc(archTip)}" tabindex="0"` : ""}>${esc(s.arch)}</span>
+      <span class="tag-pill ${archTagClass}"${archTipFull ? ` data-tip="${esc(archTipFull)}" tabindex="0"` : ""}>${esc(activeArch)}</span>
       <span class="tag-pill">${esc(s.z)}</span>
       <span class="tag-pill">${esc(s.sec)}</span>
       <span class="tag-pill" data-tip="Funkční spádová komunita škol odvozená algoritmem Leiden v Neo4j GDS z preferenčních vazeb uchazečů (v ČR celkem 13 komunit)." tabindex="0">Leiden #${s.comm >= 0 ? s.comm : "—"}</span>
@@ -913,10 +1015,11 @@ function renderInspector(
     btn.addEventListener("click", () => {
       const code = btn.dataset.filterKkov;
       if (!code) return;
+      mapYear = currentYear;
       mapRegion = "ALL";
       mapFounder = "ALL";
       mapArch = "ALL";
-      mapSector = kkovByCode.get(code)?.m ?? "ALL";
+      mapSector = getKkovMacro(code) ?? "ALL";
       mapKkov = code;
       syncControlsFromState();
       selectTab("map", "push");
@@ -1190,24 +1293,50 @@ function renderScatterMap(): void {
     });
   }
 
+  const summaryEl = document.getElementById("map-filter-summary");
+  if (mapYear !== "2026" && !extendedEdges) {
+    if (!extendedEdgesFailed) {
+      const yrLbl = mapYear === "ALL" ? "2024–2026" : mapYear;
+      if (summaryEl) {
+        summaryEl.textContent = `Načítání dat Mapy pozic pro období ${yrLbl}…`;
+      }
+      ensureExtendedEdges().then((ext) => {
+        if (!ext) {
+          if (summaryEl) summaryEl.textContent = `Nepodařilo se načíst data pro ${yrLbl}.`;
+          return;
+        }
+        if (currentTab === "map") renderScatterMap();
+      });
+      return;
+    }
+  }
+
+  const yrFilter = mapYear !== "2026" && !extendedEdges ? "2026" : mapYear;
+  const yrLabel = yrFilter === "ALL" ? "2024–2026" : yrFilter;
+  const activeMedianJpz =
+    yrFilter === "2026"
+      ? data.meta.median_real_in_jpz
+      : extendedEdges?.median_jpz_by_year?.[yrFilter] ?? data.meta.median_real_in_jpz;
+
   const regFilter = mapRegion;
   const founderFilter = mapFounder;
   const archFilter = mapArch;
   const sectorFilter = mapSector;
   const kkovFilter = mapKkov;
 
-  const matchingOffer = data.schools.filter((s) => {
-    if (regFilter !== "ALL" && s.kk !== regFilter) return false;
-    if (founderFilter !== "ALL" && s.z !== founderFilter) return false;
-    if (archFilter !== "ALL" && s.arch !== archFilter) return false;
-    if (!schoolMatchesSector(s, sectorFilter)) return false;
-    if (!schoolMatchesKkov(s, kkovFilter)) return false;
+  const views = data.schools.map((s) => resolveSchoolYearView(s, yrFilter));
+
+  const matchingOffer = views.filter((v) => {
+    if (regFilter !== "ALL" && v.school.kk !== regFilter) return false;
+    if (founderFilter !== "ALL" && v.school.z !== founderFilter) return false;
+    if (archFilter !== "ALL" && v.arch !== archFilter) return false;
+    if (!viewMatchesSector(v, sectorFilter)) return false;
+    if (!viewMatchesKkov(v, kkovFilter)) return false;
     return true;
   });
 
-  const filtered = matchingOffer.filter((s) => s.ro + s.ri >= 5 && s.jpz_i !== null);
+  const filtered = matchingOffer.filter((v) => v.ro_ri >= 5 && v.jpz_i !== null);
 
-  const summaryEl = document.getElementById("map-filter-summary");
   if (summaryEl) {
     const activeKkov = kkovFilter !== "ALL" ? kkovByCode.get(kkovFilter) : undefined;
     const scopeLabel = activeKkov
@@ -1217,9 +1346,9 @@ function renderScatterMap(): void {
         : "";
     const extraCount =
       filtered.length < matchingOffer.length
-        ? ` z ${fmtNum(matchingOffer.length, 0)} splňujících (graf zobrazuje školy s ≥ 5 přelivy a platným JPZ)`
+        ? ` z ${fmtNum(matchingOffer.length, 0)} splňujících (školy s ≥ 5 přelivy a platným JPZ)`
         : " (školy s ≥ 5 přelivy a platným JPZ)";
-    summaryEl.textContent = `Zobrazeno ${fmtNum(filtered.length, 0)} škol${extraCount}${scopeLabel}`;
+    summaryEl.textContent = `${yrLabel} · Zobrazeno ${fmtNum(filtered.length, 0)} škol${extraCount} · medián JPZ ${fmtNum(activeMedianJpz, 1, " %")}${scopeLabel}`;
   }
 
   const resetBtn = document.getElementById("map-reset-filters") as HTMLButtonElement | null;
@@ -1234,10 +1363,9 @@ function renderScatterMap(): void {
   }
 
   const focusedSchool = mapFocus ? schoolById.get(mapFocus) : undefined;
-  const focusEligible = focusedSchool
-    ? focusedSchool.ro + focusedSchool.ri >= 5 && focusedSchool.jpz_i !== null
-    : false;
-  const focusInFiltered = focusedSchool ? filtered.some((s) => s.id === focusedSchool.id) : false;
+  const focusedView = focusedSchool ? resolveSchoolYearView(focusedSchool, yrFilter) : undefined;
+  const focusEligible = focusedView ? focusedView.ro_ri >= 5 && focusedView.jpz_i !== null : false;
+  const focusInFiltered = focusedView ? filtered.some((v) => v.school.id === focusedView.school.id) : false;
 
   const focusStatusEl = document.getElementById("map-focus-status");
   if (focusStatusEl) {
@@ -1249,7 +1377,7 @@ function renderScatterMap(): void {
       focusStatusEl.classList.add("is-warning");
       if (!focusEligible) {
         focusStatusEl.innerHTML = `
-          <span><strong>${esc(formatSchoolLabel(focusedSchool))}</strong> se v mapě nezobrazuje (má méně než 5 přelivů nebo chybí příchozí JPZ).</span>
+          <span><strong>${esc(formatSchoolLabel(focusedSchool))}</strong> se v mapě pro ${esc(yrLabel)} nezobrazuje (má méně než 5 přelivů nebo chybí příchozí JPZ).</span>
           <button type="button" class="focus-action-btn" data-focus-open="${esc(focusedSchool.id)}">Otevřít v Průzkumníku →</button>
           <button type="button" class="focus-clear-btn" data-focus-clear>Zrušit</button>
         `;
@@ -1263,6 +1391,8 @@ function renderScatterMap(): void {
       }
 
       focusStatusEl.querySelector<HTMLButtonElement>("[data-focus-open]")?.addEventListener("click", () => {
+        currentYear = yrFilter;
+        currentRound = "1";
         selectSchool(focusedSchool.id, { switchToExplorer: true, historyMode: "push" });
       });
       focusStatusEl.querySelector<HTMLButtonElement>("[data-focus-clear]")?.addEventListener("click", () => {
@@ -1284,25 +1414,18 @@ function renderScatterMap(): void {
     }
   }
 
-  const archOrder = [
-    "Gravitační tahoun",
-    "Elitní sběrač přelivu",
-    "Smíšený / přestupní uzel",
-    "Stabilní lokální jádro",
-    "Záchranná síť",
-  ];
-
-  const series: echarts.SeriesOption[] = archOrder.map((arch) => ({
+  const sizeDivisor = yrFilter === "ALL" ? 3 : 1;
+  const series: echarts.SeriesOption[] = ARCH_ORDER.map((arch) => ({
     name: arch,
     type: "scatter" as const,
-    itemStyle: { color: ARCHETYPE_COLORS[arch], opacity: focusedSchool && focusInFiltered ? 0.62 : 0.78 },
-    symbolSize: (val: number[]) => Math.max(7, Math.min(26, Math.sqrt(val[2] || 30) * 1.15)),
+    itemStyle: { color: ARCHETYPE_COLORS[arch], opacity: focusedView && focusInFiltered ? 0.62 : 0.78 },
+    symbolSize: (val: number[]) => Math.max(7, Math.min(26, Math.sqrt((val[2] || 30) / sizeDivisor) * 1.15)),
     data: filtered
-      .filter((s) => s.arch === arch)
-      .map((s) => ({
-        value: [s.nsi, s.jpz_i, s.kap],
-        schoolId: s.id,
-        school: s,
+      .filter((v) => v.arch === arch)
+      .map((v) => ({
+        value: [v.nsi, v.jpz_i, v.kap],
+        schoolId: v.school.id,
+        view: v,
       })),
     markLine:
       arch === "Gravitační tahoun"
@@ -1313,13 +1436,13 @@ function renderScatterMap(): void {
             data: [
               { xAxis: -0.25 },
               { xAxis: 0.25 },
-              { yAxis: data.meta.median_real_in_jpz },
+              { yAxis: activeMedianJpz },
             ],
           }
         : undefined,
   }));
 
-  if (focusedSchool && focusInFiltered && focusedSchool.jpz_i !== null) {
+  if (focusedView && focusInFiltered && focusedView.jpz_i !== null) {
     const focusSeries = {
       name: "Zvýrazněná škola",
       type: "effectScatter" as const,
@@ -1335,7 +1458,7 @@ function renderScatterMap(): void {
         show: true,
         position: "top" as const,
         distance: 8,
-        formatter: formatSchoolLabel(focusedSchool, 30),
+        formatter: formatSchoolLabel(focusedView.school, 30),
         backgroundColor: "rgba(255, 255, 255, 0.95)",
         borderColor: "#141B24",
         borderWidth: 1,
@@ -1347,9 +1470,9 @@ function renderScatterMap(): void {
       },
       data: [
         {
-          value: [focusedSchool.nsi, focusedSchool.jpz_i, focusedSchool.kap],
-          schoolId: focusedSchool.id,
-          school: focusedSchool,
+          value: [focusedView.nsi, focusedView.jpz_i, focusedView.kap],
+          schoolId: focusedView.school.id,
+          view: focusedView,
         },
       ],
     };
@@ -1362,26 +1485,27 @@ function renderScatterMap(): void {
       grid: { left: 60, right: 28, top: 44, bottom: 52 },
       tooltip: {
         trigger: "item",
-        formatter: (p: { data?: { school?: SchoolRecord } }) => {
-          const s = p.data?.school;
-          if (!s) return "";
-          let fieldLine = `${esc(s.sec)} (${s.f?.length ?? 0} oborů)`;
+        formatter: (p: { data?: { view?: SchoolYearView } }) => {
+          const v = p.data?.view;
+          if (!v) return "";
+          const s = v.school;
+          let fieldLine = `${esc(s.sec)} (${v.fields.length} oborů)`;
           if (kkovFilter !== "ALL") {
-            const matchedRows = (s.f ?? []).filter((t) => t[0] === kkovFilter);
+            const matchedRows = v.fields.filter((t) => t[0] === kkovFilter);
             if (matchedRows.length > 0) {
-              const cat = kkovByCode.get(kkovFilter);
+              const fname = getKkovName(kkovFilter);
               const sumPrij = matchedRows.reduce((acc, t) => acc + t[4], 0);
               const sumKap = matchedRows.reduce((acc, t) => acc + t[3], 0);
-              const jpzVals = matchedRows.map((t) => t[5]).filter((v): v is number => v !== null);
+              const jpzVals = matchedRows.map((t) => t[5]).filter((jv): jv is number => jv !== null);
               const jpzStr = jpzVals.length > 0 ? `, JPZ ${fmtNum(jpzVals[0], 1, " %")}` : "";
-              fieldLine = `Obor ${esc(kkovFilter)}${cat ? ` (${esc(cat.n)})` : ""}: přijatí ${fmtNum(sumPrij, 0)}/${fmtNum(sumKap, 0)}${jpzStr}`;
+              fieldLine = `Obor ${esc(kkovFilter)} (${esc(fname)}): přijatí ${fmtNum(sumPrij, 0)}/${fmtNum(sumKap, 0)}${jpzStr}`;
             }
           } else if (sectorFilter !== "ALL") {
-            const cnt = (s.f ?? []).filter((t) => kkovByCode.get(t[0])?.m === sectorFilter).length;
+            const cnt = v.fields.filter((t) => getKkovMacro(t[0]) === sectorFilter).length;
             const unit = cnt === 1 ? "obor" : cnt < 5 ? "obory" : "oborů";
             fieldLine = `Skupina: ${esc(sectorFilter)} (${cnt} ${unit} na škole)`;
           }
-          return `<strong>${esc(s.n)}</strong><br/>${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.z)}<br/>${fieldLine}<br/>Archetyp: ${esc(s.arch)}<br/>NSI: <strong>${fmtSigned(s.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(s.jpz_i, 1, " %")}</strong><br/>Závislost P2+: ${fmtNum(s.dep, 1, " %")} · DA 2035: <strong>${fmtSigned(s.da35, 1, " %")}</strong><br/><span style="color:#0F4C5C">Kliknutím otevřete síť školy</span>`;
+          return `<strong>${esc(s.n)}</strong> (${esc(yrLabel)})<br/>${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.z)}<br/>${fieldLine}<br/>Archetyp: ${esc(v.arch)}<br/>NSI: <strong>${fmtSigned(v.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(v.jpz_i, 1, " %")}</strong><br/>Závislost P2+: ${fmtNum(v.dep, 1, " %")} · Kapacita: ${fmtNum(v.kap, 0)} · DA 2035: <strong>${fmtSigned(s.da35, 1, " %")}</strong><br/><span style="color:#0F4C5C">Kliknutím otevřete síť školy</span>`;
         },
       },
       xAxis: {
@@ -1935,6 +2059,11 @@ function wireControls(): void {
   document.getElementById("flows-round")?.addEventListener("change", (e) => {
     flowsRound = (e.target as HTMLSelectElement).value as RoundKey;
     renderRegionsAndSectors();
+    syncUrl("push");
+  });
+  document.getElementById("map-year")?.addEventListener("change", (e) => {
+    mapYear = (e.target as HTMLSelectElement).value as YearKey;
+    renderScatterMap();
     syncUrl("push");
   });
   document.getElementById("map-region")?.addEventListener("change", (e) => {
