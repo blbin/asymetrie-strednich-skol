@@ -1,41 +1,41 @@
 ﻿src_redizo,src_nazev,src_kraj,src_obor,dst_redizo,dst_nazev,dst_kraj,dst_obor,weight,expected_w,excess_lift,excess_applicants,dist_km,avg_jpz
-600019462,VOŠ zdravotnická a Střední zdrav.škola,Hl. m. Praha,Zdravotnictví (53),600019471,Střední zdravotnická škola,Hl. m. Praha,Zdravotnictví (53),34,3.04,11.2,31.0,0.0,123.41
-600007545,"ŠKODA AUTO a.s., SOU strojírenské, o.z.",Středočeský,Elektrotechnika (26),610451049,SOŠ a SOU,Středočeský,Učební obory technické (H/E),33,3.07,10.74,29.9,0.0,87.11
+600019462,VOŠ zdravotnická a Střední zdrav.škola,Hl. m. Praha,Zdravotnictví (53),600019471,"Střední zdravotnická škola, Praha",Hl. m. Praha,Zdravotnictví (53),34,3.04,11.2,31.0,0.0,123.41
+600007545,"ŠKODA AUTO a.s., SOU strojírenské, o.z.",Středočeský,Elektrotechnika (26),610451049,"SOŠ a SOU, Mladá Boleslav",Středočeský,Učební obory technické (H/E),33,3.07,10.74,29.9,0.0,87.11
 600017320,Mendelovo gymnázium,Moravskoslezský,Gymnázia (4letá),600017265,Slezské gymnázium,Moravskoslezský,Gymnázia (4letá),25,2.4,10.4,22.6,0.0,144.16
-600007545,"ŠKODA AUTO a.s., SOU strojírenské, o.z.",Středočeský,Elektrotechnika (26),600007448,Střední průmyslová škola,Středočeský,Informatika a IT (18),30,2.89,10.38,27.1,0.0,106.33
-680000011,Vyšší polic.škola a Střed.polic.škola MV,Hl. m. Praha,Právo a veřejná správa (68),600006051,"TRIVIS-SŠ veřejnoprávní a  VOŠ, s.r.o.",Hl. m. Praha,Právo a veřejná správa (68),31,3.01,10.28,28.0,0.0,95.16
+600007545,"ŠKODA AUTO a.s., SOU strojírenské, o.z.",Středočeský,Elektrotechnika (26),600007448,"Střední průmyslová škola, Mladá Boleslav",Středočeský,Informatika a IT (18),30,2.89,10.38,27.1,0.0,106.33
+680000011,"Vyšší polic.škola a Střed.polic.škola MV, Praha",Hl. m. Praha,Právo a veřejná správa (68),600006051,"TRIVIS-SŠ veřejnoprávní a  VOŠ, s.r.o.",Hl. m. Praha,Právo a veřejná správa (68),31,3.01,10.28,28.0,0.0,95.16
 600011305,Střední škola AGC a.s.,Ústecký,Elektrotechnika (26),600011283,Střední škola stavební a strojní,Ústecký,Učební obory technické (H/E),26,2.56,10.17,23.4,0.0,52.0
-600013502,Obchodní akademie a vyšší odborná škola,Jihomoravský,Ekonomika a administrativa (63),600013766,Střední škola,Jihomoravský,Učební obory ostatní (H/E),31,3.15,9.84,27.9,0.0,94.65
-600009602,"SOŠ obchodu, užitého umění a designu",Plzeňský,Ekonomika a administrativa (63),600009700,Hotelová škola,Plzeňský,Učební obory služby (H/E),31,3.16,9.81,27.8,0.0,82.0
+600013502,Obchodní akademie a vyšší odborná škola,Jihomoravský,Ekonomika a administrativa (63),600013766,"Střední škola, Brno",Jihomoravský,Učební obory ostatní (H/E),31,3.15,9.84,27.9,0.0,94.65
+600009602,"SOŠ obchodu, užitého umění a designu",Plzeňský,Ekonomika a administrativa (63),600009700,"Hotelová škola, Plzeň",Plzeňský,Učební obory služby (H/E),31,3.16,9.81,27.8,0.0,82.0
 600015785,"Gy, SPgŠ, OA a JŠ s právem státní JZ",Jihomoravský,Pedagogika a sociální (75),600015815,"SOU a SOŠ SČMSD, Znojmo, s.r.o.",Jihomoravský,Učební obory služby (H/E),24,2.59,9.27,21.4,0.0,74.33
-600016927,Gymnázium,Olomoucký,Gymnázia (4letá),600016943,Slovanské gymnázium,Olomoucký,Gymnázia (4letá),23,2.71,8.5,20.3,0.0,121.13
+600016927,"Gymnázium, Tomkova",Olomoucký,Gymnázia (4letá),600016943,Slovanské gymnázium,Olomoucký,Gymnázia (4letá),23,2.71,8.5,20.3,0.0,121.13
 600008801,Gymnázium Pierra de Coubertina,Jihočeský,Gymnázia (4letá),600008835,"Táborské soukromé gymnázium a ZŠ, s.r.o.",Jihočeský,Víceletá gymnázia,19,2.25,8.45,16.8,0.0,104.63
 600019578,Střední zdravotnická škola a VOŠ zdrav.,Jihočeský,Zdravotnictví (53),600170292,"Střední škola obchodní, České Budějovice, Husova 9",Jihočeský,Učební obory ostatní (H/E),25,2.98,8.4,22.0,0.0,84.0
-600007766,Gymnázium,Středočeský,Gymnázia (4letá),610451219,"Masarykovo klasické gymnázium, s.r.o.",Středočeský,Víceletá gymnázia,19,2.31,8.24,16.7,0.0,131.79
+600007766,"Gymnázium, Říčany",Středočeský,Gymnázia (4letá),610451219,"Masarykovo klasické gymnázium, s.r.o.",Středočeský,Víceletá gymnázia,19,2.31,8.24,16.7,0.0,131.79
 600011674,Gymnázium J. K. Tyla,Královéhradecký,Gymnázia (4letá),600011739,"OA, SOŠ a JŠ s pr. st. jaz. zk.",Královéhradecký,Ekonomika a administrativa (63),21,2.57,8.18,18.4,0.0,135.9
-600019896,Střední zdravotnická škola,Jihomoravský,Zdravotnictví (53),600019900,Církev.střední zdravotnická škola s.r.o.,Jihomoravský,Zdravotnictví (53),21,2.58,8.15,18.4,0.0,78.5
+600019896,"Střední zdravotnická škola, Brno",Jihomoravský,Zdravotnictví (53),600019900,Církev.střední zdravotnická škola s.r.o.,Jihomoravský,Zdravotnictví (53),21,2.58,8.15,18.4,0.0,78.5
 600011305,Střední škola AGC a.s.,Ústecký,Elektrotechnika (26),600170675,"Hotelová škola, Obchodní akademie a SPŠ",Ústecký,Učební obory služby (H/E),22,2.75,8.01,19.3,0.0,46.2
 600017508,Matiční gymnázium,Moravskoslezský,Víceletá gymnázia,600016447,"PRIGO, gymnázium 8leté a 4leté, s.r.o.",Moravskoslezský,Gymnázia (4letá),20,2.5,7.99,17.5,0.0,78.1
-600007774,Gymnázium J. S. Machara,Středočeský,Gymnázia (4letá),600007693,Gymnázium,Středočeský,Gymnázia (4letá),16,2.03,7.87,14.0,6.86,135.25
-600005542,"Smíchovská SPŠ, gymnázium a hotelová škola",Hl. m. Praha,Informatika a IT (18),600004783,SPŠ elektrotechnická,Hl. m. Praha,Informatika a IT (18),24,3.06,7.85,20.9,0.0,135.83
-600015319,"SŠ automobilní Prostějov, s.r.o.",Olomoucký,Učební obory ostatní (H/E),600015289,Střední odborná škola,Olomoucký,Učební obory služby (H/E),19,2.43,7.81,16.6,0.0,40.0
-600171019,Střední škola technická a ekonomická,Jihomoravský,Elektrotechnika (26),600013855,SŠ strojírenská a elektrotechnická,Jihomoravský,Elektrotechnika (26),23,2.95,7.79,20.0,0.0,72.27
+600007774,Gymnázium J. S. Machara,Středočeský,Gymnázia (4letá),600007693,"Gymnázium, Čelákovice",Středočeský,Gymnázia (4letá),16,2.03,7.87,14.0,6.86,135.25
+600005542,"Smíchovská SPŠ, gymnázium a hotelová škola",Hl. m. Praha,Informatika a IT (18),600004783,"SPŠ elektrotechnická, Praha",Hl. m. Praha,Informatika a IT (18),24,3.06,7.85,20.9,0.0,135.83
+600015319,"SŠ automobilní Prostějov, s.r.o.",Olomoucký,Učební obory ostatní (H/E),600015289,"Střední odborná škola, Prostějov",Olomoucký,Učební obory služby (H/E),19,2.43,7.81,16.6,0.0,40.0
+600171019,Střední škola technická a ekonomická,Jihomoravský,Elektrotechnika (26),600013855,"SŠ strojírenská a elektrotechnická, Brno",Jihomoravský,Elektrotechnika (26),23,2.95,7.79,20.0,0.0,72.27
 600014398,Gymnázium a Jazyková škola s právem SJZ,Zlínský,Gymnázia (4letá),600014410,Obch.akademie T.Bati a VOŠ ekonomická,Zlínský,Ekonomika a administrativa (63),20,2.6,7.7,17.4,0.0,126.0
-600006247,Gymnázium,Hl. m. Praha,Gymnázia (4letá),600006115,Gymnázium,Hl. m. Praha,Gymnázia (4letá),20,2.61,7.67,17.4,0.0,152.6
-600014363,Gymnázium,Zlínský,Gymnázia (4letá),600014398,Gymnázium a Jazyková škola s právem SJZ,Zlínský,Gymnázia (4letá),18,2.35,7.65,15.6,0.0,124.11
-600019675,Střední zdravot.škola a VOŠ zdravotnická,Plzeňský,Zdravotnictví (53),600009700,Hotelová škola,Plzeňský,Učební obory služby (H/E),24,3.15,7.61,20.8,0.0,71.82
+600006247,"Gymnázium, Litoměřická",Hl. m. Praha,Gymnázia (4letá),600006115,"Gymnázium, Českolipská",Hl. m. Praha,Gymnázia (4letá),20,2.61,7.67,17.4,0.0,152.6
+600014363,"Gymnázium, Zlín",Zlínský,Gymnázia (4letá),600014398,Gymnázium a Jazyková škola s právem SJZ,Zlínský,Gymnázia (4letá),18,2.35,7.65,15.6,0.0,124.11
+600019675,"Střední zdravot.škola a VOŠ zdravotnická, Plzeň",Plzeňský,Zdravotnictví (53),600009700,"Hotelová škola, Plzeň",Plzeňský,Učební obory služby (H/E),24,3.15,7.61,20.8,0.0,71.82
 600013502,Obchodní akademie a vyšší odborná škola,Jihomoravský,Ekonomika a administrativa (63),600013782,"SŠ inform., poštovnictví a finančnictví",Jihomoravský,Informatika a IT (18),22,2.94,7.47,19.1,0.0,98.0
 600012433,Střední průmyslová škola chemická,Pardubický,Strojírenství a technika,600012352,SPŠ potravinářství a služeb,Pardubický,Ostatní obory,20,2.68,7.46,17.3,0.0,79.43
-600014258,Gymnázium a JŠ s právem st. j. zk.,Jihomoravský,Gymnázia (4letá),650071484,Gymnázium,Jihomoravský,Gymnázia (4letá),15,2.03,7.38,13.0,16.91,110.67
+600014258,Gymnázium a JŠ s právem st. j. zk.,Jihomoravský,Gymnázia (4letá),650071484,"Gymnázium, Velké Pavlovice",Jihomoravský,Gymnázia (4letá),15,2.03,7.38,13.0,16.91,110.67
 600009602,"SOŠ obchodu, užitého umění a designu",Plzeňský,Ekonomika a administrativa (63),600170501,Integrovaná střední škola živnostenská,Plzeňský,Učební obory ostatní (H/E),22,3.03,7.27,19.0,0.0,89.41
 600009084,Střední průmyslová škola Ostrov,Karlovarský,Elektrotechnika (26),600170527,ISŠ technická a ekonomická Sokolov,Karlovarský,Učební obory technické (H/E),16,2.21,7.24,13.8,25.38,69.23
-680000011,Vyšší polic.škola a Střed.polic.škola MV,Hl. m. Praha,Právo a veřejná správa (68),651014271,"Bezpečnostně právní akademie, stř. škola",Královéhradecký,Právo a veřejná správa (68),12,1.66,7.24,10.3,125.85,107.33
+680000011,"Vyšší polic.škola a Střed.polic.škola MV, Praha",Hl. m. Praha,Právo a veřejná správa (68),651014271,"Bezpečnostně právní akademie, stř. škola",Královéhradecký,Právo a veřejná správa (68),12,1.66,7.24,10.3,125.85,107.33
 600009262,První české gymnázium v Karlových Varech,Karlovarský,Víceletá gymnázia,600009297,Gymnázium Ostrov,Karlovarský,Víceletá gymnázia,13,1.8,7.23,11.2,9.46,84.77
 600009190,"OA, VOŠ cest.ruchu a Jaz.škola s pr. SJZ",Karlovarský,"Gastronomie, obchod a služby",600009211,"Soukr.obchod. akademie Podnikatel,s.r.o.",Karlovarský,Ekonomika a administrativa (63),18,2.51,7.16,15.5,0.0,82.56
-600016927,Gymnázium,Olomoucký,Gymnázia (4letá),600016935,Gymnázium,Olomoucký,Gymnázia (4letá),18,2.51,7.16,15.5,0.0,109.78
-600007219,Gymnázium Jiřího Ortena,Středočeský,Gymnázia (4letá),600007243,Gymnázium a SOŠ pedagogická,Středočeský,Lycea (78-42-M),15,2.1,7.15,12.9,9.64,115.87
+600016927,"Gymnázium, Tomkova",Olomoucký,Gymnázia (4letá),600016935,"Gymnázium, Čajkovského",Olomoucký,Gymnázia (4letá),18,2.51,7.16,15.5,0.0,109.78
+600007219,Gymnázium Jiřího Ortena,Středočeský,Gymnázia (4letá),600007243,"Gymnázium a SOŠ pedagogická, Čáslav",Středočeský,Lycea (78-42-M),15,2.1,7.15,12.9,9.64,115.87
 600170586,"SOŠ energetická a stavební, OA a SZŠ",Ústecký,Učební obory technické (H/E),600010368,"SŠ technická, gastronom. a automobilní",Ústecký,Učební obory technické (H/E),16,2.29,6.99,13.7,0.0,37.2
 600009084,Střední průmyslová škola Ostrov,Karlovarský,Elektrotechnika (26),600009319,Střední odborná škola stavební K. Vary,Karlovarský,Učební obory technické (H/E),16,2.29,6.98,13.7,9.46,48.25
-600005143,Gymnázium,Hl. m. Praha,Víceletá gymnázia,600005089,Gymnázium,Hl. m. Praha,Gymnázia (4letá),18,2.59,6.94,15.4,0.0,145.11
+600005143,"Gymnázium, Na Vítězné pláni",Hl. m. Praha,Víceletá gymnázia,600005089,"Gymnázium, Postupická",Hl. m. Praha,Gymnázia (4letá),18,2.59,6.94,15.4,0.0,145.11
 600020070,SZdŠ a VOŠ zdravotnická Ostrava,Moravskoslezský,Zdravotnictví (53),691010366,AGEL SZdzrŠ a VOŠ zdravotnická s.r.o.,Moravskoslezský,Zdravotnictví (53),19,2.8,6.79,16.2,0.0,77.16
-680000054,Vyšší polic.škola a Střed.polic.škola MV,Zlínský,Právo a veřejná správa (68),600016706,SOŠ ochrany osob a majetku s.r.o.,Moravskoslezský,Právo a veřejná správa (68),11,1.63,6.74,9.4,90.41,100.0
+680000054,"Vyšší polic.škola a Střed.polic.škola MV, Holešov",Zlínský,Právo a veřejná správa (68),600016706,SOŠ ochrany osob a majetku s.r.o.,Moravskoslezský,Právo a veřejná správa (68),11,1.63,6.74,9.4,90.41,100.0

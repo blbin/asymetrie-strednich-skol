@@ -135,7 +135,7 @@ function syncControlsFromState(): void {
   const searchInput = document.getElementById("school-search") as HTMLInputElement | null;
   const s = schoolById.get(selectedSchoolId);
   if (searchInput) {
-    searchInput.value = s ? `${s.n} (${s.ob})` : "";
+    searchInput.value = s ? formatSchoolLabel(s) : "";
   }
 
   const layerEl = document.getElementById("explorer-layer") as HTMLSelectElement | null;
@@ -227,6 +227,14 @@ function shortLabel(name: string, maxLen = 24): string {
   return name.length > maxLen ? `${name.slice(0, maxLen - 1).trimEnd()}…` : name;
 }
 
+function formatSchoolLabel(s: SchoolRecord, maxLen?: number): string {
+  const base = maxLen ? shortLabel(s.n, maxLen) : s.n;
+  if (s.ob && stripDiacritics(s.n).includes(stripDiacritics(s.ob))) {
+    return base;
+  }
+  return s.ob ? `${base} (${s.ob})` : base;
+}
+
 function renderExplorer(): void {
   if (!appData) return;
   const school = schoolById.get(selectedSchoolId) ?? appData.schools[0];
@@ -253,7 +261,7 @@ function renderExplorer(): void {
 
   // Build directional bipartite-ego layout in Graphology
   const graph = new Graph({ multi: false, type: "directed" });
-  const centerLabel = `${shortLabel(school.n, 28)} (${school.ob})`;
+  const centerLabel = formatSchoolLabel(school, 28);
   graph.addNode(school.id, {
     label: centerLabel,
     x: 0,
@@ -425,7 +433,7 @@ function renderInspector(
       .map((e) => {
         const peerId = isIncoming ? e[0] : e[1];
         const peer = schoolById.get(peerId);
-        const peerName = peer ? `${peer.n} (${peer.ob})` : peerId;
+        const peerName = peer ? formatSchoolLabel(peer) : peerId;
         return `
           <tr>
             <td><button class="flow-link" data-jump="${esc(peerId)}">${esc(peerName)}</button></td>
@@ -443,7 +451,7 @@ function renderInspector(
 
   panel.innerHTML = `
     <h2 class="inspector-title">${esc(s.n)}</h2>
-    <p class="inspector-sub">REDIZO ${esc(s.id)} · ${esc(s.ob)} (ORP ${esc(s.orp)}) · ${esc(s.kn)}</p>
+    <p class="inspector-sub">REDIZO ${esc(s.id)}${s.u ? ` · ${esc(s.u)}, ` : " · "}${esc(s.ob)} (ORP ${esc(s.orp)}) · ${esc(s.kn)}</p>
     <div class="badge-row">
       <span class="tag-pill ${archTagClass}">${esc(s.arch)}</span>
       <span class="tag-pill">${esc(s.z)}</span>
@@ -1016,6 +1024,7 @@ function wireControls(): void {
         (s) =>
           s.id.includes(q) ||
           stripDiacritics(s.n).includes(q) ||
+          (s.u ? stripDiacritics(s.u).includes(q) : false) ||
           stripDiacritics(s.ob).includes(q) ||
           stripDiacritics(s.kn).includes(q)
       )
@@ -1032,7 +1041,7 @@ function wireControls(): void {
         (s) => `
           <button type="button" class="search-option" data-sid="${esc(s.id)}">
             <span class="search-option-name">${esc(s.n)}</span>
-            <span class="search-option-meta">${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.id)}</span>
+            <span class="search-option-meta">${s.u ? `${esc(s.u)}, ` : ""}${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.id)}</span>
           </button>
         `
       )

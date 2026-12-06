@@ -4,6 +4,7 @@ export type YearKey = "2024" | "2025" | "2026";
 export interface SchoolRecord {
   id: string;
   n: string;
+  u?: string;
   ob: string;
   orp: string;
   kk: string;
