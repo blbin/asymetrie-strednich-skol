@@ -149,7 +149,7 @@ function formatPeriodLabel(year: YearKey, round: RoundKey): string {
 async function ensureExtendedEdges(): Promise<ExtendedEdgesData | null> {
   if (extendedEdges) return extendedEdges;
   if (!extendedEdgesPromise) {
-    extendedEdgesPromise = fetch("./data/edges_extended.json")
+    extendedEdgesPromise = fetch(`./data/edges_extended.json?v=${__EXT_EDGES_HASH__}`)
       .then((resp) => {
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         return resp.json() as Promise<ExtendedEdgesData>;
@@ -2019,7 +2019,7 @@ async function init(): Promise<void> {
   wireControls();
   const loading = document.getElementById("loading-banner");
   try {
-    const resp = await fetch("./data/app_data.json");
+    const resp = await fetch(`./data/app_data.json?v=${__APP_DATA_HASH__}`);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     appData = (await resp.json()) as AppData;
     schoolById = new Map(appData.schools.map((s) => [s.id, s]));

@@ -1,7 +1,20 @@
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+
+function fileHash(relPath: string): string {
+  const fullPath = fileURLToPath(new URL(relPath, import.meta.url));
+  if (!existsSync(fullPath)) return "dev";
+  return createHash("sha256").update(readFileSync(fullPath)).digest("hex").slice(0, 8);
+}
 
 export default defineConfig({
   base: "./",
+  define: {
+    __APP_DATA_HASH__: JSON.stringify(fileHash("./public/data/app_data.json")),
+    __EXT_EDGES_HASH__: JSON.stringify(fileHash("./public/data/edges_extended.json")),
+  },
   build: {
     outDir: "dist",
     sourcemap: false,
