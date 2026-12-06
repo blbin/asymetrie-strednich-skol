@@ -229,23 +229,6 @@ export function renderOverviewView(
         ${studyCardsHtml}
       </div>
     </section>
-
-    <section class="ov-section">
-      <div class="ov-section-head">
-        <h3>Mapa nástrojů aplikace</h3>
-        <span>Každý pohled má vlastní sdílenou URL adresu i export grafů do PNG</span>
-      </div>
-      <div class="ov-tools-grid">
-        <button type="button" class="ov-tool-pill" data-ov-tab="explorer"><strong>Průzkumník školy</strong><span>Ego-síť jedné školy, JPZ, P2+, obory a individuální křivka 2026–2035</span></button>
-        <button type="button" class="ov-tool-pill" data-ov-tab="fullgraph"><strong>Kompletní graf</strong><span>Celostátní WebGL síť všech ${fmtNum(appData.meta.schools_count, 0)} škol, komunity a geografický pohled</span></button>
-        <button type="button" class="ov-tool-pill" data-ov-tab="compare"><strong>Porovnávač &amp; JPZ</strong><span>Souběžné srovnání 2–3 škol bez žebříčků a orientátor podle bodů ČJ + MA</span></button>
-        <button type="button" class="ov-tool-pill" data-ov-tab="regions"><strong>Kraje a obory</strong><span>Sankey mezikrajských přelivů, KKOV segmentace a regionální bilance</span></button>
-        <button type="button" class="ov-tool-pill" data-ov-tab="geomap"><strong>Mapa ČR</strong><span>Mapa ČR s prouděním uchazečů mezi městy a okresy</span></button>
-        <button type="button" class="ov-tool-pill" data-ov-tab="map"><strong>Mapa pozic (NSI×JPZ)</strong><span>2D matice NSI vs. P2+ s časovou stopou a filtry oborů</span></button>
-        <button type="button" class="ov-tool-pill" data-ov-tab="stresstest"><strong>Stres-test 2026–2035 &amp; Data</strong><span>Simulace kohort 2026–2035, kraje a srovnání zřizovatelů</span></button>
-        <button type="button" class="ov-tool-pill" data-ov-tab="guide"><strong>Průvodce &amp; slovník</strong><span>Metodika vrstev V1/V2/V3, indexů NSI/P2+/Jaccard a průvodce</span></button>
-      </div>
-    </section>
   `;
 
   root.querySelector("#ov-go-explorer")?.addEventListener("click", () => {

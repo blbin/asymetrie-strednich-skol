@@ -1,7 +1,8 @@
 import "./styles.css";
 import Graph from "graphology";
 import Sigma from "sigma";
-import * as echarts from "echarts";
+import type { EChartsOption, SeriesOption } from "echarts";
+import { echarts, type ECharts } from "./echarts";
 import type {
   AppData,
   CityEdgeTuple,
@@ -32,23 +33,8 @@ import {
 } from "./urlState";
 import { trackPageView } from "./analytics";
 import { copyShareUrl, exportEChartsPng, exportSigmaPng, showToast } from "./exportUtils";
-import { renderOverviewView } from "./overview";
-import {
-  renderFullGraph,
-  resizeFullGraph,
-  syncFullGraphControls,
-  wireFullGraphControls,
-  type FullGraphControlState,
-  type FullGraphHost,
-} from "./fullGraph";
-import {
-  renderCompareAndScore,
-  resizeCompareCharts,
-  syncCompareControls,
-  wireCompareControls,
-  type CompareHost,
-  type CompareScoreState,
-} from "./compareAndScore";
+import type { FullGraphHost } from "./fullGraph";
+import type { CompareHost } from "./compareAndScore";
 import {
   ARCH_ORDER,
   ARCHETYPE_COLORS,
@@ -171,22 +157,73 @@ type TrajectoryMode = "delta" | "raw";
 type TrajectoryScope = "detail" | "all";
 
 let sigmaInstance: Sigma | null = null;
-let trajectoryChart: echarts.ECharts | null = null;
-let inspectorCurveChart: echarts.ECharts | null = null;
+let sigmaBound = false;
+let trajectoryChart: ECharts | null = null;
+let inspectorCurveChart: ECharts | null = null;
 let trajectoryMode: TrajectoryMode = "delta";
 let trajectoryScope: TrajectoryScope = "detail";
 let trajectoryBgCacheKey = "";
 let trajectoryBgCache: [number, number][] = [];
-let sankeyChart: echarts.ECharts | null = null;
-let regionsBalanceChart: echarts.ECharts | null = null;
-let geoChart: echarts.ECharts | null = null;
+let sankeyChart: ECharts | null = null;
+let regionsBalanceChart: ECharts | null = null;
+let geoChart: ECharts | null = null;
 let geoInitialized = false;
 let geoHoverCityIdx: number | null = null;
 let geoHoverRaf: number | null = null;
-let scatterChart: echarts.ECharts | null = null;
-let stressRegionsChart: echarts.ECharts | null = null;
-let csuNationalChart: echarts.ECharts | null = null;
-let foundersChart: echarts.ECharts | null = null;
+let scatterChart: ECharts | null = null;
+let stressRegionsChart: ECharts | null = null;
+let csuNationalChart: ECharts | null = null;
+let foundersChart: ECharts | null = null;
+
+type OverviewModule = typeof import("./overview");
+type FullGraphModule = typeof import("./fullGraph");
+type CompareModule = typeof import("./compareAndScore");
+
+let overviewMod: OverviewModule | null = null;
+let overviewModPromise: Promise<OverviewModule> | null = null;
+let fullGraphMod: FullGraphModule | null = null;
+let fullGraphModPromise: Promise<FullGraphModule> | null = null;
+let compareMod: CompareModule | null = null;
+let compareModPromise: Promise<CompareModule> | null = null;
+
+const tabRenderKeys: Partial<Record<TabId, string>> = {};
+let stressStaticRendered = false;
+let resizeRafId: number | null = null;
+
+function loadOverviewMod(): Promise<OverviewModule> {
+  if (overviewMod) return Promise.resolve(overviewMod);
+  if (!overviewModPromise) {
+    overviewModPromise = import("./overview").then((m) => {
+      overviewMod = m;
+      return m;
+    });
+  }
+  return overviewModPromise;
+}
+
+function loadFullGraphMod(): Promise<FullGraphModule> {
+  if (fullGraphMod) return Promise.resolve(fullGraphMod);
+  if (!fullGraphModPromise) {
+    fullGraphModPromise = import("./fullGraph").then((m) => {
+      fullGraphMod = m;
+      m.wireFullGraphControls(fullGraphHost);
+      return m;
+    });
+  }
+  return fullGraphModPromise;
+}
+
+function loadCompareMod(): Promise<CompareModule> {
+  if (compareMod) return Promise.resolve(compareMod);
+  if (!compareModPromise) {
+    compareModPromise = import("./compareAndScore").then((m) => {
+      compareMod = m;
+      m.wireCompareControls(compareHost);
+      return m;
+    });
+  }
+  return compareModPromise;
+}
 
 async function ensureExtendedEdges(): Promise<ExtendedEdgesData | null> {
   if (extendedEdges) return extendedEdges;
@@ -364,7 +401,7 @@ function getCurrentUrlState(): AppUrlState {
 
 function syncDocumentTitle(): void {
   if (currentTab === "overview") {
-    document.title = `Přehled studie · ${BASE_TITLE}`;
+    document.title = `Studie & shrnutí · ${BASE_TITLE}`;
   } else if (currentTab === "explorer") {
     const s = schoolById.get(selectedSchoolId);
     const fieldSuffix = currentField !== "ALL" ? ` · ${currentField}` : "";
@@ -486,7 +523,7 @@ function syncControlsFromState(): void {
   const sliderLbl = document.getElementById("stress-year-label");
   if (sliderLbl) sliderLbl.textContent = String(stressYear);
 
-  syncFullGraphControls({
+  fullGraphMod?.syncFullGraphControls({
     fgLayout,
     fgColor,
     fgLayer,
@@ -499,7 +536,7 @@ function syncControlsFromState(): void {
     fgSector,
     fgFocus,
   });
-  syncCompareControls({
+  compareMod?.syncCompareControls({
     compareSub,
     compareSchools,
     scoreCj,
@@ -1079,16 +1116,17 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
       };
     },
     data: arrowData,
-  } as unknown as echarts.SeriesOption;
+  } as unknown as SeriesOption;
 
   const topLabelY = trajectoryMode === "delta" ? yMax - 6 : Math.min(yMax - 4, activeMedian + 34);
   const bottomLabelY = trajectoryMode === "delta" ? yMin + 6 : Math.max(yMin + 4, activeMedian - 26);
 
-  const series: echarts.SeriesOption[] = [
+  const series: SeriesOption[] = [
     {
       name: "Ostatní školy ČR",
       type: "scatter",
       silent: true,
+      animation: false,
       large: true,
       z: 1,
       symbolSize: 4.5,
@@ -1140,7 +1178,7 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
         padding: [2, 5],
         borderRadius: 3,
       },
-    } as unknown as echarts.SeriesOption,
+    } as unknown as SeriesOption,
     arrowSeries,
     {
       name: "Ročníky 2024–2026",
@@ -1149,10 +1187,10 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
       cursor: "pointer",
       labelLayout: { moveOverlap: "shiftY" },
       data: annualScatterData,
-    } as unknown as echarts.SeriesOption,
+    } as unknown as SeriesOption,
   ];
 
-  const emptyGraphics: NonNullable<echarts.EChartsOption["graphic"]> =
+  const emptyGraphics: NonNullable<EChartsOption["graphic"]> =
     plottableAnnual.length === 0 && (extendedEdges || extendedEdgesFailed)
       ? [
           {
@@ -1580,6 +1618,58 @@ function applyUrlState(state: AppUrlState): void {
   syncControlsFromState();
 }
 
+function getTabStateKey(tabId: TabId): string {
+  if (tabId === "overview") return appData ? "ready" : "";
+  if (tabId === "explorer") {
+    const extReady = currentYear === "2026" && currentRound === "1" ? "1" : extendedEdges ? "1" : "0";
+    const fldReady =
+      currentField === "ALL"
+        ? "1"
+        : `${fieldEdgesCache[currentLayer] ? "1" : "0"}:${fieldEdgesCache.PRELIV_REALIZOVANY ? "1" : "0"}`;
+    return `${selectedSchoolId}|${currentField}|${currentLayer}|${currentYear}|${currentRound}|${trajectoryMode}|${trajectoryScope}|${extReady}|${fldReady}`;
+  }
+  if (tabId === "fullgraph") {
+    const extReady = fgYear === "2026" && fgRound === "1" ? "1" : extendedEdges ? "1" : "0";
+    return `${fgLayout}|${fgColor}|${fgLayer}|${fgYear}|${fgRound}|${fgMinWeight}|${fgRegion}|${fgComm}|${fgFounder}|${fgSector}|${fgFocus}|${extReady}`;
+  }
+  if (tabId === "compare") {
+    return `${compareSub}|${compareSchools.join(",")}|${scoreCj}|${scoreMa}|${scoreRegion}|${scoreFounder}|${scoreLength}|${scoreSector}|${scoreKkov}`;
+  }
+  if (tabId === "regions") return `${flowsYear}|${flowsRound}`;
+  if (tabId === "geomap") {
+    return `${geoYear}|${geoRound}|${geoLayer}|${geoCity}|${geoCorridorsMode}|${cityFlows && geoJsonLoaded ? "1" : "0"}`;
+  }
+  if (tabId === "map") {
+    const extReady = mapYear === "2026" || extendedEdges ? "1" : "0";
+    return `${mapYear}|${mapRegion}|${mapFounder}|${mapArch}|${mapSector}|${mapKkov}|${mapFocus}|${extReady}`;
+  }
+  if (tabId === "stresstest") return `${stressYear}|${appData ? "1" : "0"}`;
+  return "static";
+}
+
+function resizeActiveTabCharts(tabId: TabId): void {
+  if (tabId === "explorer") {
+    sigmaInstance?.resize();
+    trajectoryChart?.resize();
+    inspectorCurveChart?.resize();
+  } else if (tabId === "fullgraph") {
+    fullGraphMod?.resizeFullGraph();
+  } else if (tabId === "compare") {
+    compareMod?.resizeCompareCharts();
+  } else if (tabId === "regions") {
+    sankeyChart?.resize();
+    regionsBalanceChart?.resize();
+  } else if (tabId === "geomap") {
+    geoChart?.resize();
+  } else if (tabId === "map") {
+    scatterChart?.resize();
+  } else if (tabId === "stresstest") {
+    stressRegionsChart?.resize();
+    csuNationalChart?.resize();
+    foundersChart?.resize();
+  }
+}
+
 function selectTab(tabId: TabId, historyMode: HistoryMode = "push"): void {
   const tipEl = document.getElementById("app-tooltip");
   if (tipEl) tipEl.hidden = true;
@@ -1593,14 +1683,35 @@ function selectTab(tabId: TabId, historyMode: HistoryMode = "push"): void {
     sec.classList.toggle("is-visible", sec.id === `view-${tabId}`);
   });
 
+  const nextKey = getTabStateKey(tabId);
+  if (tabRenderKeys[tabId] && tabRenderKeys[tabId] === nextKey) {
+    window.requestAnimationFrame(() => resizeActiveTabCharts(tabId));
+    syncUrl(historyMode);
+    return;
+  }
+
   if (tabId === "overview" && appData) {
-    renderOverviewView(appData, schoolById, getOverviewActions());
+    void loadOverviewMod().then((m) => {
+      if (!appData) return;
+      m.renderOverviewView(appData, schoolById, getOverviewActions());
+      tabRenderKeys.overview = getTabStateKey("overview");
+    });
   } else if (tabId === "explorer") {
     renderExplorer();
   } else if (tabId === "fullgraph") {
-    void renderFullGraph(fullGraphHost, Boolean(fgFocus));
+    void loadFullGraphMod().then((m) => {
+      if (currentTab === "fullgraph") {
+        void m.renderFullGraph(fullGraphHost, Boolean(fgFocus));
+        tabRenderKeys.fullgraph = getTabStateKey("fullgraph");
+      }
+    });
   } else if (tabId === "compare") {
-    renderCompareAndScore(compareHost);
+    void loadCompareMod().then((m) => {
+      if (currentTab === "compare") {
+        m.renderCompareAndScore(compareHost);
+        tabRenderKeys.compare = getTabStateKey("compare");
+      }
+    });
   } else if (tabId === "regions") {
     renderRegionsAndSectors();
   } else if (tabId === "geomap") {
@@ -1708,6 +1819,7 @@ function renderExplorer(): void {
   let inSum = 0;
   let outSum = 0;
   let fieldBucket: FieldFlowBucket | undefined;
+  let v2FieldBucket: FieldFlowBucket | undefined;
 
   if (currentField !== "ALL") {
     const layerData = fieldEdgesCache[currentLayer];
@@ -1727,7 +1839,23 @@ function renderExplorer(): void {
       return;
     }
 
+    if (
+      currentLayer !== "PRELIV_REALIZOVANY" &&
+      !fieldEdgesCache.PRELIV_REALIZOVANY &&
+      !fieldEdgesFailed.PRELIV_REALIZOVANY
+    ) {
+      ensureFieldEdgesForLayer("PRELIV_REALIZOVANY").then((fd) => {
+        if (fd && currentTab === "explorer") renderExplorer();
+      });
+    }
+
     fieldBucket = layerData[currentRound]?.[currentYear]?.[school.id]?.[currentField];
+    v2FieldBucket =
+      currentLayer === "PRELIV_REALIZOVANY"
+        ? fieldBucket
+        : fieldEdgesCache.PRELIV_REALIZOVANY?.[currentRound]?.[currentYear]?.[school.id]?.[
+            currentField
+          ];
     incoming = (fieldBucket?.i ?? []).map(([peer, w, j, c, m]) => [
       peer,
       school.id,
@@ -1896,28 +2024,33 @@ function renderExplorer(): void {
 
   const container = document.getElementById("sigma-container");
   if (container) {
-    if (sigmaInstance) {
-      sigmaInstance.kill();
-      sigmaInstance = null;
-    }
-    container.innerHTML = "";
-    sigmaInstance = new Sigma(graph, container, {
-      allowInvalidContainer: true,
-      renderEdgeLabels: false,
-      labelFont: "Inter, sans-serif",
-      labelSize: 11,
-      labelWeight: "500",
-      labelDensity: 0.42,
-      labelGridCellSize: 150,
-      labelRenderedSizeThreshold: 6,
-      stagePadding: 115,
-      defaultEdgeType: "arrow",
-    });
-    sigmaInstance.on("clickNode", ({ node }) => {
-      if (node !== school.id) {
-        selectSchool(node);
+    if (!sigmaInstance) {
+      container.innerHTML = "";
+      sigmaInstance = new Sigma(graph, container, {
+        allowInvalidContainer: true,
+        renderEdgeLabels: false,
+        labelFont: "Inter, sans-serif",
+        labelSize: 11,
+        labelWeight: "500",
+        labelDensity: 0.42,
+        labelGridCellSize: 150,
+        labelRenderedSizeThreshold: 6,
+        stagePadding: 115,
+        defaultEdgeType: "arrow",
+      });
+      if (!sigmaBound) {
+        sigmaBound = true;
+        sigmaInstance.on("clickNode", ({ node }) => {
+          if (node !== selectedSchoolId) {
+            selectSchool(node);
+          }
+        });
       }
-    });
+    } else {
+      sigmaInstance.setGraph(graph);
+      sigmaInstance.getCamera().setState({ x: 0.5, y: 0.5, ratio: 1 });
+      sigmaInstance.refresh();
+    }
   }
 
   renderInspector(
@@ -1926,9 +2059,12 @@ function renderExplorer(): void {
     topOut,
     totalInCount,
     totalOutCount,
-    currentField !== "ALL" ? { activeFieldCode: currentField, fieldBucket } : undefined
+    currentField !== "ALL"
+      ? { activeFieldCode: currentField, fieldBucket, v2FieldBucket }
+      : undefined
   );
   renderSchoolTrajectory(school);
+  tabRenderKeys.explorer = getTabStateKey("explorer");
 }
 
 function renderInspector(
@@ -1937,12 +2073,20 @@ function renderInspector(
   topOut: EdgeTuple[],
   totalInCount: number,
   totalOutCount: number,
-  fieldCtx?: { activeFieldCode?: string; fieldBucket?: FieldFlowBucket }
+  fieldCtx?: {
+    activeFieldCode?: string;
+    fieldBucket?: FieldFlowBucket;
+    v2FieldBucket?: FieldFlowBucket;
+  }
 ): void {
   const panel = document.getElementById("school-inspector");
   if (!panel) return;
-  const activeField = fieldCtx?.activeFieldCode && fieldCtx.activeFieldCode !== "ALL" ? fieldCtx.activeFieldCode : undefined;
+  const activeField =
+    fieldCtx?.activeFieldCode && fieldCtx.activeFieldCode !== "ALL"
+      ? fieldCtx.activeFieldCode
+      : undefined;
   const fBucket = fieldCtx?.fieldBucket;
+  const v2FBucket = fieldCtx?.v2FieldBucket ?? (currentLayer === "PRELIV_REALIZOVANY" ? fBucket : undefined);
 
   const yearLbl = currentYear === "ALL" ? "2024–2026" : currentYear;
   const periodLbl = formatPeriodLabel(currentYear, currentRound);
@@ -1995,12 +2139,120 @@ function renderInspector(
   }
 
   const archIdx = baseR1Stats?.[6] ?? null;
-  const activeArch =
+  let activeArch =
     currentYear === "2026"
       ? s.arch
       : archIdx !== null && archIdx >= 0 && archIdx < ARCH_ORDER.length
         ? ARCH_ORDER[archIdx]
         : s.arch;
+
+  const activeMed =
+    currentYear === "2026"
+      ? appData?.meta.median_real_in_jpz
+      : extendedEdges?.median_jpz_by_year?.[currentYear];
+
+  let activeFieldName = "";
+  let activeFieldFormsLabel = "";
+  let fieldJpzAdm: number | null = null;
+  let fieldCjAdm: number | null = null;
+  let fieldMaAdm: number | null = null;
+  let fieldIntraIn = 0;
+  let fieldIntraOut = 0;
+
+  if (activeField) {
+    activeFieldName = getKkovName(activeField);
+    const matchingFieldRows = activeFields.filter((t) => t[0] === activeField);
+    if (matchingFieldRows.length > 0) {
+      kapVal = matchingFieldRows.reduce((acc, t) => acc + (t[3] ?? 0), 0);
+      prijVal = matchingFieldRows.reduce((acc, t) => acc + (t[4] ?? 0), 0);
+
+      let wJpz = 0;
+      let sumJpz = 0;
+      let wCj = 0;
+      let sumCj = 0;
+      let wMa = 0;
+      let sumMa = 0;
+      const formsSet = new Set<string>();
+
+      for (const [, forma, delka, , fPrij, jpz, cj, ma] of matchingFieldRows) {
+        const w = Math.max(1, fPrij || 1);
+        const fLbl = FORMA_LABELS[forma] ?? forma;
+        formsSet.add(`${fLbl} · ${fmtNum(delka, 0)} r.`);
+        if (jpz !== null && jpz !== undefined) {
+          sumJpz += jpz * w;
+          wJpz += w;
+        }
+        if (cj !== null && cj !== undefined) {
+          sumCj += cj * w;
+          wCj += w;
+        }
+        if (ma !== null && ma !== undefined) {
+          sumMa += ma * w;
+          wMa += w;
+        }
+      }
+      activeFieldFormsLabel = [...formsSet].join(", ");
+      fieldJpzAdm = wJpz > 0 ? sumJpz / wJpz : null;
+      fieldCjAdm = wCj > 0 ? sumCj / wCj : null;
+      fieldMaAdm = wMa > 0 ? sumMa / wMa : null;
+    } else {
+      kapVal = null;
+      prijVal = null;
+    }
+
+    const v2In = v2FBucket?.i ?? [];
+    const v2Out = v2FBucket?.o ?? [];
+    const fInTot = v2FBucket?.s ? v2FBucket.s[1] : v2In.reduce((acc, x) => acc + x[1], 0);
+    const fOutTot = v2FBucket?.s ? v2FBucket.s[3] : v2Out.reduce((acc, x) => acc + x[1], 0);
+
+    nsiVal =
+      v2FBucket || currentLayer === "PRELIV_REALIZOVANY"
+        ? fInTot + fOutTot > 0
+          ? (fOutTot - fInTot) / (fOutTot + fInTot)
+          : 0
+        : null;
+
+    const jpzSrcRows = v2In.length > 0 ? v2In : (fBucket?.i ?? []);
+    let iwJ = 0;
+    let isJ = 0;
+    let iwC = 0;
+    let isC = 0;
+    let iwM = 0;
+    let isM = 0;
+    for (const [, w, j, c, m] of jpzSrcRows) {
+      if (j !== null && j !== undefined) {
+        isJ += j * w;
+        iwJ += w;
+      }
+      if (c !== null && c !== undefined) {
+        isC += c * w;
+        iwC += w;
+      }
+      if (m !== null && m !== undefined) {
+        isM += m * w;
+        iwM += w;
+      }
+    }
+    jpzInVal = iwJ > 0 ? isJ / iwJ : null;
+    cjInVal = iwC > 0 ? isC / iwC : null;
+    maInVal = iwM > 0 ? isM / iwM : null;
+
+    fieldIntraIn = (v2FBucket?.ii ?? []).reduce((acc, x) => acc + x[1], 0);
+    fieldIntraOut = (v2FBucket?.io ?? []).reduce((acc, x) => acc + x[1], 0);
+
+    const medThreshold = activeMed ?? 44.73;
+    const estDep = prijVal && prijVal > 0 ? fInTot / prijVal : 0;
+    if (fInTot + fOutTot < 5 && estDep < 0.25) {
+      activeArch = "Stabilní lokální jádro";
+    } else if (nsiVal !== null && nsiVal >= 0.25) {
+      activeArch = "Gravitační tahoun";
+    } else if (nsiVal !== null && nsiVal <= -0.25) {
+      activeArch =
+        jpzInVal !== null && jpzInVal >= medThreshold ? "Elitní sběrač přelivu" : "Záchranná síť";
+    } else {
+      activeArch = "Smíšený / přestupní uzel";
+    }
+  }
 
   const archTagClass =
     activeArch === "Gravitační tahoun" || activeArch === "Elitní sběrač přelivu"
@@ -2106,40 +2358,77 @@ function renderInspector(
         : `<p class="section-desc">Škola v 1. kole ${esc(yearLbl)} neotevírala obory.</p>`;
 
   const archTip = ARCHETYPE_TIPS[activeArch] ?? "";
-  const activeMed =
-    currentYear === "2026"
-      ? appData?.meta.median_real_in_jpz
-      : extendedEdges?.median_jpz_by_year?.[currentYear];
   const archTipFull =
-    archTip && activeMed !== undefined && currentYear !== "2026"
+    archTip && activeMed !== undefined && (currentYear !== "2026" || Boolean(activeField))
       ? `${archTip} (Za ${yearLbl} · 1. kolo; medián příchozího JPZ = ${fmtNum(activeMed, 1, " b.")}.)`
       : archTip;
+  const activeSectorLabel = activeField ? (getKkovMacro(activeField) ?? s.sec) : s.sec;
+  const activeFieldBannerHtml = activeField
+    ? `
+      <div class="active-field-banner">
+        <div class="active-field-banner-main">
+          <strong>Aktivní filtr oboru: ${esc(activeField)} · ${esc(activeFieldName)}</strong>
+          ${activeFieldFormsLabel ? `<span>${esc(activeFieldFormsLabel)} · ${esc(activeSectorLabel)}</span>` : ""}
+        </div>
+        <button type="button" id="insp-clear-field" class="active-field-clear">Celá škola ×</button>
+      </div>
+    `
+    : "";
+  const scopeParts: string[] = [];
+  if (activeField) {
+    scopeParts.push(
+      `Karta je přepočtena pro obor <strong>${esc(activeField)}</strong> (kapacita, JPZ, oborové NSI V2 a vnitroškolní přesuny). Položky označené <em>celá škola</em> platí souhrnně za celé REDIZO.`
+    );
+  }
+  if (currentRound === "2") {
+    scopeParts.push(
+      `Ve 2. kole se přepínají síť, toky, NSI a JPZ přelivu; kapacity, P2+, archetyp a obory odpovídají 1. kolu období <strong>${esc(yearLbl)}</strong>.`
+    );
+  }
   const scopeNoteHtml =
-    currentRound === "2"
-      ? `<p class="inspector-scope-note">Ve 2. kole se přepínají síť, toky, NSI a JPZ přelivu; kapacity, P2+, archetyp a obory odpovídají 1. kolu období <strong>${esc(yearLbl)}</strong>.</p>`
-      : "";
+    scopeParts.length > 0 ? `<p class="inspector-scope-note">${scopeParts.join(" ")}</p>` : "";
   const r1Suffix = currentRound === "2" ? " · 1. k." : "";
   const capacityStr =
     prijVal !== null && kapVal !== null
       ? `${fmtNum(prijVal, 0)} / ${fmtNum(kapVal, 0)}`
       : "—";
 
-  panel.innerHTML = `
-    <h2 class="inspector-title">${esc(s.n)}</h2>
-    <p class="inspector-sub">REDIZO ${esc(s.id)}${s.u ? ` · ${esc(s.u)}, ` : " · "}${esc(s.ob)} (ORP ${esc(s.orp)}) · ${esc(s.kn)}</p>
-    <div class="badge-row">
-      <span class="tag-pill ${archTagClass}"${archTipFull ? ` data-tip="${esc(archTipFull)}" tabindex="0"` : ""}>${esc(activeArch)}</span>
-      <span class="tag-pill">${esc(s.z)}</span>
-      <span class="tag-pill">${esc(s.sec)}</span>
-      <span class="tag-pill" data-tip="Funkční spádová komunita škol odvozená algoritmem Leiden v Neo4j GDS z preferenčních vazeb uchazečů (v ČR celkem 13 komunit)." tabindex="0">Leiden #${s.comm >= 0 ? s.comm : "—"}</span>
-    </div>
-    <div class="inspector-actions-bar">
-      <button type="button" class="btn-secondary btn-xs" id="insp-add-compare">+ Porovnat školu</button>
-      <button type="button" class="btn-secondary btn-xs" id="insp-open-fullgraph">Ukázat v Kompletním grafu →</button>
-    </div>
-    ${warningHtml}
-
-    <div class="kpi-grid">
+  const kpiCardsHtml = activeField
+    ? `
+      <div class="kpi-item">
+        <div class="kpi-label">Přijatí / kapacita oboru (${esc(yearLbl)}${r1Suffix})</div>
+        <div class="kpi-val">${capacityStr}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Oborové NSI V2 (${esc(periodLbl)})${tipIcon("Čistý přelivový index Vrstvy 2 pouze pro zvolený obor KKOV této školy v daném období.", "Vysvětlení oborového NSI")}</div>
+        <div class="kpi-val ${nsiClass}">${nsiVal !== null ? fmtSigned(nsiVal, 2) : "—"}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Průměr JPZ přijatých oboru (${esc(yearLbl)}${r1Suffix})${tipIcon("Průměrný bodový výsledek JPZ (0–100 b.) uchazečů přijatých přímo do vybraného oboru školy.", "Vysvětlení JPZ přijatých oboru")}</div>
+        <div class="kpi-val">${renderJpzBadge(fieldJpzAdm, fieldCjAdm, fieldMaAdm, 1)}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">JPZ příchozího přelivu oboru (${esc(periodLbl)})${tipIcon("Průměrné JPZ uchazečů přelitých do zvoleného oboru z jiných škol (V2 příchozí přeliv).", "Vysvětlení JPZ přelivu oboru")}</div>
+        <div class="kpi-val">${renderJpzBadge(jpzInVal, cjInVal, maInVal, 1)}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Vnitroškolní přeliv oboru (${esc(periodLbl)})${tipIcon("Přesuny uchazečů mezi zvoleným oborem a ostatními obory téže školy (stejné REDIZO) v rámci V2.", "Vysvětlení vnitroškolního přelivu oboru")}</div>
+        <div class="kpi-val">+${fmtNum(fieldIntraIn, 0)} / −${fmtNum(fieldIntraOut, 0)}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Závislost na P2+ <span class="kpi-scope-tag">celá škola</span>${tipIcon("Podíl přijatých z 2.+ priorit souhrnně za celou školu (REDIZO) v 1. kole zvoleného roku.", "Vysvětlení závislosti P2+")}</div>
+        <div class="kpi-val">${depVal !== null ? fmtNum(depVal, 1, " %") : "—"}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">DA stres-test 2035 <span class="kpi-scope-tag">celá škola</span>${tipIcon("Simulace Deferred Acceptance do roku 2035 je počítána souhrnně za celé REDIZO.", "Vysvětlení DA stres-testu")}</div>
+        <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">SpringRank / Trofická úr. <span class="kpi-scope-tag">celá škola</span>${tipIcon("Celostátní hierarchická pozice školy v síti V2 (2026) na úrovni REDIZO.", "Vysvětlení SpringRank")}</div>
+        <div class="kpi-val">${s.sr !== null ? fmtSigned(s.sr, 2) : "—"} / ${s.tl !== null ? fmtNum(s.tl, 2) : "—"}</div>
+      </div>
+    `
+    : `
       <div class="kpi-item">
         <div class="kpi-label">Přijatí / kapacita (${esc(yearLbl)}${r1Suffix})</div>
         <div class="kpi-val">${capacityStr}</div>
@@ -2172,6 +2461,26 @@ function renderInspector(
         <div class="kpi-label">Demografie kraje 2035${tipIcon("Očekávaná procentní změna velikosti příslušné věkové kohorty v kraji mezi lety 2026 a 2035 podle projekce ČSÚ 130052-24.", "Vysvětlení krajské demografie")}</div>
         <div class="kpi-val">${fmtSigned(s.kdemo, 1, " %")}</div>
       </div>
+    `;
+
+  panel.innerHTML = `
+    <h2 class="inspector-title">${esc(s.n)}</h2>
+    <p class="inspector-sub">REDIZO ${esc(s.id)}${s.u ? ` · ${esc(s.u)}, ` : " · "}${esc(s.ob)} (ORP ${esc(s.orp)}) · ${esc(s.kn)}</p>
+    <div class="badge-row">
+      <span class="tag-pill ${archTagClass}"${archTipFull ? ` data-tip="${esc(archTipFull)}" tabindex="0"` : ""}>${esc(activeArch)}</span>
+      <span class="tag-pill">${esc(s.z)}</span>
+      <span class="tag-pill">${esc(activeSectorLabel)}</span>
+      <span class="tag-pill" data-tip="Funkční spádová komunita škol odvozená algoritmem Leiden v Neo4j GDS z preferenčních vazeb uchazečů (v ČR celkem 13 komunit)." tabindex="0">Leiden #${s.comm >= 0 ? s.comm : "—"}</span>
+    </div>
+    ${activeFieldBannerHtml}
+    <div class="inspector-actions-bar">
+      <button type="button" class="btn-secondary btn-xs" id="insp-add-compare">+ Porovnat školu</button>
+      <button type="button" class="btn-secondary btn-xs" id="insp-open-fullgraph">Ukázat v Kompletním grafu →</button>
+    </div>
+    ${warningHtml}
+
+    <div class="kpi-grid">
+      ${kpiCardsHtml}
     </div>
 
     ${scopeNoteHtml}
@@ -2315,6 +2624,12 @@ function renderInspector(
     });
   }
 
+  panel.querySelector("#insp-clear-field")?.addEventListener("click", () => {
+    currentField = "ALL";
+    syncControlsFromState();
+    renderExplorer();
+    syncUrl("push");
+  });
   panel.querySelector("#insp-add-compare")?.addEventListener("click", () => {
     addSchoolToCompare(s.id);
   });
@@ -2629,6 +2944,7 @@ function renderRegionsAndSectors(): void {
       });
     }
   }
+  tabRenderKeys.regions = getTabStateKey("regions");
 }
 
 const GEO_CAPITALS = new Set([
@@ -3112,6 +3428,7 @@ function updateGeoMapSeries(): void {
         id: "geo-lines-out",
         type: "lines",
         coordinateSystem: "geo",
+        animation: false,
         z: 5,
         effect: { show: false },
         symbol: ["none", "arrow"],
@@ -3122,6 +3439,7 @@ function updateGeoMapSeries(): void {
         id: "geo-lines-in",
         type: "lines",
         coordinateSystem: "geo",
+        animation: false,
         z: 5,
         effect: { show: false },
         symbol: ["none", "arrow"],
@@ -3132,12 +3450,14 @@ function updateGeoMapSeries(): void {
         id: "geo-cities",
         type: "scatter",
         coordinateSystem: "geo",
+        animation: false,
         z: 10,
         cursor: "pointer",
         data: scatterData,
       },
     ],
   });
+  tabRenderKeys.geomap = getTabStateKey("geomap");
 }
 
 function renderGeoInspector(): void {
@@ -3517,9 +3837,10 @@ function renderScatterMap(): void {
   }
 
   const sizeDivisor = yrFilter === "ALL" ? 3 : 1;
-  const series: echarts.SeriesOption[] = MAP_ARCH_ORDER.map((arch) => ({
+  const series: SeriesOption[] = MAP_ARCH_ORDER.map((arch) => ({
     name: arch,
     type: "scatter" as const,
+    animation: false,
     itemStyle: { color: ARCHETYPE_COLORS[arch], opacity: focusedView && focusInFiltered ? 0.62 : 0.78 },
     symbolSize: (val: number[]) => Math.max(7, Math.min(26, Math.sqrt((val[2] || 30) / sizeDivisor) * 1.15)),
     data: filtered
@@ -3578,7 +3899,7 @@ function renderScatterMap(): void {
         },
       ],
     };
-    series.push(focusSeries as unknown as echarts.SeriesOption);
+    series.push(focusSeries as unknown as SeriesOption);
   }
 
   scatterChart.setOption(
@@ -3656,6 +3977,7 @@ function renderScatterMap(): void {
     true
   );
   scatterChart.resize();
+  tabRenderKeys.map = getTabStateKey("map");
 }
 
 function renderStressTest(): void {
@@ -3683,6 +4005,7 @@ function renderStressTest(): void {
   if (stressEl) {
     if (!stressRegionsChart) stressRegionsChart = echarts.init(stressEl);
     stressRegionsChart.setOption({
+      animationDurationUpdate: 150,
       legend: { top: 0, textStyle: { fontSize: 11.5, color: "#141B24" } },
       grid: { left: 126, right: 24, top: 36, bottom: 32 },
       tooltip: {
@@ -3725,6 +4048,11 @@ function renderStressTest(): void {
       ],
     });
     stressRegionsChart.resize();
+  }
+
+  if (stressStaticRendered) {
+    tabRenderKeys.stresstest = getTabStateKey("stresstest");
+    return;
   }
 
   // National ČSÚ 3-variant chart
@@ -3928,6 +4256,8 @@ function renderStressTest(): void {
     });
     foundersChart.resize();
   }
+  stressStaticRendered = true;
+  tabRenderKeys.stresstest = getTabStateKey("stresstest");
 }
 
 function setupTooltips(): void {
@@ -4489,9 +4819,6 @@ function wireControls(): void {
     void copyShareUrl();
   });
 
-  wireFullGraphControls(fullGraphHost);
-  wireCompareControls(compareHost);
-
   document.getElementById("btn-export-ego-png")?.addEventListener("click", () => {
     const s = schoolById.get(selectedSchoolId);
     exportSigmaPng(sigmaInstance, {
@@ -4613,17 +4940,11 @@ function wireControls(): void {
   });
 
   window.addEventListener("resize", () => {
-    trajectoryChart?.resize();
-    inspectorCurveChart?.resize();
-    sankeyChart?.resize();
-    regionsBalanceChart?.resize();
-    geoChart?.resize();
-    scatterChart?.resize();
-    stressRegionsChart?.resize();
-    csuNationalChart?.resize();
-    foundersChart?.resize();
-    resizeFullGraph();
-    resizeCompareCharts();
+    if (resizeRafId !== null) return;
+    resizeRafId = window.requestAnimationFrame(() => {
+      resizeRafId = null;
+      resizeActiveTabCharts(currentTab);
+    });
   });
 }
 

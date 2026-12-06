@@ -69,6 +69,10 @@ let activeNeighborNodes = new Set<string>();
 let activeIncidentEdges = new Set<string>();
 let sortedCommIds: number[] = [];
 let lastLayoutRendered: FullGraphLayout | null = null;
+let lastColorRendered: FullGraphColor | null = null;
+let lastGraphKey = "";
+let hoverRafId: number | null = null;
+let minWeightTimer: number | null = null;
 let hostRef: FullGraphHost | null = null;
 let controlsWired = false;
 
@@ -201,6 +205,16 @@ function recomputeActiveNeighborhood(): void {
   });
   fgGraph.forEachEdge(candidate, (edgeKey) => {
     activeIncidentEdges.add(edgeKey);
+  });
+}
+
+function scheduleHoverRefresh(): void {
+  if (hoverRafId !== null) return;
+  hoverRafId = window.requestAnimationFrame(() => {
+    hoverRafId = null;
+    recomputeActiveNeighborhood();
+    fgSigma?.setSetting("zIndex", Boolean(activeTargetNode));
+    fgSigma?.refresh({ skipIndexation: true });
   });
 }
 
@@ -477,10 +491,19 @@ export function wireFullGraphControls(host: FullGraphHost): void {
     const v = Number(minSlider.value);
     if (minVal) minVal.textContent = `≥ ${v}`;
     host.updateState({ fgMinWeight: v }, false);
-    renderFullGraph(host);
+    if (minWeightTimer !== null) window.clearTimeout(minWeightTimer);
+    minWeightTimer = window.setTimeout(() => {
+      minWeightTimer = null;
+      void renderFullGraph(host);
+    }, 100);
   });
   minSlider?.addEventListener("change", () => {
+    if (minWeightTimer !== null) {
+      window.clearTimeout(minWeightTimer);
+      minWeightTimer = null;
+    }
     host.updateState({ fgMinWeight: Number(minSlider.value) }, true);
+    void renderFullGraph(host);
   });
 
   const searchInput = document.getElementById("fg-search-input") as HTMLInputElement | null;
@@ -584,6 +607,45 @@ export async function renderFullGraph(host: FullGraphHost, zoomToFocus = false):
 
   const coordsMap = layoutData[st.fgLayout];
   const schoolById = host.getSchoolById();
+  const rawEdges = getEdgesForPeriod(appData, ext, st.fgYear, st.fgRound, st.fgLayer);
+  const structuralKey = `${st.fgYear}|${st.fgRound}|${st.fgLayer}|${st.fgMinWeight}|${st.fgRegion}|${st.fgComm}|${st.fgFounder}|${st.fgSector}`;
+
+  if (fgSigma && fgGraph && lastGraphKey === structuralKey) {
+    let layoutChanged = false;
+    if (lastLayoutRendered !== st.fgLayout) {
+      layoutChanged = true;
+      fgGraph.forEachNode((id) => {
+        const xy = coordsMap[id] ?? [0, 0];
+        fgGraph!.setNodeAttribute(id, "x", xy[0]);
+        fgGraph!.setNodeAttribute(id, "y", xy[1]);
+      });
+      lastLayoutRendered = st.fgLayout;
+    }
+    if (lastColorRendered !== st.fgColor) {
+      fgGraph.forEachNode((id) => {
+        const s = schoolById.get(id);
+        if (!s) return;
+        const c = getNodeColor(s, st.fgColor, appData);
+        fgGraph!.setNodeAttribute(id, "color", c);
+        fgGraph!.setNodeAttribute(id, "origColor", c);
+      });
+      lastColorRendered = st.fgColor;
+    }
+    recomputeActiveNeighborhood();
+    fgSigma.setSetting("zIndex", Boolean(activeTargetNode));
+    fgSigma.refresh({ skipIndexation: !layoutChanged });
+
+    if (layoutChanged) {
+      fgSigma.getCamera().animatedReset({ duration: 250 });
+    } else if (zoomToFocus && st.fgFocus && fgGraph.hasNode(st.fgFocus)) {
+      const attrs = fgSigma.getNodeDisplayData(st.fgFocus);
+      if (attrs) {
+        fgSigma.getCamera().animate({ x: attrs.x, y: attrs.y, ratio: 0.28 }, { duration: 420 });
+      }
+    }
+    renderInspector(rawEdges, schoolById, host);
+    return;
+  }
 
   const matchingSchools = appData.schools.filter((s) => {
     if (st.fgRegion !== "ALL" && s.kk !== st.fgRegion) return false;
@@ -594,36 +656,43 @@ export async function renderFullGraph(host: FullGraphHost, zoomToFocus = false):
   });
 
   const allowedIds = new Set(matchingSchools.map((s) => s.id));
-  const rawEdges = getEdgesForPeriod(appData, ext, st.fgYear, st.fgRound, st.fgLayer);
 
   const graph = new Graph({ multi: false, type: "directed" });
 
   for (const s of matchingSchools) {
     const xy = coordsMap[s.id] ?? [0, 0];
     const size = Math.max(3.2, Math.min(13.5, 2.4 + Math.sqrt(Math.max(s.prij, 10)) * 0.48));
+    const col = getNodeColor(s, st.fgColor, appData);
     graph.addNode(s.id, {
       x: xy[0],
       y: xy[1],
       size,
-      color: getNodeColor(s, st.fgColor, appData),
+      color: col,
       label: shortLabel(s.n, 28),
-      origColor: getNodeColor(s, st.fgColor, appData),
+      origColor: col,
       origSize: size,
     });
   }
 
-  let keptEdges = 0;
+  const candidateEdges: Array<[string, string, number, number]> = [];
   for (const e of rawEdges) {
     const [src, dst, w] = e;
     if (w < st.fgMinWeight || src === dst) continue;
     if (!allowedIds.has(src) || !allowedIds.has(dst)) continue;
+    if (graph.hasNode(src) && graph.hasNode(dst)) {
+      candidateEdges.push([src, dst, w, Math.max(0.6, Math.min(4.2, 0.4 + Math.log1p(w) * 0.72))]);
+    }
+  }
+  const denseEdges = candidateEdges.length > 1200;
+  let keptEdges = 0;
+  for (const [src, dst, w, size] of candidateEdges) {
     const key = `${src}->${dst}`;
     if (!graph.hasEdge(src, dst)) {
-      const size = Math.max(0.6, Math.min(4.2, 0.4 + Math.log1p(w) * 0.72));
       graph.addDirectedEdgeWithKey(key, src, dst, {
         weight: w,
         size,
-        color: "rgba(148, 163, 184, 0.30)",
+        type: denseEdges ? "line" : "arrow",
+        color: "rgba(148, 163, 184, 0.28)",
       });
       keptEdges += 1;
     }
@@ -633,6 +702,8 @@ export async function renderFullGraph(host: FullGraphHost, zoomToFocus = false):
     statusEl.textContent = `${fmtNum(matchingSchools.length, 0)} / ${fmtNum(appData.schools.length, 0)} škol · ${fmtNum(keptEdges, 0)} hran (≥ ${st.fgMinWeight} žáků)`;
   }
 
+  lastGraphKey = structuralKey;
+  lastColorRendered = st.fgColor;
   fgGraph = graph;
   recomputeActiveNeighborhood();
 
@@ -641,40 +712,39 @@ export async function renderFullGraph(host: FullGraphHost, zoomToFocus = false):
       renderEdgeLabels: false,
       enableEdgeEvents: false,
       defaultNodeType: "circle",
-      defaultEdgeType: "arrow",
+      defaultEdgeType: denseEdges ? "line" : "arrow",
       labelDensity: 0.08,
       labelGridCellSize: 90,
       labelRenderedSizeThreshold: 9,
-      zIndex: true,
+      zIndex: Boolean(activeTargetNode),
       nodeReducer: (node, data) => {
+        if (!activeTargetNode) return data;
         const res = { ...data };
-        if (activeTargetNode) {
-          if (node === activeTargetNode) {
-            res.highlighted = true;
-            res.size = (Number(data.origSize) || 6) * 1.45;
-            res.zIndex = 3;
-          } else if (activeNeighborNodes.has(node)) {
-            res.zIndex = 2;
-            res.size = (Number(data.origSize) || 5) * 1.15;
-          } else {
-            res.color = "#E2E8F0";
-            res.label = "";
-            res.zIndex = 0;
-          }
+        if (node === activeTargetNode) {
+          res.highlighted = true;
+          res.size = (Number(data.origSize) || 6) * 1.45;
+          res.zIndex = 3;
+        } else if (activeNeighborNodes.has(node)) {
+          res.zIndex = 2;
+          res.size = (Number(data.origSize) || 5) * 1.15;
+        } else {
+          res.color = "#E2E8F0";
+          res.label = "";
+          res.zIndex = 0;
         }
         return res;
       },
       edgeReducer: (edge, data) => {
+        if (!activeTargetNode) return data;
         const res = { ...data };
-        if (activeTargetNode) {
-          if (activeIncidentEdges.has(edge)) {
-            const [src] = fgGraph ? fgGraph.extremities(edge) : ["", ""];
-            res.color = src === activeTargetNode ? "#E11D48" : "#0F766E";
-            res.size = Math.max(1.8, Number(data.size) * 1.4);
-            res.zIndex = 2;
-          } else {
-            res.hidden = true;
-          }
+        if (activeIncidentEdges.has(edge)) {
+          const [src] = fgGraph ? fgGraph.extremities(edge) : ["", ""];
+          res.color = src === activeTargetNode ? "#E11D48" : "#0F766E";
+          res.size = Math.max(1.8, Number(data.size) * 1.4);
+          res.type = "arrow";
+          res.zIndex = 2;
+        } else {
+          res.hidden = true;
         }
         return res;
       },
@@ -682,22 +752,21 @@ export async function renderFullGraph(host: FullGraphHost, zoomToFocus = false):
 
     fgSigma.on("enterNode", ({ node }) => {
       fgHoverNode = node;
-      recomputeActiveNeighborhood();
       stage.style.cursor = "pointer";
-      fgSigma?.refresh({ skipIndexation: true });
+      scheduleHoverRefresh();
     });
 
     fgSigma.on("leaveNode", () => {
       fgHoverNode = null;
-      recomputeActiveNeighborhood();
       stage.style.cursor = "default";
-      fgSigma?.refresh({ skipIndexation: true });
+      scheduleHoverRefresh();
     });
 
     fgSigma.on("clickNode", ({ node }) => {
       if (!hostRef) return;
       hostRef.updateState({ fgFocus: node }, true);
       recomputeActiveNeighborhood();
+      fgSigma?.setSetting("zIndex", Boolean(activeTargetNode));
       fgSigma?.refresh({ skipIndexation: true });
       const curSt = hostRef.getState();
       const curApp = hostRef.getAppData();
@@ -718,6 +787,7 @@ export async function renderFullGraph(host: FullGraphHost, zoomToFocus = false):
       if (hostRef.getState().fgFocus) {
         hostRef.updateState({ fgFocus: "" }, true);
         recomputeActiveNeighborhood();
+        fgSigma?.setSetting("zIndex", Boolean(activeTargetNode));
         fgSigma?.refresh({ skipIndexation: true });
         const curSt = hostRef.getState();
         const curApp = hostRef.getAppData();
@@ -734,6 +804,8 @@ export async function renderFullGraph(host: FullGraphHost, zoomToFocus = false):
       }
     });
   } else {
+    fgSigma.setSetting("defaultEdgeType", denseEdges ? "line" : "arrow");
+    fgSigma.setSetting("zIndex", Boolean(activeTargetNode));
     fgSigma.setGraph(graph);
   }
 

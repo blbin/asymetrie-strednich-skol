@@ -1,4 +1,4 @@
-import type * as echarts from "echarts";
+import type { ECharts } from "./echarts";
 import type Sigma from "sigma";
 
 export const EXPORT_ATTRIBUTION =
@@ -189,7 +189,7 @@ function composeAnnotatedExportCanvas(
 }
 
 export async function exportEChartsPng(
-  chart: echarts.ECharts | null,
+  chart: ECharts | null,
   options: ChartExportOptions
 ): Promise<void> {
   if (!chart) {

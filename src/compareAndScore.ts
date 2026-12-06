@@ -1,4 +1,4 @@
-import * as echarts from "echarts";
+import { echarts, type ECharts } from "./echarts";
 import { exportEChartsPng } from "./exportUtils";
 import {
   ARCHETYPE_COLORS,
@@ -41,7 +41,7 @@ export interface CompareHost {
 const COMPARE_LINE_COLORS = ["#0F766E", "#4F46E5", "#E11D48"];
 const CURVE_YEARS = ["2026", "2028", "2030", "2032", "2035"];
 
-let compareCurvesChart: echarts.ECharts | null = null;
+let compareCurvesChart: ECharts | null = null;
 let wired = false;
 
 function buildEdgeWeightMap(edges: EdgeTuple[]): Map<string, number> {
