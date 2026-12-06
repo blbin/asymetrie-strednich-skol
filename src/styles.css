@@ -761,6 +761,18 @@ select {
   cursor: help;
 }
 
+.jpz-hover {
+  border-bottom: 1px dotted var(--border-strong);
+  cursor: help;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.jpz-hover:hover,
+.jpz-hover:focus-visible {
+  border-bottom-color: var(--teal);
+  color: var(--teal);
+}
+
 .guide-nav-pills {
   display: flex;
   flex-wrap: wrap;

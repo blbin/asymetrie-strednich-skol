@@ -152,7 +152,7 @@
                     <button
                       type="button"
                       class="tip-btn"
-                      data-tip="Pohyb vybrané školy v mapě NSI × kvalita příchozího přelivu JPZ napříč 1. koly 2024–2026. Režim Δ od mediánu roku odstraňuje meziroční rozdíly v obtížnosti testů CERMAT (medián 2024: 96,5 %, 2025: 84,9 %, 2026: 89,5 %)."
+                      data-tip="Pohyb vybrané školy v mapě NSI × kvalita příchozího přelivu JPZ (0–100 b.) napříč 1. koly 2024–2026. Režim Δ od mediánu roku odstraňuje meziroční rozdíly v obtížnosti testů CERMAT (medián 2024: 48,3 b., 2025: 42,5 b., 2026: 44,7 b.)."
                       aria-label="Vysvětlení grafu trajektorie školy"
                     >?</button>
                   </span>
@@ -168,10 +168,10 @@
                     </div>
                     <div class="traj-mode-toggle" role="group" aria-label="Měřítko osy JPZ">
                       <button type="button" class="traj-mode-btn is-active" data-traj-mode="delta" aria-pressed="true">
-                        Δ od mediánu (p. b.)
+                        Δ od mediánu (b.)
                       </button>
                       <button type="button" class="traj-mode-btn" data-traj-mode="raw" aria-pressed="false">
-                        Surové JPZ (%)
+                        Surové JPZ (b.)
                       </button>
                     </div>
                   </div>
@@ -269,7 +269,7 @@
                       <th>Zdrojový kraj</th>
                       <th>Cílový kraj</th>
                       <th class="num">Uchazeči</th>
-                      <th class="num">Prům. JPZ</th>
+                      <th class="num">Prům. JPZ (b.)</th>
                     </tr>
                   </thead>
                   <tbody></tbody>
@@ -404,7 +404,7 @@
                   <button
                     type="button"
                     class="tip-btn"
-                    data-tip="Empirické rozdělení škol podle indexu čistého přelivu NSI (±0,25) a mediánu příchozího JPZ (89,45 %). Detailní popis všech 5 archetypů najdete v záložce Průvodce &amp; slovník."
+                    data-tip="Empirické rozdělení škol podle indexu čistého přelivu NSI (±0,25) a mediánu příchozího JPZ (44,73 b. ze 100 b.). Detailní popis všech 5 archetypů najdete v záložce Průvodce &amp; slovník."
                     aria-label="Vysvětlení pěti archetypů škol"
                   >?</button>
                 </div>
@@ -720,7 +720,7 @@
           <div class="panel-block mt-lg" id="guide-archetypes">
             <h3 class="block-title">3. Pět empirických archetypů škol (1. kolo 2026)</h3>
             <p class="section-desc">
-              Zařazení určuje směrový index přelivu NSI (hranice ±0,25) a medián průměrného JPZ příchozího přelivu (<strong>89,45 %</strong> z max. 200 %):
+              Zařazení určuje směrový index přelivu NSI (hranice ±0,25) a medián průměrného JPZ příchozího přelivu (<strong>44,73 b.</strong> z max. 100 b.):
             </p>
             <div class="archetype-grid mt-sm">
               <div class="guide-card">
@@ -732,9 +732,9 @@
               </div>
               <div class="guide-card">
                 <div class="guide-card-title"><span class="arch-swatch" style="background:#2B7A78"></span>Elitní sběrač přelivu (190 škol)</div>
-                <div class="guide-card-meta">NSI ≤ −0,25 · příchozí JPZ ≥ 89,45 %</div>
+                <div class="guide-card-meta">NSI ≤ −0,25 · příchozí JPZ ≥ 44,73 b.</div>
                 <p class="guide-card-body">
-                  Čistí příjemci silných žáků odmítnutých na převisových školách (průměrný příchozí JPZ 110,1 %, podíl z P2+ 35,6 %). Příklad: OA Vinohradská.
+                  Čistí příjemci silných žáků odmítnutých na převisových školách (průměrný příchozí JPZ 55,1 b., podíl z P2+ 35,6 %). Příklad: OA Vinohradská.
                 </p>
               </div>
               <div class="guide-card">
@@ -753,9 +753,9 @@
               </div>
               <div class="guide-card">
                 <div class="guide-card-title"><span class="arch-swatch" style="background:#C85A32"></span>Záchranná síť (368 škol)</div>
-                <div class="guide-card-meta">NSI ≤ −0,25 · příchozí JPZ &lt; 89,45 %</div>
+                <div class="guide-card-meta">NSI ≤ −0,25 · příchozí JPZ &lt; 44,73 b.</div>
                 <p class="guide-card-body">
-                  Školy silně závislé na žácích nepřijatých výše s nižším bodovým skórem JPZ (průměr 69,1 %). Při poklesu kohort čelí nejhlubšímu propadu (DA 2035: <strong>−7,90 %</strong>).
+                  Školy silně závislé na žácích nepřijatých výše s nižším bodovým výsledkem JPZ (průměr 34,6 b.). Při poklesu kohort čelí nejhlubšímu propadu (DA 2035: <strong>−7,90 %</strong>).
                 </p>
               </div>
             </div>
@@ -772,10 +772,10 @@
                 </p>
               </div>
               <div class="guide-card">
-                <div class="guide-card-title">Skór JPZ (Jednotná přijímací zkouška)</div>
-                <div class="guide-card-meta">Rozsah 0–200 % · součet % z českého jazyka a matematiky</div>
+                <div class="guide-card-title">Výsledek JPZ (Jednotná přijímací zkouška)</div>
+                <div class="guide-card-meta">Rozsah 0–100 b. · 50 b. z českého jazyka + 50 b. z matematiky</div>
                 <p class="guide-card-body">
-                  Například <strong>140 %</strong> znamená průměrně 70 % z ČJ i M. V tabulce oborů značí <em>JPZ</em> průměr přijatých do daného oboru; pomlčka (—) znamená obor bez JPZ (např. učební H/E či talentový).
+                  Například <strong>70 b.</strong> znamená průměrně 35 b. (70 %) z ČJ i MA. Zdrojový součet CERMAT (<code>0–200 %</code>) je pro srozumitelnost dělen dvěma beze ztráty přesnosti. Po najetí myší na libovolné JPZ číslo se ukáže přesné rozdělení ČJ a MA; pomlčka (—) značí obor bez JPZ.
                 </p>
               </div>
               <div class="guide-card">
@@ -855,7 +855,7 @@
                   <tr data-glossary-row>
                     <td class="glossary-term">JPZ</td>
                     <td>Jednotná přijímací zkouška</td>
-                    <td>Centrální písemné testy z českého jazyka a matematiky (každý 0–100 %, v aplikaci se uvádí součet 0–200 %).</td>
+                    <td>Centrální písemné testy z českého jazyka (max. 50 b.) a matematiky (max. 50 b.), celkem 0–100 bodů (číselně shodné s průměrnou % úspěšností; zdrojový součet CERMAT 0–200 % dělený dvěma). Po najetí myší aplikace zobrazí rozpad ČJ a MA.</td>
                   </tr>
                   <tr data-glossary-row>
                     <td class="glossary-term">P1</td>

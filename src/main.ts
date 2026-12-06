@@ -43,13 +43,13 @@ const ARCHETYPE_TIPS: Record<string, string> = {
   "Gravitační tahoun":
     "Silně převisová škola (NSI ≥ +0,25), která odmítnutými uchazeči sytí okolí. Demograficky nejodolnější skupina.",
   "Elitní sběrač přelivu":
-    "Čistý příjemce uchazečů odmítnutých jinde (NSI ≤ −0,25), ale s nadmediánovou kvalitou přelivu (JPZ ≥ 89,45 %).",
+    "Čistý příjemce uchazečů odmítnutých jinde (NSI ≤ −0,25), ale s nadmediánovou kvalitou přelivu (JPZ ≥ 44,73 b.).",
   "Smíšený / přestupní uzel":
     "Škola uprostřed trhu (−0,25 < NSI < +0,25): část žáků ztrácí výše a zároveň přijímá přeliv z jiných škol.",
   "Stabilní lokální jádro":
     "Škola s minimálním přelivem (< 5 událostí a podíl P2+ pod 25 %), kam uchazeči směřují převážně přímo jako 1. volbu.",
   "Záchranná síť":
-    "Čistý příjemce přelivu (NSI ≤ −0,25) s podmediánovým příchozím JPZ (< 89,45 %); nejzranitelnější při poklesu ročníků.",
+    "Čistý příjemce přelivu (NSI ≤ −0,25) s podmediánovým příchozím JPZ (< 44,73 b.); nejzranitelnější při poklesu ročníků.",
 };
 
 const KRAJ_NAMES: Record<string, string> = {
@@ -156,6 +156,35 @@ function stripDiacritics(s: string): string {
 
 function tipIcon(text: string, label: string): string {
   return `<button type="button" class="tip-btn" data-tip="${esc(text)}" aria-label="${esc(label)}">?</button>`;
+}
+
+function jpzBreakdownText(
+  cj: number | null | undefined,
+  ma: number | null | undefined
+): string {
+  if (cj === null || cj === undefined || ma === null || ma === undefined) return "";
+  return `ČJ: ${fmtNum(cj, 1, " b.")} (${fmtNum(cj * 2, 0, " %")}) · MA: ${fmtNum(ma, 1, " b.")} (${fmtNum(ma * 2, 0, " %")})`;
+}
+
+function jpzBreakdownHtml(
+  cj: number | null | undefined,
+  ma: number | null | undefined
+): string {
+  const txt = jpzBreakdownText(cj, ma);
+  return txt ? `<br/><span style="color:#52606D">${esc(txt)}</span>` : "";
+}
+
+function renderJpzBadge(
+  val: number | null | undefined,
+  cj: number | null | undefined,
+  ma: number | null | undefined,
+  decimals = 1
+): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  const label = fmtNum(val, decimals, " b.");
+  const tip = jpzBreakdownText(cj, ma);
+  if (!tip) return label;
+  return `<span class="jpz-hover" data-tip="${esc(tip)}" tabindex="0">${label}</span>`;
 }
 
 function formatPeriodLabel(year: YearKey, round: RoundKey): string {
@@ -342,6 +371,8 @@ interface SchoolYearView {
   dep: number;
   nsi: number;
   jpz_i: number | null;
+  cj_i: number | null;
+  ma_i: number | null;
   ro_ri: number;
   arch: string;
   fields: SchoolFieldTuple[];
@@ -369,6 +400,8 @@ function resolveSchoolYearView(s: SchoolRecord, year: YearKey): SchoolYearView {
       dep: s.dep,
       nsi: s.nsi,
       jpz_i: s.jpz_i,
+      cj_i: s.cj_i ?? null,
+      ma_i: s.ma_i ?? null,
       ro_ri: s.ro + s.ri,
       arch: s.arch,
       fields: s.f ?? [],
@@ -384,6 +417,8 @@ function resolveSchoolYearView(s: SchoolRecord, year: YearKey): SchoolYearView {
       dep: s.dep,
       nsi: s.nsi,
       jpz_i: s.jpz_i,
+      cj_i: s.cj_i ?? null,
+      ma_i: s.ma_i ?? null,
       ro_ri: s.ro + s.ri,
       arch: s.arch,
       fields,
@@ -401,6 +436,8 @@ function resolveSchoolYearView(s: SchoolRecord, year: YearKey): SchoolYearView {
     dep: st[2] ?? 0,
     nsi: st[3] ?? 0,
     jpz_i: st[4],
+    cj_i: st[7] ?? null,
+    ma_i: st[8] ?? null,
     ro_ri: st[5],
     arch,
     fields,
@@ -421,7 +458,7 @@ function viewMatchesKkov(v: SchoolYearView, kkov: string): boolean {
 }
 
 function getMedianJpzForYear(yr: YearKey): number {
-  const fallback = appData?.meta.median_real_in_jpz ?? 89.45;
+  const fallback = appData?.meta.median_real_in_jpz ?? 44.73;
   if (yr === "2026") return fallback;
   return extendedEdges?.median_jpz_by_year?.[yr] ?? fallback;
 }
@@ -431,6 +468,8 @@ interface TrajectoryPoint {
   label: string;
   nsi: number | null;
   jpz: number | null;
+  cj: number | null;
+  ma: number | null;
   delta: number | null;
   median: number;
   kap: number | null;
@@ -457,6 +496,8 @@ function resolveTrajectoryPoint(s: SchoolRecord, yr: YearKey): TrajectoryPoint |
       label,
       nsi: s.nsi,
       jpz,
+      cj: s.cj_i ?? null,
+      ma: s.ma_i ?? null,
       delta: jpz !== null ? +(jpz - median).toFixed(1) : null,
       median,
       kap: s.kap,
@@ -478,6 +519,8 @@ function resolveTrajectoryPoint(s: SchoolRecord, yr: YearKey): TrajectoryPoint |
       label,
       nsi: null,
       jpz: null,
+      cj: null,
+      ma: null,
       delta: null,
       median,
       kap: null,
@@ -497,6 +540,8 @@ function resolveTrajectoryPoint(s: SchoolRecord, yr: YearKey): TrajectoryPoint |
   const jpz = st[4];
   const roRi = st[5];
   const archIdx = st[6];
+  const cj = st[7] ?? null;
+  const ma = st[8] ?? null;
   const arch =
     archIdx !== null && archIdx >= 0 && archIdx < ARCH_ORDER.length ? ARCH_ORDER[archIdx] : s.arch;
   const plottable = nsi !== null && jpz !== null && roRi > 0;
@@ -514,6 +559,8 @@ function resolveTrajectoryPoint(s: SchoolRecord, yr: YearKey): TrajectoryPoint |
     label,
     nsi,
     jpz,
+    cj,
+    ma,
     delta: jpz !== null ? +(jpz - median).toFixed(1) : null,
     median,
     kap,
@@ -611,12 +658,12 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
   const plottedYs = plottedPts.map(yVal);
   const yMin =
     trajectoryMode === "delta"
-      ? Math.min(-80, ...plottedYs.map((y) => Math.floor((y - 16) / 40) * 40))
-      : 20;
+      ? Math.min(-40, ...plottedYs.map((y) => Math.floor((y - 8) / 20) * 20))
+      : 10;
   const yMax =
     trajectoryMode === "delta"
-      ? Math.max(120, ...plottedYs.map((y) => Math.ceil((y + 16) / 40) * 40))
-      : Math.max(200, ...plottedYs.map((y) => Math.ceil((y + 16) / 30) * 30));
+      ? Math.max(60, ...plottedYs.map((y) => Math.ceil((y + 8) / 20) * 20))
+      : Math.max(100, ...plottedYs.map((y) => Math.ceil((y + 8) / 15) * 15));
   const ySpan = Math.max(1, yMax - yMin);
 
   const sizeForAnnual = (yr: YearKey): number =>
@@ -849,8 +896,8 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
             label: {
               formatter:
                 trajectoryMode === "delta"
-                  ? "Medián roku (0 p. b.)"
-                  : `Medián ${fmtNum(activeMedian, 1, " %")}`,
+                  ? "Medián roku (0 b.)"
+                  : `Medián ${fmtNum(activeMedian, 1, " b.")}`,
               position: "insideEndTop",
             },
           },
@@ -955,7 +1002,8 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
               : "Přijatí / kap.: —";
           const depLine = pt.dep !== null ? ` · Závislost P2+: ${fmtNum(pt.dep, 1, " %")}` : "";
           const lowNote = pt.roRi < 5 ? " (< 5 přelivů)" : "";
-          return `<strong>${esc(school.n)} (${esc(pt.label)} · 1. kolo)</strong><br/>Archetyp: ${esc(pt.arch)}<br/>NSI: <strong>${fmtSigned(pt.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(pt.jpz, 1, " %")}</strong><br/>Δ od mediánu roku: <strong>${fmtSigned(pt.delta, 1, " p. b.")}</strong> (medián ${fmtNum(pt.median, 1, " %")})<br/>${capLine}${depLine}<br/>Celkem přelivů: ${fmtNum(pt.roRi, 0)}${lowNote}<br/><span style="color:#0F4C5C">Kliknutím přepnete ročník v Průzkumníku</span>`;
+          const splitLine = jpzBreakdownHtml(pt.cj, pt.ma);
+          return `<strong>${esc(school.n)} (${esc(pt.label)} · 1. kolo)</strong><br/>Archetyp: ${esc(pt.arch)}<br/>NSI: <strong>${fmtSigned(pt.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(pt.jpz, 1, " b.")}</strong>${splitLine}<br/>Δ od mediánu roku: <strong>${fmtSigned(pt.delta, 1, " b.")}</strong> (medián ${fmtNum(pt.median, 1, " b.")})<br/>${capLine}${depLine}<br/>Celkem přelivů: ${fmtNum(pt.roRi, 0)}${lowNote}<br/><span style="color:#0F4C5C">Kliknutím přepnete ročník v Průzkumníku</span>`;
         },
       },
       xAxis: {
@@ -974,13 +1022,13 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
       yAxis: {
         name:
           trajectoryMode === "delta"
-            ? "Δ JPZ přelivu od mediánu roku (p. b.)"
-            : "Průměrné JPZ přelivu (%)",
+            ? "Δ JPZ přelivu od mediánu roku (b.)"
+            : "Průměrné JPZ přelivu (b.)",
         nameLocation: "middle",
         nameGap: 40,
         min: yMin,
         max: yMax,
-        interval: trajectoryMode === "delta" ? 40 : 30,
+        interval: trajectoryMode === "delta" ? 20 : 15,
         axisLabel: {
           color: "#52606D",
           fontSize: 11,
@@ -1016,8 +1064,11 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
       notes.push("Zobrazena trajektorie 1. kol (archetypy jsou definovány z 1. kola).");
     }
     if (notes.length === 0) {
+      const m24 = fmtNum(getMedianJpzForYear("2024"), 1, " b.");
+      const m25 = fmtNum(getMedianJpzForYear("2025"), 1, " b.");
+      const m26 = fmtNum(getMedianJpzForYear("2026"), 1, " b.");
       notes.push(
-        "Kliknutím na ročník přepnete graf výše. Mediány JPZ: 2024 (96,5 %), 2025 (84,9 %), 2026 (89,5 %)."
+        `Kliknutím na ročník přepnete graf výše. Mediány JPZ: 2024 (${m24}), 2025 (${m25}), 2026 (${m26}).`
       );
     }
     noteEl.textContent = notes.join(" ");
@@ -1359,6 +1410,8 @@ function renderInspector(
   let depVal: number | null;
   let nsiVal: number | null;
   let jpzInVal: number | null;
+  let cjInVal: number | null;
+  let maInVal: number | null;
   let activeFields: SchoolFieldTuple[];
 
   if (isDefaultRef) {
@@ -1367,6 +1420,8 @@ function renderInspector(
     depVal = s.dep;
     nsiVal = s.nsi;
     jpzInVal = s.jpz_i;
+    cjInVal = s.cj_i ?? null;
+    maInVal = s.ma_i ?? null;
     activeFields = s.f ?? [];
   } else {
     if (currentRound === "1") {
@@ -1380,6 +1435,8 @@ function renderInspector(
     }
     nsiVal = periodStats ? periodStats[3] : null;
     jpzInVal = periodStats ? periodStats[4] : null;
+    cjInVal = periodStats ? (periodStats[7] ?? null) : null;
+    maInVal = periodStats ? (periodStats[8] ?? null) : null;
     activeFields =
       currentYear === "2026"
         ? s.f ?? []
@@ -1437,7 +1494,7 @@ function renderInspector(
           <tr>
             <td><button class="flow-link" data-jump="${esc(peerId)}">${esc(peerName)}</button></td>
             <td class="num" style="text-align:right;font-variant-numeric:tabular-nums"><strong>${fmtNum(e[2], 0)}</strong></td>
-            <td class="num" style="text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-muted)">${e[3] !== null ? `${fmtNum(e[3], 0)} %` : "—"}</td>
+            <td class="num" style="text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-muted)">${renderJpzBadge(e[3], e[4], e[5], 1)}</td>
           </tr>
         `;
       })
@@ -1457,12 +1514,12 @@ function renderInspector(
               <tr>
                 <th>Obor (KKOV)</th>
                 <th class="num">Přij. / kap.</th>
-                <th class="num">JPZ</th>
+                <th class="num">JPZ (b.)</th>
               </tr>
             </thead>
             <tbody>
               ${activeFields
-                .map(([code, forma, delka, kap, prij, jpz]) => {
+                .map(([code, forma, delka, kap, prij, jpz, cj, ma]) => {
                   const catItem = kkovByCode.get(code);
                   const fname = getKkovName(code);
                   const formLbl = FORMA_LABELS[forma] ?? forma;
@@ -1479,7 +1536,7 @@ function renderInspector(
                         </div>
                       </td>
                       <td class="num"><strong>${fmtNum(prij, 0)}</strong> / ${fmtNum(kap, 0)}</td>
-                      <td class="num">${jpz !== null ? fmtNum(jpz, 1, " %") : "—"}</td>
+                      <td class="num">${renderJpzBadge(jpz, cj, ma, 1)}</td>
                     </tr>
                   `;
                 })
@@ -1499,7 +1556,7 @@ function renderInspector(
       : extendedEdges?.median_jpz_by_year?.[currentYear];
   const archTipFull =
     archTip && activeMed !== undefined && currentYear !== "2026"
-      ? `${archTip} (Za ${yearLbl} · 1. kolo; medián příchozího JPZ = ${fmtNum(activeMed, 1, " %")}.)`
+      ? `${archTip} (Za ${yearLbl} · 1. kolo; medián příchozího JPZ = ${fmtNum(activeMed, 1, " b.")}.)`
       : archTip;
   const scopeNoteHtml =
     currentRound === "2"
@@ -1536,8 +1593,8 @@ function renderInspector(
         <div class="kpi-val">${depVal !== null ? fmtNum(depVal, 1, " %") : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">JPZ příchozího přelivu (${esc(periodLbl)})${tipIcon("Průměrný kombinovaný skór JPZ (ČJ + M, max. 200 %) uchazečů, kteří přišli kapacitním přelivem z vyšších priorit. Např. 120 % odpovídá průměrně 60 % z každého testu.", "Vysvětlení JPZ příchozího přelivu")}</div>
-        <div class="kpi-val">${jpzInVal !== null ? fmtNum(jpzInVal, 1, " %") : "—"}</div>
+        <div class="kpi-label">JPZ příchozího přelivu (${esc(periodLbl)})${tipIcon("Průměrný bodový výsledek JPZ (0–100 b., tj. 50 b. ČJ + 50 b. MA) uchazečů, kteří přišli kapacitním přelivem z vyšších priorit. Po najetí na hodnotu se ukáže rozpad ČJ a MA.", "Vysvětlení JPZ příchozího přelivu")}</div>
+        <div class="kpi-val">${renderJpzBadge(jpzInVal, cjInVal, maInVal, 1)}</div>
       </div>
       <div class="kpi-item">
         <div class="kpi-label">SpringRank / Trofická úr. (2026)${tipIcon("Svislá pozice školy v celostátní hierarchii přelivů Vrstvy 2 (referenční rok 2026). Vyšší hodnoty označují prestižnější školy nad svými konkurenty.", "Vysvětlení SpringRank a trofické úrovně")}</div>
@@ -1678,6 +1735,8 @@ function renderRegionsAndSectors(): void {
         target: tName,
         value: f.w,
         jpz: f.j,
+        cj: f.c ?? null,
+        ma: f.m ?? null,
       };
     });
     const nodes = [...nodeSet].map((name) => ({
@@ -1690,11 +1749,12 @@ function renderRegionsAndSectors(): void {
       {
         tooltip: {
           trigger: "item",
-          formatter: (p: { dataType?: string; data?: { source?: string; target?: string; value?: number; jpz?: number | null }; name?: string }) => {
+          formatter: (p: { dataType?: string; data?: { source?: string; target?: string; value?: number; jpz?: number | null; cj?: number | null; ma?: number | null }; name?: string }) => {
             if (p.dataType === "edge" && p.data) {
               const s = (p.data.source ?? "").replace(" (zdroj)", "");
               const t = (p.data.target ?? "").replace(" (cíl)", "");
-              const jpzStr = p.data.jpz ? `<br/>Průměrné JPZ: <strong>${fmtNum(p.data.jpz, 1, " %")}</strong>` : "";
+              const splitLine = jpzBreakdownHtml(p.data.cj, p.data.ma);
+              const jpzStr = p.data.jpz ? `<br/>Průměrné JPZ: <strong>${fmtNum(p.data.jpz, 1, " b.")}</strong>${splitLine}` : "";
               return `<strong>${esc(s)} → ${esc(t)}</strong><br/>Přelití uchazeči: <strong>${fmtNum(p.data.value, 0)}</strong>${jpzStr}`;
             }
             return `<strong>${esc((p.name ?? "").replace(/ \((zdroj|cíl)\)$/, ""))}</strong>`;
@@ -1826,7 +1886,7 @@ function renderRegionsAndSectors(): void {
                   <td>${esc(KRAJ_NAMES[c.s] ?? c.s)}</td>
                   <td>${esc(KRAJ_NAMES[c.t] ?? c.t)}</td>
                   <td class="num"><strong>${fmtNum(c.w, 0)}</strong></td>
-                  <td class="num">${c.j !== null ? fmtNum(c.j, 1, " %") : "—"}</td>
+                  <td class="num">${renderJpzBadge(c.j, c.c, c.m, 1)}</td>
                 </tr>
               `
             )
@@ -1962,7 +2022,7 @@ function renderScatterMap(): void {
       filtered.length < matchingOffer.length
         ? ` z ${fmtNum(matchingOffer.length, 0)} splňujících (školy s ≥ 5 přelivy a platným JPZ)`
         : " (školy s ≥ 5 přelivy a platným JPZ)";
-    summaryEl.textContent = `${yrLabel} · Zobrazeno ${fmtNum(filtered.length, 0)} škol${extraCount} · medián JPZ ${fmtNum(activeMedianJpz, 1, " %")}${scopeLabel}`;
+    summaryEl.textContent = `${yrLabel} · Zobrazeno ${fmtNum(filtered.length, 0)} škol${extraCount} · medián JPZ ${fmtNum(activeMedianJpz, 1, " b.")}${scopeLabel}`;
   }
 
   const resetBtn = document.getElementById("map-reset-filters") as HTMLButtonElement | null;
@@ -2110,8 +2170,15 @@ function renderScatterMap(): void {
               const fname = getKkovName(kkovFilter);
               const sumPrij = matchedRows.reduce((acc, t) => acc + t[4], 0);
               const sumKap = matchedRows.reduce((acc, t) => acc + t[3], 0);
-              const jpzVals = matchedRows.map((t) => t[5]).filter((jv): jv is number => jv !== null);
-              const jpzStr = jpzVals.length > 0 ? `, JPZ ${fmtNum(jpzVals[0], 1, " %")}` : "";
+              const jpzRows = matchedRows.filter((t) => t[5] !== null);
+              const jpzStr =
+                jpzRows.length > 0
+                  ? `, JPZ ${fmtNum(jpzRows[0][5], 1, " b.")}${
+                      jpzRows[0][6] !== null && jpzRows[0][6] !== undefined && jpzRows[0][7] !== null && jpzRows[0][7] !== undefined
+                        ? ` (ČJ ${fmtNum(jpzRows[0][6], 1)} + MA ${fmtNum(jpzRows[0][7], 1)})`
+                        : ""
+                    }`
+                  : "";
               fieldLine = `Obor ${esc(kkovFilter)} (${esc(fname)}): přijatí ${fmtNum(sumPrij, 0)}/${fmtNum(sumKap, 0)}${jpzStr}`;
             }
           } else if (sectorFilter !== "ALL") {
@@ -2119,7 +2186,8 @@ function renderScatterMap(): void {
             const unit = cnt === 1 ? "obor" : cnt < 5 ? "obory" : "oborů";
             fieldLine = `Skupina: ${esc(sectorFilter)} (${cnt} ${unit} na škole)`;
           }
-          return `<strong>${esc(s.n)}</strong> (${esc(yrLabel)})<br/>${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.z)}<br/>${fieldLine}<br/>Archetyp: ${esc(v.arch)}<br/>NSI: <strong>${fmtSigned(v.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(v.jpz_i, 1, " %")}</strong><br/>Závislost P2+: ${fmtNum(v.dep, 1, " %")} · Kapacita: ${fmtNum(v.kap, 0)} · DA 2035: <strong>${fmtSigned(s.da35, 1, " %")}</strong><br/><span style="color:#0F4C5C">Kliknutím otevřete síť školy</span>`;
+          const inSplit = jpzBreakdownHtml(v.cj_i, v.ma_i);
+          return `<strong>${esc(s.n)}</strong> (${esc(yrLabel)})<br/>${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.z)}<br/>${fieldLine}<br/>Archetyp: ${esc(v.arch)}<br/>NSI: <strong>${fmtSigned(v.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(v.jpz_i, 1, " b.")}</strong>${inSplit}<br/>Závislost P2+: ${fmtNum(v.dep, 1, " %")} · Kapacita: ${fmtNum(v.kap, 0)} · DA 2035: <strong>${fmtSigned(s.da35, 1, " %")}</strong><br/><span style="color:#0F4C5C">Kliknutím otevřete síť školy</span>`;
         },
       },
       xAxis: {
@@ -2131,11 +2199,12 @@ function renderScatterMap(): void {
         splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
       },
       yAxis: {
-        name: "Průměrný skór JPZ příchozího přelivu (%)",
+        name: "Průměrné JPZ příchozího přelivu (b.)",
         nameLocation: "middle",
         nameGap: 44,
-        min: 20,
-        max: 190,
+        min: 10,
+        max: 100,
+        interval: 15,
         splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
       },
       graphic:

@@ -1,26 +1,26 @@
-﻿rok,kolo,vrstva,src_obor,dst_obor,weight,n_jpz,avg_jpz,median_jpz
-2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Lycea (78-42-M),881,880,121.87,124.0
-2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Ekonomika a administrativa (63),586,584,114.45,116.0
-2026,1,PRELIV_REALIZOVANY,Učební obory ostatní (H/E),Učební obory služby (H/E),526,39,39.03,40.0
-2026,1,PRELIV_REALIZOVANY,Elektrotechnika (26),Učební obory technické (H/E),483,94,53.53,52.0
-2026,1,PRELIV_REALIZOVANY,Lycea (78-42-M),Ekonomika a administrativa (63),380,380,103.55,104.0
-2026,1,PRELIV_REALIZOVANY,Strojírenství a technika,Učební obory technické (H/E),340,339,64.32,64.0
-2026,1,PRELIV_REALIZOVANY,Lycea (78-42-M),Zdravotnictví (53),292,290,93.69,92.0
-2026,1,PRELIV_REALIZOVANY,Ekonomika a administrativa (63),"Gastronomie, obchod a služby",274,273,90.31,90.0
-2026,1,PRELIV_REALIZOVANY,Elektrotechnika (26),Strojírenství a technika,252,251,86.97,88.0
-2026,1,PRELIV_REALIZOVANY,Strojírenství a technika,Elektrotechnika (26),202,198,66.52,66.0
-2026,1,PRELIV_REALIZOVANY,Ekonomika a administrativa (63),Strojírenství a technika,199,195,86.98,86.0
-2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Strojírenství a technika,192,191,114.02,112.0
-2026,1,PRELIV_REALIZOVANY,Ekonomika a administrativa (63),Lycea (78-42-M),185,184,90.25,89.0
-2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Zdravotnictví (53),185,184,108.68,110.0
-2026,1,PRELIV_REALIZOVANY,Ostatní obory,Učební obory ostatní (H/E),176,173,53.17,54.0
-2026,1,PRELIV_REALIZOVANY,Učební obory technické (H/E),Elektrotechnika (26),174,13,38.0,32.0
-2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Právo a veřejná správa (68),171,171,113.84,112.0
-2026,1,PRELIV_REALIZOVANY,Učební obory technické (H/E),Učební obory služby (H/E),149,12,32.5,33.0
-2026,1,PRELIV_REALIZOVANY,Právo a veřejná správa (68),Ekonomika a administrativa (63),147,146,85.93,84.0
-2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Informatika a IT (18),142,139,119.71,122.0
-2026,1,PRELIV_REALIZOVANY,Lycea (78-42-M),"Gastronomie, obchod a služby",141,141,93.09,94.0
-2026,1,PRELIV_REALIZOVANY,Ekonomika a administrativa (63),Právo a veřejná správa (68),139,138,87.52,86.0
-2026,1,PRELIV_REALIZOVANY,Zdravotnictví (53),Učební obory ostatní (H/E),138,129,54.02,52.0
-2026,1,PRELIV_REALIZOVANY,Lycea (78-42-M),Pedagogika a sociální (75),134,134,88.87,86.0
-2026,1,PRELIV_REALIZOVANY,Stavebnictví a geodézie (36),Strojírenství a technika,131,130,92.6,92.0
+﻿rok,kolo,vrstva,src_obor,dst_obor,weight,n_jpz,avg_jpz,median_jpz,avg_cj,avg_ma
+2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Lycea (78-42-M),881,880,60.93,62.0,34.04,26.89
+2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Ekonomika a administrativa (63),586,584,57.22,58.0,32.08,25.14
+2026,1,PRELIV_REALIZOVANY,Učební obory ostatní (H/E),Učební obory služby (H/E),526,39,19.51,20.0,13.1,6.41
+2026,1,PRELIV_REALIZOVANY,Elektrotechnika (26),Učební obory technické (H/E),483,94,26.77,26.0,16.06,10.7
+2026,1,PRELIV_REALIZOVANY,Lycea (78-42-M),Ekonomika a administrativa (63),380,380,51.77,52.0,29.59,22.19
+2026,1,PRELIV_REALIZOVANY,Strojírenství a technika,Učební obory technické (H/E),340,339,32.16,32.0,18.4,13.76
+2026,1,PRELIV_REALIZOVANY,Lycea (78-42-M),Zdravotnictví (53),292,290,46.84,46.0,27.64,19.2
+2026,1,PRELIV_REALIZOVANY,Ekonomika a administrativa (63),"Gastronomie, obchod a služby",274,273,45.15,45.0,26.13,19.02
+2026,1,PRELIV_REALIZOVANY,Elektrotechnika (26),Strojírenství a technika,252,251,43.49,44.0,22.86,20.63
+2026,1,PRELIV_REALIZOVANY,Strojírenství a technika,Elektrotechnika (26),202,198,33.26,33.0,18.81,14.45
+2026,1,PRELIV_REALIZOVANY,Ekonomika a administrativa (63),Strojírenství a technika,199,195,43.49,43.0,24.17,19.32
+2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Strojírenství a technika,192,191,57.01,56.0,31.28,25.73
+2026,1,PRELIV_REALIZOVANY,Ekonomika a administrativa (63),Lycea (78-42-M),185,184,45.12,44.5,25.79,19.34
+2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Zdravotnictví (53),185,184,54.34,55.0,31.3,23.04
+2026,1,PRELIV_REALIZOVANY,Ostatní obory,Učební obory ostatní (H/E),176,173,26.58,27.0,16.95,9.63
+2026,1,PRELIV_REALIZOVANY,Učební obory technické (H/E),Elektrotechnika (26),174,13,19.0,16.0,10.77,8.23
+2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Právo a veřejná správa (68),171,171,56.92,56.0,32.59,24.33
+2026,1,PRELIV_REALIZOVANY,Učební obory technické (H/E),Učební obory služby (H/E),149,12,16.25,16.5,10.42,5.83
+2026,1,PRELIV_REALIZOVANY,Právo a veřejná správa (68),Ekonomika a administrativa (63),147,146,42.97,42.0,24.54,18.42
+2026,1,PRELIV_REALIZOVANY,Gymnázia (4letá),Informatika a IT (18),142,139,59.86,61.0,30.94,28.92
+2026,1,PRELIV_REALIZOVANY,Lycea (78-42-M),"Gastronomie, obchod a služby",141,141,46.55,47.0,27.56,18.99
+2026,1,PRELIV_REALIZOVANY,Ekonomika a administrativa (63),Právo a veřejná správa (68),139,138,43.76,43.0,25.49,18.28
+2026,1,PRELIV_REALIZOVANY,Zdravotnictví (53),Učební obory ostatní (H/E),138,129,27.01,26.0,17.22,9.78
+2026,1,PRELIV_REALIZOVANY,Lycea (78-42-M),Pedagogika a sociální (75),134,134,44.43,43.0,27.22,17.22
+2026,1,PRELIV_REALIZOVANY,Stavebnictví a geodézie (36),Strojírenství a technika,131,130,46.3,46.0,24.31,21.99

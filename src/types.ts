@@ -9,7 +9,7 @@ export interface KrajBalanceRow {
   bal: number;
 }
 
-/** [kap, prij, dep_pct, nsi, jpz_in, ro_ri_tot, arch_idx] */
+/** [kap, prij, dep_pct, nsi, jpz_in, ro_ri_tot, arch_idx, cj_in, ma_in] */
 export type SchoolPeriodStatsTuple = [
   number | null,
   number | null,
@@ -18,6 +18,8 @@ export type SchoolPeriodStatsTuple = [
   number | null,
   number,
   number | null,
+  (number | null)?,
+  (number | null)?,
 ];
 
 export interface ExtendedEdgesData {
@@ -37,8 +39,17 @@ export interface KkovCatalogItem {
   c: number;
 }
 
-/** [kkov_code, forma, delka_let, kapacita_2026, prijati_2026, jpz_prumer_prijati_2026] */
-export type SchoolFieldTuple = [string, string, number, number, number, number | null];
+/** [kkov_code, forma, delka_let, kapacita_2026, prijati_2026, jpz_prumer_prijati_2026, cj_prumer, ma_prumer] */
+export type SchoolFieldTuple = [
+  string,
+  string,
+  number,
+  number,
+  number,
+  number | null,
+  (number | null)?,
+  (number | null)?,
+];
 
 export interface SchoolRecord {
   id: string;
@@ -63,6 +74,8 @@ export interface SchoolRecord {
   jpz_a: number | null;
   jpz_i: number | null;
   jpz_o: number | null;
+  cj_i?: number | null;
+  ma_i?: number | null;
   pr_p: number;
   pr_s: number;
   btw: number;
@@ -200,9 +213,11 @@ export interface FlowItem {
   t: string;
   w: number;
   j: number | null;
+  c?: number | null;
+  m?: number | null;
 }
 
-export type EdgeTuple = [string, string, number, number | null];
+export type EdgeTuple = [string, string, number, number | null, (number | null)?, (number | null)?];
 
 export interface AppData {
   meta: {
