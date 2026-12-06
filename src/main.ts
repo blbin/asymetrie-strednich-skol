@@ -96,10 +96,11 @@ const fieldEdgesCache: Partial<Record<LayerKey, FieldLayerData>> = {};
 const fieldEdgesPromises: Partial<Record<LayerKey, Promise<FieldLayerData | null>>> = {};
 const fieldEdgesFailed: Partial<Record<LayerKey, boolean>> = {};
 
+const defaultInspectorOpen = typeof window === "undefined" || window.innerWidth > 1024;
 const inspectorOpenState: Record<"fields" | "flows" | "rivals", boolean> = {
-  fields: true,
-  flows: true,
-  rivals: true,
+  fields: defaultInspectorOpen,
+  flows: defaultInspectorOpen,
+  rivals: defaultInspectorOpen,
 };
 
 let currentTab: TabId = DEFAULT_STATE.tab;
