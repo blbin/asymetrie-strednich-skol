@@ -1,6 +1,16 @@
 export type LayerKey = "PRELIV_REALIZOVANY" | "PRELIV_PREFERENCE" | "PRELIV_VYSAVANI";
 export type YearKey = "2024" | "2025" | "2026";
 
+export interface KkovCatalogItem {
+  k: string;
+  n: string;
+  m: string;
+  c: number;
+}
+
+/** [kkov_code, forma, delka_let, kapacita_2026, prijati_2026, jpz_prumer_prijati_2026] */
+export type SchoolFieldTuple = [string, string, number, number, number, number | null];
+
 export interface SchoolRecord {
   id: string;
   n: string;
@@ -41,6 +51,7 @@ export interface SchoolRecord {
   lon: number | null;
   curve: Record<string, number>;
   sim: [string, number][];
+  f?: SchoolFieldTuple[];
 }
 
 export interface ExcessLiftRow {
@@ -173,6 +184,7 @@ export interface AppData {
   };
   advanced?: AdvancedBundle;
   kraje: KrajSummary[];
+  kkov_catalog?: KkovCatalogItem[];
   archetypes: ArchetypeSummary[];
   reg_curves: Record<string, RegCurve>;
   nat_curves: {

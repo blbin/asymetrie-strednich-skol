@@ -45,13 +45,13 @@
         <section id="view-explorer" class="view-section is-visible" aria-label="Průzkumník školy">
           <div class="controls-strip">
             <div class="search-wrap">
-              <label for="school-search" class="field-label">Vyhledat školu (název, obec nebo REDIZO)</label>
+              <label for="school-search" class="field-label">Vyhledat školu (název, obec, REDIZO nebo KKOV)</label>
               <div class="search-box">
                 <input
                   id="school-search"
                   type="search"
                   autocomplete="off"
-                  placeholder="Např. Gymnázium Jana Keplera, Smíchovská, Brno, 600004775…"
+                  placeholder="Název školy, město, REDIZO nebo KKOV (např. 18-20-M/01)..."
                 />
                 <div id="search-results" class="search-dropdown" hidden></div>
               </div>
@@ -234,10 +234,26 @@
                   <option value="Záchranná síť">Záchranná síť</option>
                 </select>
               </div>
+              <div class="control-group">
+                <label for="map-sector" class="field-label">Skupina oborů (KKOV)</label>
+                <select id="map-sector">
+                  <option value="ALL">Všech 20 skupin KKOV</option>
+                </select>
+              </div>
+              <div class="control-group control-group--wide">
+                <label for="map-kkov" class="field-label">Konkrétní obor (KKOV)</label>
+                <select id="map-kkov">
+                  <option value="ALL">Všech 253 oborů KKOV</option>
+                </select>
+              </div>
             </div>
           </div>
 
           <div class="panel-block">
+            <div class="map-status-bar">
+              <span id="map-filter-summary" class="map-filter-summary"></span>
+              <button type="button" id="map-reset-filters" class="reset-filter-btn" hidden>Zrušit filtry</button>
+            </div>
             <div id="chart-scatter" class="chart-xl"></div>
           </div>
         </section>

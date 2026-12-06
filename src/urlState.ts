@@ -12,6 +12,8 @@ export interface AppUrlState {
   mapRegion: string;
   mapFounder: string;
   mapArch: string;
+  mapSector: string;
+  mapKkov: string;
   stressYear: number;
 }
 
@@ -24,6 +26,8 @@ export const DEFAULT_STATE: AppUrlState = {
   mapRegion: "ALL",
   mapFounder: "ALL",
   mapArch: "ALL",
+  mapSector: "ALL",
+  mapKkov: "ALL",
   stressYear: 2035,
 };
 
@@ -98,7 +102,9 @@ function parseStressYear(raw: string | null, fallback: number): number {
 export function parseUrlState(
   search: string,
   validSchoolIds: ReadonlySet<string>,
-  validRegionCodes: ReadonlySet<string>
+  validRegionCodes: ReadonlySet<string>,
+  validSectors: ReadonlySet<string> = new Set(),
+  validKkovCodes: ReadonlySet<string> = new Set()
 ): AppUrlState {
   const params = new URLSearchParams(search);
 
@@ -141,6 +147,14 @@ export function parseUrlState(
   const mapArch =
     rawArch && SLUG_TO_ARCH[rawArch] ? SLUG_TO_ARCH[rawArch] : DEFAULT_STATE.mapArch;
 
+  const rawSector = params.get("sector");
+  const mapSector =
+    rawSector && validSectors.has(rawSector) ? rawSector : DEFAULT_STATE.mapSector;
+
+  const rawKkov = params.get("kkov");
+  const mapKkov =
+    rawKkov && validKkovCodes.has(rawKkov) ? rawKkov : DEFAULT_STATE.mapKkov;
+
   return {
     tab,
     school,
@@ -150,6 +164,8 @@ export function parseUrlState(
     mapRegion,
     mapFounder,
     mapArch,
+    mapSector,
+    mapKkov,
     stressYear,
   };
 }
@@ -182,6 +198,12 @@ export function serializeUrlState(state: AppUrlState): string {
     }
     if (state.mapArch !== DEFAULT_STATE.mapArch) {
       params.set("arch", ARCH_TO_SLUG[state.mapArch] ?? state.mapArch);
+    }
+    if (state.mapSector !== DEFAULT_STATE.mapSector) {
+      params.set("sector", state.mapSector);
+    }
+    if (state.mapKkov !== DEFAULT_STATE.mapKkov) {
+      params.set("kkov", state.mapKkov);
     }
   } else if (state.tab === "stresstest") {
     params.set("tab", "stresstest");

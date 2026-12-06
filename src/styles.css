@@ -494,6 +494,129 @@ select {
   min-width: 175px;
 }
 
+.filter-inline .control-group--wide {
+  min-width: 240px;
+  max-width: 340px;
+}
+
+.map-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 24px;
+  margin-bottom: 8px;
+}
+
+.map-filter-summary {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.reset-filter-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-page);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.reset-filter-btn:hover {
+  border-color: var(--teal);
+  color: var(--teal);
+  background: #f0f6f7;
+}
+
+.fields-table-wrap {
+  max-height: 235px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-page);
+}
+
+.fields-mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fields-mini-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.fields-mini-table th.num,
+.fields-mini-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fields-mini-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--bg-subtle);
+  vertical-align: top;
+}
+
+.fields-mini-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.field-name-line {
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.field-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.kkov-filter-btn {
+  background: #eef6f7;
+  border: 1px solid #b8d8dd;
+  border-radius: 4px;
+  padding: 1px 6px;
+  color: var(--teal);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.kkov-filter-btn:hover {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #ffffff;
+}
+
+.field-form-badge {
+  color: var(--ink-muted);
+}
+
 .panel-block {
   padding: 16px 18px;
 }
@@ -721,7 +844,9 @@ select {
   .chart-xl {
     height: 430px;
   }
-  .filter-inline .control-group {
+  .filter-inline .control-group,
+  .filter-inline .control-group--wide {
     min-width: 100%;
+    max-width: 100%;
   }
 }

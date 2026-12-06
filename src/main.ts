@@ -2,7 +2,14 @@ import "./styles.css";
 import Graph from "graphology";
 import Sigma from "sigma";
 import * as echarts from "echarts";
-import type { AppData, EdgeTuple, LayerKey, SchoolRecord, YearKey } from "./types";
+import type {
+  AppData,
+  EdgeTuple,
+  KkovCatalogItem,
+  LayerKey,
+  SchoolRecord,
+  YearKey,
+} from "./types";
 import {
   DEFAULT_STATE,
   parseUrlState,
@@ -39,10 +46,22 @@ const KRAJ_NAMES: Record<string, string> = {
 
 const BASE_TITLE = "Konkurenční asymetrie středních škol ČR (2024–2035)";
 
+const FORMA_LABELS: Record<string, string> = {
+  den: "denní",
+  dal: "dálková",
+  komb: "kombinovaná",
+  dist: "distanční",
+  vec: "večerní",
+  den2: "denní zkr.",
+};
+
 let appData: AppData | null = null;
 let schoolById = new Map<string, SchoolRecord>();
 let validSchoolIds = new Set<string>();
 let validRegionCodes = new Set<string>();
+let kkovByCode = new Map<string, KkovCatalogItem>();
+let validSectors = new Set<string>();
+let validKkovCodes = new Set<string>();
 
 let currentTab: TabId = DEFAULT_STATE.tab;
 let selectedSchoolId = DEFAULT_STATE.school; // Smíchovská SPŠ default (highest betweenness bridge)
@@ -52,6 +71,8 @@ let flowsYear: YearKey = DEFAULT_STATE.flowsYear;
 let mapRegion: string = DEFAULT_STATE.mapRegion;
 let mapFounder: string = DEFAULT_STATE.mapFounder;
 let mapArch: string = DEFAULT_STATE.mapArch;
+let mapSector: string = DEFAULT_STATE.mapSector;
+let mapKkov: string = DEFAULT_STATE.mapKkov;
 let stressYear = DEFAULT_STATE.stressYear;
 
 let sigmaInstance: Sigma | null = null;
@@ -99,6 +120,8 @@ function getCurrentUrlState(): AppUrlState {
     mapRegion,
     mapFounder,
     mapArch,
+    mapSector,
+    mapKkov,
     stressYear,
   };
 }
@@ -162,11 +185,80 @@ function syncControlsFromState(): void {
   const mapArchEl = document.getElementById("map-arch") as HTMLSelectElement | null;
   if (mapArchEl) mapArchEl.value = mapArch;
 
+  const mapSectorEl = document.getElementById("map-sector") as HTMLSelectElement | null;
+  if (mapSectorEl) mapSectorEl.value = mapSector;
+
+  populateKkovSelect(mapSector);
+  const mapKkovEl = document.getElementById("map-kkov") as HTMLSelectElement | null;
+  if (mapKkovEl) mapKkovEl.value = mapKkov;
+
   const sliderEl = document.getElementById("stress-year-slider") as HTMLInputElement | null;
   if (sliderEl) sliderEl.value = String(stressYear);
 
   const sliderLbl = document.getElementById("stress-year-label");
   if (sliderLbl) sliderLbl.textContent = String(stressYear);
+}
+
+function schoolMatchesSector(s: SchoolRecord, sector: string): boolean {
+  if (sector === "ALL") return true;
+  const fields = s.f;
+  if (fields && fields.length > 0) {
+    return fields.some((t) => kkovByCode.get(t[0])?.m === sector);
+  }
+  return s.sec === sector;
+}
+
+function schoolMatchesKkov(s: SchoolRecord, kkov: string): boolean {
+  if (kkov === "ALL") return true;
+  return (s.f ?? []).some((t) => t[0] === kkov);
+}
+
+function populateKkovSelect(sectorFilter: string): void {
+  const mapKkovEl = document.getElementById("map-kkov") as HTMLSelectElement | null;
+  if (!mapKkovEl || !appData) return;
+
+  const catalog = appData.kkov_catalog ?? [];
+  mapKkovEl.innerHTML = "";
+
+  const allOpt = document.createElement("option");
+  allOpt.value = "ALL";
+
+  if (sectorFilter === "ALL") {
+    allOpt.textContent = `Všech ${catalog.length} oborů KKOV`;
+    mapKkovEl.appendChild(allOpt);
+
+    const byMacro = new Map<string, KkovCatalogItem[]>();
+    for (const item of catalog) {
+      const arr = byMacro.get(item.m) ?? [];
+      arr.push(item);
+      byMacro.set(item.m, arr);
+    }
+    const macrosSorted = [...byMacro.keys()].sort((a, b) => a.localeCompare(b, "cs"));
+    for (const macro of macrosSorted) {
+      const group = document.createElement("optgroup");
+      group.label = macro;
+      const items = (byMacro.get(macro) ?? []).sort((a, b) => a.n.localeCompare(b.n, "cs"));
+      for (const item of items) {
+        const opt = document.createElement("option");
+        opt.value = item.k;
+        opt.textContent = `${item.k} · ${item.n} (${item.c} šk.)`;
+        group.appendChild(opt);
+      }
+      mapKkovEl.appendChild(group);
+    }
+  } else {
+    const items = catalog
+      .filter((item) => item.m === sectorFilter)
+      .sort((a, b) => a.n.localeCompare(b.n, "cs"));
+    allOpt.textContent = `Všechny obory ve skupině (${items.length})`;
+    mapKkovEl.appendChild(allOpt);
+    for (const item of items) {
+      const opt = document.createElement("option");
+      opt.value = item.k;
+      opt.textContent = `${item.k} · ${item.n} (${item.c} šk.)`;
+      mapKkovEl.appendChild(opt);
+    }
+  }
 }
 
 function applyUrlState(state: AppUrlState): void {
@@ -178,6 +270,14 @@ function applyUrlState(state: AppUrlState): void {
   mapRegion = state.mapRegion;
   mapFounder = state.mapFounder;
   mapArch = state.mapArch;
+  mapSector = state.mapSector;
+  mapKkov = state.mapKkov;
+  if (mapSector !== "ALL" && mapKkov !== "ALL") {
+    const cat = kkovByCode.get(mapKkov);
+    if (cat && cat.m !== mapSector) {
+      mapSector = cat.m;
+    }
+  }
   stressYear = state.stressYear;
   syncControlsFromState();
 }
@@ -449,6 +549,45 @@ function renderInspector(
     ? `<p class="sample-warning">Etický práh (n &lt; 30): škola přijala v 1. kole 2026 pouze ${fmtNum(s.prij, 0)} uchazečů; síťové ukazatele a stres-test interpretujte obezřetně.</p>`
     : "";
 
+  const fields = s.f ?? [];
+  const fieldsHtml =
+    fields.length > 0
+      ? `
+        <div class="fields-table-wrap">
+          <table class="fields-mini-table">
+            <thead>
+              <tr>
+                <th>Obor (KKOV)</th>
+                <th class="num">Přij. / kap.</th>
+                <th class="num">JPZ</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${fields
+                .map(([code, forma, delka, kap, prij, jpz]) => {
+                  const fname = kkovByCode.get(code)?.n ?? code;
+                  const formLbl = FORMA_LABELS[forma] ?? forma;
+                  return `
+                    <tr>
+                      <td>
+                        <div class="field-name-line">${esc(fname)}</div>
+                        <div class="field-meta-line">
+                          <button type="button" class="kkov-filter-btn" data-filter-kkov="${esc(code)}" title="Filtrovat tento obor v Mapě pozic škol">${esc(code)}</button>
+                          <span class="field-form-badge">${esc(formLbl)} · ${fmtNum(delka, 0)} r.</span>
+                        </div>
+                      </td>
+                      <td class="num"><strong>${fmtNum(prij, 0)}</strong> / ${fmtNum(kap, 0)}</td>
+                      <td class="num">${jpz !== null ? fmtNum(jpz, 1, " %") : "—"}</td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `
+      : `<p class="section-desc">Škola v 1. kole 2026 neotevírala obory (jen 2. kolo / 2024–2025).</p>`;
+
   panel.innerHTML = `
     <h2 class="inspector-title">${esc(s.n)}</h2>
     <p class="inspector-sub">REDIZO ${esc(s.id)}${s.u ? ` · ${esc(s.u)}, ` : " · "}${esc(s.ob)} (ORP ${esc(s.orp)}) · ${esc(s.kn)}</p>
@@ -495,6 +634,9 @@ function renderInspector(
       </div>
     </div>
 
+    <h3 class="sub-heading">Nabízené obory (1. kolo 2026${fields.length > 0 ? ` · ${fields.length}` : ""})</h3>
+    ${fieldsHtml}
+
     <h3 class="sub-heading">Top 3 skrytí konkurenti (Neo4j GDS Node Similarity)</h3>
     <div class="rival-list">${rivalsHtml}</div>
 
@@ -513,6 +655,20 @@ function renderInspector(
     btn.addEventListener("click", () => {
       const target = btn.dataset.jump;
       if (target) selectSchool(target);
+    });
+  });
+
+  panel.querySelectorAll<HTMLButtonElement>("[data-filter-kkov]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const code = btn.dataset.filterKkov;
+      if (!code) return;
+      mapRegion = "ALL";
+      mapFounder = "ALL";
+      mapArch = "ALL";
+      mapSector = kkovByCode.get(code)?.m ?? "ALL";
+      mapKkov = code;
+      syncControlsFromState();
+      selectTab("map", "push");
     });
   });
 }
@@ -716,14 +872,45 @@ function renderScatterMap(): void {
   const regFilter = mapRegion;
   const founderFilter = mapFounder;
   const archFilter = mapArch;
+  const sectorFilter = mapSector;
+  const kkovFilter = mapKkov;
 
-  const filtered = data.schools.filter((s) => {
-    if (s.ro + s.ri < 5 || s.jpz_i === null) return false;
+  const matchingOffer = data.schools.filter((s) => {
     if (regFilter !== "ALL" && s.kk !== regFilter) return false;
     if (founderFilter !== "ALL" && s.z !== founderFilter) return false;
     if (archFilter !== "ALL" && s.arch !== archFilter) return false;
+    if (!schoolMatchesSector(s, sectorFilter)) return false;
+    if (!schoolMatchesKkov(s, kkovFilter)) return false;
     return true;
   });
+
+  const filtered = matchingOffer.filter((s) => s.ro + s.ri >= 5 && s.jpz_i !== null);
+
+  const summaryEl = document.getElementById("map-filter-summary");
+  if (summaryEl) {
+    const activeKkov = kkovFilter !== "ALL" ? kkovByCode.get(kkovFilter) : undefined;
+    const scopeLabel = activeKkov
+      ? ` · Obor ${activeKkov.k} ${activeKkov.n}`
+      : sectorFilter !== "ALL"
+        ? ` · Skupina ${sectorFilter}`
+        : "";
+    const extraCount =
+      filtered.length < matchingOffer.length
+        ? ` z ${fmtNum(matchingOffer.length, 0)} splňujících (graf zobrazuje školy s ≥ 5 přelivy a platným JPZ)`
+        : " (školy s ≥ 5 přelivy a platným JPZ)";
+    summaryEl.textContent = `Zobrazeno ${fmtNum(filtered.length, 0)} škol${extraCount}${scopeLabel}`;
+  }
+
+  const resetBtn = document.getElementById("map-reset-filters") as HTMLButtonElement | null;
+  if (resetBtn) {
+    const hasActiveFilter =
+      regFilter !== "ALL" ||
+      founderFilter !== "ALL" ||
+      archFilter !== "ALL" ||
+      sectorFilter !== "ALL" ||
+      kkovFilter !== "ALL";
+    resetBtn.hidden = !hasActiveFilter;
+  }
 
   const archOrder = [
     "Gravitační tahoun",
@@ -769,7 +956,23 @@ function renderScatterMap(): void {
         formatter: (p: { data?: { school?: SchoolRecord } }) => {
           const s = p.data?.school;
           if (!s) return "";
-          return `<strong>${esc(s.n)}</strong><br/>${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.z)}<br/>Archetyp: ${esc(s.arch)}<br/>NSI: <strong>${fmtSigned(s.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(s.jpz_i, 1, " %")}</strong><br/>Závislost P2+: ${fmtNum(s.dep, 1, " %")} · DA 2035: <strong>${fmtSigned(s.da35, 1, " %")}</strong><br/><span style="color:#0F4C5C">Kliknutím otevřete síť školy</span>`;
+          let fieldLine = `${esc(s.sec)} (${s.f?.length ?? 0} oborů)`;
+          if (kkovFilter !== "ALL") {
+            const matchedRows = (s.f ?? []).filter((t) => t[0] === kkovFilter);
+            if (matchedRows.length > 0) {
+              const cat = kkovByCode.get(kkovFilter);
+              const sumPrij = matchedRows.reduce((acc, t) => acc + t[4], 0);
+              const sumKap = matchedRows.reduce((acc, t) => acc + t[3], 0);
+              const jpzVals = matchedRows.map((t) => t[5]).filter((v): v is number => v !== null);
+              const jpzStr = jpzVals.length > 0 ? `, JPZ ${fmtNum(jpzVals[0], 1, " %")}` : "";
+              fieldLine = `Obor ${esc(kkovFilter)}${cat ? ` (${esc(cat.n)})` : ""}: přijatí ${fmtNum(sumPrij, 0)}/${fmtNum(sumKap, 0)}${jpzStr}`;
+            }
+          } else if (sectorFilter !== "ALL") {
+            const cnt = (s.f ?? []).filter((t) => kkovByCode.get(t[0])?.m === sectorFilter).length;
+            const unit = cnt === 1 ? "obor" : cnt < 5 ? "obory" : "oborů";
+            fieldLine = `Skupina: ${esc(sectorFilter)} (${cnt} ${unit} na škole)`;
+          }
+          return `<strong>${esc(s.n)}</strong><br/>${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.z)}<br/>${fieldLine}<br/>Archetyp: ${esc(s.arch)}<br/>NSI: <strong>${fmtSigned(s.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(s.jpz_i, 1, " %")}</strong><br/>Závislost P2+: ${fmtNum(s.dep, 1, " %")} · DA 2035: <strong>${fmtSigned(s.da35, 1, " %")}</strong><br/><span style="color:#0F4C5C">Kliknutím otevřete síť školy</span>`;
         },
       },
       xAxis: {
@@ -788,6 +991,22 @@ function renderScatterMap(): void {
         max: 190,
         splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
       },
+      graphic:
+        filtered.length === 0
+          ? [
+              {
+                type: "text" as const,
+                left: "center",
+                top: "middle",
+                style: {
+                  text: "Žádná škola nesplňuje zvolenou kombinaci filtrů.",
+                  fill: "#52606D",
+                  fontSize: 13,
+                  fontFamily: "IBM Plex Sans, sans-serif",
+                },
+              },
+            ]
+          : [],
       series,
     },
     true
@@ -1019,16 +1238,33 @@ function wireControls(): void {
       dropdown.hidden = true;
       return;
     }
-    const matches = appData.schools
-      .filter(
-        (s) =>
-          s.id.includes(q) ||
-          stripDiacritics(s.n).includes(q) ||
-          (s.u ? stripDiacritics(s.u).includes(q) : false) ||
-          stripDiacritics(s.ob).includes(q) ||
-          stripDiacritics(s.kn).includes(q)
-      )
-      .slice(0, 12);
+    const primaryMatches: Array<{ s: SchoolRecord; fieldNote?: string }> = [];
+    const fieldMatches: Array<{ s: SchoolRecord; fieldNote?: string }> = [];
+    for (const s of appData.schools) {
+      const isDirect =
+        s.id.includes(q) ||
+        stripDiacritics(s.n).includes(q) ||
+        (s.u ? stripDiacritics(s.u).includes(q) : false) ||
+        stripDiacritics(s.ob).includes(q) ||
+        stripDiacritics(s.kn).includes(q);
+      if (isDirect) {
+        primaryMatches.push({ s });
+        continue;
+      }
+      const matchedTuple = (s.f ?? []).find((t) => {
+        if (stripDiacritics(t[0]).includes(q)) return true;
+        if (q.length >= 3) {
+          const fname = kkovByCode.get(t[0])?.n;
+          if (fname && stripDiacritics(fname).includes(q)) return true;
+        }
+        return false;
+      });
+      if (matchedTuple) {
+        const fname = kkovByCode.get(matchedTuple[0])?.n ?? matchedTuple[0];
+        fieldMatches.push({ s, fieldNote: `${matchedTuple[0]} ${fname}` });
+      }
+    }
+    const matches = [...primaryMatches, ...fieldMatches].slice(0, 12);
 
     if (matches.length === 0) {
       dropdown.innerHTML = `<div class="search-option"><span class="search-option-meta">Žádná odpovídající škola</span></div>`;
@@ -1038,10 +1274,10 @@ function wireControls(): void {
 
     dropdown.innerHTML = matches
       .map(
-        (s) => `
+        ({ s, fieldNote }) => `
           <button type="button" class="search-option" data-sid="${esc(s.id)}">
             <span class="search-option-name">${esc(s.n)}</span>
-            <span class="search-option-meta">${s.u ? `${esc(s.u)}, ` : ""}${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.id)}</span>
+            <span class="search-option-meta">${s.u ? `${esc(s.u)}, ` : ""}${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.id)}${fieldNote ? ` · Obor ${esc(fieldNote)}` : ""}</span>
           </button>
         `
       )
@@ -1097,6 +1333,35 @@ function wireControls(): void {
     renderScatterMap();
     syncUrl("push");
   });
+  document.getElementById("map-sector")?.addEventListener("change", (e) => {
+    mapSector = (e.target as HTMLSelectElement).value;
+    populateKkovSelect(mapSector);
+    if (mapKkov !== "ALL") {
+      const cat = kkovByCode.get(mapKkov);
+      if (mapSector !== "ALL" && (!cat || cat.m !== mapSector)) {
+        mapKkov = "ALL";
+      }
+    }
+    const mapKkovEl = document.getElementById("map-kkov") as HTMLSelectElement | null;
+    if (mapKkovEl) mapKkovEl.value = mapKkov;
+    renderScatterMap();
+    syncUrl("push");
+  });
+  document.getElementById("map-kkov")?.addEventListener("change", (e) => {
+    mapKkov = (e.target as HTMLSelectElement).value;
+    renderScatterMap();
+    syncUrl("push");
+  });
+  document.getElementById("map-reset-filters")?.addEventListener("click", () => {
+    mapRegion = "ALL";
+    mapFounder = "ALL";
+    mapArch = "ALL";
+    mapSector = "ALL";
+    mapKkov = "ALL";
+    syncControlsFromState();
+    renderScatterMap();
+    syncUrl("push");
+  });
   const stressSlider = document.getElementById("stress-year-slider");
   stressSlider?.addEventListener("input", (e) => {
     stressYear = Number((e.target as HTMLInputElement).value);
@@ -1111,7 +1376,13 @@ function wireControls(): void {
 
   window.addEventListener("popstate", () => {
     if (!appData) return;
-    const nextState = parseUrlState(window.location.search, validSchoolIds, validRegionCodes);
+    const nextState = parseUrlState(
+      window.location.search,
+      validSchoolIds,
+      validRegionCodes,
+      validSectors,
+      validKkovCodes
+    );
     applyUrlState(nextState);
     selectTab(currentTab, "none");
   });
@@ -1136,6 +1407,11 @@ async function init(): Promise<void> {
     validSchoolIds = new Set(schoolById.keys());
     validRegionCodes = new Set(appData.kraje.map((k) => k.kraj_kod));
 
+    const catalog = appData.kkov_catalog ?? [];
+    kkovByCode = new Map(catalog.map((item) => [item.k, item]));
+    validKkovCodes = new Set(kkovByCode.keys());
+    validSectors = new Set(catalog.map((item) => item.m));
+
     // Populate region dropdown on scatter map before restoring URL state
     const mapRegionEl = document.getElementById("map-region") as HTMLSelectElement | null;
     if (mapRegionEl) {
@@ -1149,7 +1425,26 @@ async function init(): Promise<void> {
         });
     }
 
-    const initialState = parseUrlState(window.location.search, validSchoolIds, validRegionCodes);
+    const mapSectorEl = document.getElementById("map-sector") as HTMLSelectElement | null;
+    if (mapSectorEl) {
+      [...validSectors]
+        .sort((a, b) => a.localeCompare(b, "cs"))
+        .forEach((sec) => {
+          const opt = document.createElement("option");
+          opt.value = sec;
+          opt.textContent = sec;
+          mapSectorEl.appendChild(opt);
+        });
+    }
+    populateKkovSelect("ALL");
+
+    const initialState = parseUrlState(
+      window.location.search,
+      validSchoolIds,
+      validRegionCodes,
+      validSectors,
+      validKkovCodes
+    );
     applyUrlState(initialState);
 
     if (loading) loading.hidden = true;
