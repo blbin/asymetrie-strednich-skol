@@ -14,6 +14,9 @@ export default defineConfig({
   define: {
     __APP_DATA_HASH__: JSON.stringify(fileHash("./public/data/app_data.json")),
     __EXT_EDGES_HASH__: JSON.stringify(fileHash("./public/data/edges_extended.json")),
+    __FIELD_EDGES_V1_HASH__: JSON.stringify(fileHash("./public/data/edges_by_field_v1.json")),
+    __FIELD_EDGES_V2_HASH__: JSON.stringify(fileHash("./public/data/edges_by_field_v2.json")),
+    __FIELD_EDGES_V3_HASH__: JSON.stringify(fileHash("./public/data/edges_by_field_v3.json")),
   },
   build: {
     outDir: "dist",

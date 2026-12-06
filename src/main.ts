@@ -6,6 +6,8 @@ import type {
   AppData,
   EdgeTuple,
   ExtendedEdgesData,
+  FieldFlowBucket,
+  FieldLayerData,
   KkovCatalogItem,
   LayerKey,
   RoundKey,
@@ -90,6 +92,9 @@ let validKkovCodes = new Set<string>();
 let extendedEdges: ExtendedEdgesData | null = null;
 let extendedEdgesPromise: Promise<ExtendedEdgesData | null> | null = null;
 let extendedEdgesFailed = false;
+const fieldEdgesCache: Partial<Record<LayerKey, FieldLayerData>> = {};
+const fieldEdgesPromises: Partial<Record<LayerKey, Promise<FieldLayerData | null>>> = {};
+const fieldEdgesFailed: Partial<Record<LayerKey, boolean>> = {};
 
 const inspectorOpenState: Record<"fields" | "flows" | "rivals", boolean> = {
   fields: true,
@@ -99,6 +104,7 @@ const inspectorOpenState: Record<"fields" | "flows" | "rivals", boolean> = {
 
 let currentTab: TabId = DEFAULT_STATE.tab;
 let selectedSchoolId = DEFAULT_STATE.school; // Smíchovská SPŠ default (highest betweenness bridge)
+let currentField: string = DEFAULT_STATE.field;
 let currentLayer: LayerKey = DEFAULT_STATE.layer;
 let currentYear: YearKey = DEFAULT_STATE.year;
 let currentRound: RoundKey = DEFAULT_STATE.round;
@@ -114,10 +120,12 @@ let mapFocus: string = DEFAULT_STATE.mapFocus;
 let stressYear = DEFAULT_STATE.stressYear;
 
 type TrajectoryMode = "delta" | "raw";
+type TrajectoryScope = "detail" | "all";
 
 let sigmaInstance: Sigma | null = null;
 let trajectoryChart: echarts.ECharts | null = null;
 let trajectoryMode: TrajectoryMode = "delta";
+let trajectoryScope: TrajectoryScope = "detail";
 let trajectoryBgCacheKey = "";
 let trajectoryBgCache: [number, number][] = [];
 let sankeyChart: echarts.ECharts | null = null;
@@ -212,6 +220,33 @@ async function ensureExtendedEdges(): Promise<ExtendedEdgesData | null> {
   return extendedEdgesPromise;
 }
 
+const FIELD_LAYER_URLS: Record<LayerKey, string> = {
+  PRELIV_REALIZOVANY: `./data/edges_by_field_v2.json?v=${__FIELD_EDGES_V2_HASH__}`,
+  PRELIV_PREFERENCE: `./data/edges_by_field_v1.json?v=${__FIELD_EDGES_V1_HASH__}`,
+  PRELIV_VYSAVANI: `./data/edges_by_field_v3.json?v=${__FIELD_EDGES_V3_HASH__}`,
+};
+
+async function ensureFieldEdgesForLayer(layer: LayerKey): Promise<FieldLayerData | null> {
+  if (fieldEdgesCache[layer]) return fieldEdgesCache[layer]!;
+  if (!fieldEdgesPromises[layer]) {
+    fieldEdgesPromises[layer] = fetch(FIELD_LAYER_URLS[layer])
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.json() as Promise<FieldLayerData>;
+      })
+      .then((data) => {
+        fieldEdgesCache[layer] = data;
+        fieldEdgesFailed[layer] = false;
+        return data;
+      })
+      .catch(() => {
+        fieldEdgesFailed[layer] = true;
+        return null;
+      });
+  }
+  return fieldEdgesPromises[layer]!;
+}
+
 function findSchoolMatches(
   rawQuery: string,
   limit: number,
@@ -256,6 +291,7 @@ function getCurrentUrlState(): AppUrlState {
   return {
     tab: currentTab,
     school: selectedSchoolId,
+    field: currentField,
     layer: currentLayer,
     year: currentYear,
     round: currentRound,
@@ -275,7 +311,10 @@ function getCurrentUrlState(): AppUrlState {
 function syncDocumentTitle(): void {
   if (currentTab === "explorer") {
     const s = schoolById.get(selectedSchoolId);
-    document.title = s ? `${s.n} (${formatPeriodLabel(currentYear, currentRound)}) · ${BASE_TITLE}` : BASE_TITLE;
+    const fieldSuffix = currentField !== "ALL" ? ` · ${currentField}` : "";
+    document.title = s
+      ? `${s.n}${fieldSuffix} (${formatPeriodLabel(currentYear, currentRound)}) · ${BASE_TITLE}`
+      : BASE_TITLE;
   } else if (currentTab === "regions") {
     document.title = `Kraje a obory (${formatPeriodLabel(flowsYear, flowsRound)}) · ${BASE_TITLE}`;
   } else if (currentTab === "map") {
@@ -319,6 +358,10 @@ function syncControlsFromState(): void {
 
   const roundEl = document.getElementById("explorer-round") as HTMLSelectElement | null;
   if (roundEl) roundEl.value = currentRound;
+
+  if (s) {
+    populateExplorerFieldSelect(s);
+  }
 
   const presetEl = document.getElementById("explorer-preset") as HTMLSelectElement | null;
   if (presetEl) {
@@ -666,6 +709,45 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
       : Math.max(100, ...plottedYs.map((y) => Math.ceil((y + 8) / 15) * 15));
   const ySpan = Math.max(1, yMax - yMin);
 
+  // Render clickable year summary chips directly above the chart
+  const stripEl = document.getElementById("trajectory-strip");
+  if (stripEl) {
+    const chipsHtml = annualPtsRaw
+      .map((pt, idx) => {
+        const dotColor = ARCHETYPE_COLORS[pt.arch] ?? "#94A3B8";
+        const active = currentYear === pt.year;
+        const nsiText = pt.nsi !== null ? fmtSigned(pt.nsi, 2) : "—";
+        const jpzText = pt.plottable
+          ? trajectoryMode === "delta"
+            ? fmtSigned(pt.delta, 1, " b.")
+            : fmtNum(pt.jpz, 1, " b.")
+          : pt.roRi === 0
+            ? "bez přelivů"
+            : "bez JPZ";
+        const splitTip = jpzBreakdownText(pt.cj, pt.ma);
+        const tip = `${pt.year} (1. kolo): ${pt.arch} · NSI ${nsiText} · Příchozí JPZ ${fmtNum(pt.jpz, 1, " b.")}${splitTip ? ` (${splitTip})` : ""} · Kliknutím přepnete Průzkumník na rok ${pt.year}.`;
+        const sep = idx > 0 ? `<span class="traj-chip-arrow" aria-hidden="true">→</span>` : "";
+        return `${sep}<button type="button" class="traj-chip${active ? " is-active" : ""}" data-traj-year="${pt.year}" data-tip="${esc(tip)}"><i class="traj-chip-dot" style="background:${dotColor}"></i><span><strong>${pt.year}</strong> · NSI ${nsiText} · ${jpzText}</span></button>`;
+      })
+      .join("");
+    const allChipHtml =
+      allPt && allPt.plottable
+        ? `<button type="button" class="traj-chip${currentYear === "ALL" ? " is-active" : ""}" data-traj-year="ALL" data-tip="Souhrn 2024–2026 (1. kolo): NSI ${fmtSigned(allPt.nsi, 2)} · Příchozí JPZ ${fmtNum(allPt.jpz, 1, " b.")}."><i class="traj-chip-dot" style="background:${ARCHETYPE_COLORS[allPt.arch] ?? "#D98E2B"};border-radius:1px;transform:rotate(45deg)"></i><span><strong>2024–26</strong> · NSI ${fmtSigned(allPt.nsi, 2)} · ${trajectoryMode === "delta" ? fmtSigned(allPt.delta, 1, " b.") : fmtNum(allPt.jpz, 1, " b.")}</span></button>`
+        : "";
+    stripEl.innerHTML = `${chipsHtml}${allChipHtml}`;
+    stripEl.querySelectorAll<HTMLButtonElement>("[data-traj-year]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const y = btn.dataset.trajYear as YearKey | undefined;
+        if (!y) return;
+        currentYear = y;
+        currentRound = "1";
+        syncControlsFromState();
+        renderExplorer();
+        syncUrl("push");
+      });
+    });
+  }
+
   const sizeForAnnual = (yr: YearKey): number =>
     currentYear === yr ? 17 : currentYear === "ALL" ? 14 : 11;
 
@@ -683,7 +765,7 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
     ]);
   }
 
-  // Detect tight cluster so labels fan out instead of piling on one side
+  // Detect tight cluster so labels fan out instead of piling on one side (never clip past +-1.0 edges)
   const nsiVals = plottedPts.map((p) => p.nsi ?? 0);
   const nsiSpread = nsiVals.length > 1 ? Math.max(...nsiVals) - Math.min(...nsiVals) : 1;
   const ySpreadRatio =
@@ -691,35 +773,45 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
   const isTightCluster = plottedPts.length >= 2 && nsiSpread < 0.35 && ySpreadRatio < 0.16;
 
   type LabelPosName = "top" | "bottom" | "left" | "right";
-  const clusterOrderPos: Partial<
-    Record<YearKey, { pos: LabelPosName; dist: number; off: [number, number] }>
-  > = {
-    "2026": { pos: "top", dist: 10, off: [0, -2] },
-    "2025": { pos: "bottom", dist: 10, off: [0, 2] },
-    "2024": { pos: "left", dist: 10, off: [-2, 0] },
-  };
-
   const singleLabelSlot = (
     pt: TrajectoryPoint,
     idx: number,
     isSingleFocus: boolean
   ): { pos: LabelPosName; dist: number; off: [number, number] } => {
-    if (isTightCluster && clusterOrderPos[pt.year]) {
-      return clusterOrderPos[pt.year]!;
+    const x = pt.nsi ?? 0;
+    const nearLeftEdge = x < -0.75;
+    const nearRightEdge = x > 0.75;
+    if (isTightCluster) {
+      if (pt.year === "2026") {
+        return nearLeftEdge
+          ? { pos: "right", dist: 10, off: [4, -10] }
+          : nearRightEdge
+            ? { pos: "left", dist: 10, off: [-4, -10] }
+            : { pos: "top", dist: 10, off: [0, -2] };
+      }
+      if (pt.year === "2025") {
+        return {
+          pos: "bottom",
+          dist: 10,
+          off: nearLeftEdge ? [16, 2] : nearRightEdge ? [-16, 2] : [0, 2],
+        };
+      }
+      return nearLeftEdge
+        ? { pos: "right", dist: 10, off: [4, 8] }
+        : { pos: "left", dist: 10, off: [-2, 0] };
     }
     const nearPrev =
       idx > 0 &&
-      Math.abs((pt.nsi ?? 0) - (plottableAnnual[idx - 1].nsi ?? 0)) < 0.22 &&
+      Math.abs(x - (plottableAnnual[idx - 1].nsi ?? 0)) < 0.22 &&
       Math.abs(yVal(pt) - yVal(plottableAnnual[idx - 1])) / ySpan < 0.12;
     if (nearPrev) {
       return {
         pos: idx % 2 === 1 ? "bottom" : "top",
         dist: isSingleFocus ? 9 : 7,
-        off: [0, 0],
+        off: nearLeftEdge ? [14, 0] : nearRightEdge ? [-14, 0] : [0, 0],
       };
     }
-    const x = pt.nsi ?? 0;
-    const pos: LabelPosName = x > 0.72 ? "left" : x < -0.72 ? "right" : "top";
+    const pos: LabelPosName = nearRightEdge ? "left" : nearLeftEdge ? "right" : "top";
     return { pos, dist: isSingleFocus ? 8 : 6, off: [0, 0] };
   };
 
@@ -760,13 +852,28 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
   });
 
   if (currentYear === "ALL" && allPt?.plottable) {
+    const allX = allPt.nsi ?? 0;
+    const allNearLeft = allX < -0.75;
+    const allNearRight = allX > 0.75;
     const allPos: LabelPosName = isTightCluster
-      ? "bottom"
-      : (allPt.nsi ?? 0) > 0.72
+      ? allNearLeft
+        ? "right"
+        : allNearRight
+          ? "left"
+          : "bottom"
+      : allNearRight
         ? "left"
-        : "bottom";
-    const allDist = isTightCluster ? 22 : 8;
-    const allOff: [number, number] = isTightCluster ? [-46, 8] : [0, 0];
+        : allNearLeft
+          ? "right"
+          : "bottom";
+    const allDist = isTightCluster ? 14 : 8;
+    const allOff: [number, number] = isTightCluster
+      ? allNearLeft
+        ? [36, 10]
+        : allNearRight
+          ? [-36, 10]
+          : [-46, 8]
+      : [0, 0];
     annualScatterData.push({
       value: [allPt.nsi!, yVal(allPt)],
       pointYear: "ALL" as YearKey,
@@ -869,6 +976,9 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
     data: arrowData,
   } as unknown as echarts.SeriesOption;
 
+  const topLabelY = trajectoryMode === "delta" ? yMax - 6 : Math.min(yMax - 4, activeMedian + 34);
+  const bottomLabelY = trajectoryMode === "delta" ? yMin + 6 : Math.max(yMin + 4, activeMedian - 26);
+
   const series: echarts.SeriesOption[] = [
     {
       name: "Ostatní školy ČR",
@@ -904,6 +1014,28 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
         ],
       },
     },
+    {
+      name: "Kvadranty",
+      type: "scatter",
+      silent: true,
+      clip: true,
+      z: 2,
+      symbolSize: 0,
+      data: [
+        { value: [-0.66, topLabelY], label: { show: true, formatter: "Elitní sběrač", position: "inside" } },
+        { value: [0, topLabelY], label: { show: true, formatter: "Smíšený uzel", position: "inside" } },
+        { value: [0.66, topLabelY], label: { show: true, formatter: "Gravitační tahoun", position: "inside" } },
+        { value: [-0.66, bottomLabelY], label: { show: true, formatter: "Záchranná síť", position: "inside" } },
+      ],
+      label: {
+        color: "#94A3B8",
+        fontSize: 10.5,
+        fontWeight: 500,
+        backgroundColor: "rgba(255, 255, 255, 0.85)",
+        padding: [2, 5],
+        borderRadius: 3,
+      },
+    } as unknown as echarts.SeriesOption,
     arrowSeries,
     {
       name: "Ročníky 2024–2026",
@@ -915,77 +1047,58 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
     } as unknown as echarts.SeriesOption,
   ];
 
-  const quadrantGraphics: NonNullable<echarts.EChartsOption["graphic"]> = [
-    {
-      type: "text",
-      silent: true,
-      left: 64,
-      top: 18,
-      style: {
-        text: "Elitní sběrač",
-        fill: "#94A3B8",
-        fontSize: 10.5,
-        fontWeight: 500,
-        backgroundColor: "rgba(255, 255, 255, 0.85)",
-        padding: [1, 4],
-      },
-    },
-    {
-      type: "text",
-      silent: true,
-      left: "52%",
-      top: 18,
-      style: {
-        text: "Smíšený uzel",
-        fill: "#94A3B8",
-        fontSize: 10.5,
-        fontWeight: 500,
-        backgroundColor: "rgba(255, 255, 255, 0.85)",
-        padding: [1, 4],
-      },
-    },
-    {
-      type: "text",
-      silent: true,
-      right: 24,
-      top: 18,
-      style: {
-        text: "Gravitační tahoun",
-        fill: "#94A3B8",
-        fontSize: 10.5,
-        fontWeight: 500,
-        backgroundColor: "rgba(255, 255, 255, 0.85)",
-        padding: [1, 4],
-      },
-    },
-    {
-      type: "text",
-      silent: true,
-      left: 64,
-      bottom: 48,
-      style: {
-        text: "Záchranná síť",
-        fill: "#94A3B8",
-        fontSize: 10.5,
-        fontWeight: 500,
-        backgroundColor: "rgba(255, 255, 255, 0.85)",
-        padding: [1, 4],
-      },
-    },
-  ];
+  const emptyGraphics: NonNullable<echarts.EChartsOption["graphic"]> =
+    plottableAnnual.length === 0 && (extendedEdges || extendedEdgesFailed)
+      ? [
+          {
+            type: "text",
+            silent: true,
+            left: "center",
+            top: "middle",
+            style: {
+              text: "Škola nemá v 1. kole 2024–2026 příchozí přeliv s platným JPZ.",
+              fill: "#52606D",
+              fontSize: 12.5,
+            },
+          },
+        ]
+      : [];
 
-  if (plottableAnnual.length === 0 && (extendedEdges || extendedEdgesFailed)) {
-    quadrantGraphics.push({
-      type: "text",
-      silent: true,
-      left: "center",
-      top: "middle",
-      style: {
-        text: "Škola nemá v 1. kole 2024–2026 příchozí přeliv s platným JPZ.",
-        fill: "#52606D",
-        fontSize: 12.5,
-      },
-    });
+  let dzXStart = -1.06;
+  let dzXEnd = 1.06;
+  let dzYStart = yMin;
+  let dzYEnd = yMax;
+
+  if (trajectoryScope === "detail" && plottedPts.length > 0) {
+    const xRawMin = Math.min(...nsiVals);
+    const xRawMax = Math.max(...nsiVals);
+    const wantXSpan = Math.min(2.12, Math.max(0.55, xRawMax - xRawMin + 0.36));
+    const midX = (xRawMin + xRawMax) / 2;
+    dzXStart = midX - wantXSpan / 2;
+    dzXEnd = midX + wantXSpan / 2;
+    if (dzXStart < -1.06) {
+      dzXStart = -1.06;
+      dzXEnd = Math.min(1.06, -1.06 + wantXSpan);
+    }
+    if (dzXEnd > 1.06) {
+      dzXEnd = 1.06;
+      dzXStart = Math.max(-1.06, 1.06 - wantXSpan);
+    }
+
+    const yRawMin = Math.min(...plottedYs);
+    const yRawMax = Math.max(...plottedYs);
+    const wantYSpan = Math.min(ySpan, Math.max(28, yRawMax - yRawMin + 18));
+    const midY = (yRawMin + yRawMax) / 2;
+    dzYStart = midY - wantYSpan / 2;
+    dzYEnd = midY + wantYSpan / 2;
+    if (dzYStart < yMin) {
+      dzYStart = yMin;
+      dzYEnd = Math.min(yMax, yMin + wantYSpan);
+    }
+    if (dzYEnd > yMax) {
+      dzYEnd = yMax;
+      dzYStart = Math.max(yMin, yMax - wantYSpan);
+    }
   }
 
   trajectoryChart.setOption(
@@ -1006,16 +1119,40 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
           return `<strong>${esc(school.n)} (${esc(pt.label)} · 1. kolo)</strong><br/>Archetyp: ${esc(pt.arch)}<br/>NSI: <strong>${fmtSigned(pt.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(pt.jpz, 1, " b.")}</strong>${splitLine}<br/>Δ od mediánu roku: <strong>${fmtSigned(pt.delta, 1, " b.")}</strong> (medián ${fmtNum(pt.median, 1, " b.")})<br/>${capLine}${depLine}<br/>Celkem přelivů: ${fmtNum(pt.roRi, 0)}${lowNote}<br/><span style="color:#0F4C5C">Kliknutím přepnete ročník v Průzkumníku</span>`;
         },
       },
+      dataZoom: [
+        {
+          type: "inside",
+          xAxisIndex: 0,
+          filterMode: "none",
+          zoomOnMouseWheel: "ctrl",
+          moveOnMouseMove: true,
+          moveOnMouseWheel: false,
+          minValueSpan: 0.16,
+          startValue: dzXStart,
+          endValue: dzXEnd,
+        },
+        {
+          type: "inside",
+          yAxisIndex: 0,
+          filterMode: "none",
+          zoomOnMouseWheel: "ctrl",
+          moveOnMouseMove: true,
+          moveOnMouseWheel: false,
+          minValueSpan: 8,
+          startValue: dzYStart,
+          endValue: dzYEnd,
+        },
+      ],
       xAxis: {
         name: "Index čistého přelivu (NSI)",
         nameLocation: "middle",
         nameGap: 26,
-        min: -1.05,
-        max: 1.05,
+        min: -1.06,
+        max: 1.06,
         axisLabel: {
           color: "#52606D",
           fontSize: 11,
-          formatter: (v: number) => fmtSigned(v, 1),
+          formatter: (v: number) => fmtSigned(v, 2).replace(",00", ",0").replace(",50", ",5"),
         },
         splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
       },
@@ -1028,7 +1165,9 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
         nameGap: 40,
         min: yMin,
         max: yMax,
-        interval: trajectoryMode === "delta" ? 20 : 15,
+        ...(trajectoryScope === "all"
+          ? { interval: trajectoryMode === "delta" ? 20 : 15 }
+          : {}),
         axisLabel: {
           color: "#52606D",
           fontSize: 11,
@@ -1037,7 +1176,7 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
         },
         splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
       },
-      graphic: quadrantGraphics,
+      graphic: emptyGraphics,
       series,
     },
     true
@@ -1068,11 +1207,57 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
       const m25 = fmtNum(getMedianJpzForYear("2025"), 1, " b.");
       const m26 = fmtNum(getMedianJpzForYear("2026"), 1, " b.");
       notes.push(
-        `Kliknutím na ročník přepnete graf výše. Mediány JPZ: 2024 (${m24}), 2025 (${m25}), 2026 (${m26}).`
+        `Posun tažením myší, zoom +/- nebo Ctrl+kolečko. Mediány JPZ: 2024 (${m24}), 2025 (${m25}), 2026 (${m26}).`
       );
     }
     noteEl.textContent = notes.join(" ");
   }
+}
+
+function stepTrajectoryZoom(direction: "in" | "out"): void {
+  if (!trajectoryChart) return;
+  const opt = trajectoryChart.getOption() as {
+    dataZoom?: Array<{ startValue?: number; endValue?: number }>;
+    xAxis?: Array<{ min?: number; max?: number }>;
+    yAxis?: Array<{ min?: number; max?: number }>;
+  };
+  const xMinFull = typeof opt.xAxis?.[0]?.min === "number" ? opt.xAxis[0].min : -1.06;
+  const xMaxFull = typeof opt.xAxis?.[0]?.max === "number" ? opt.xAxis[0].max : 1.06;
+  const yMinFull = typeof opt.yAxis?.[0]?.min === "number" ? opt.yAxis[0].min : -40;
+  const yMaxFull = typeof opt.yAxis?.[0]?.max === "number" ? opt.yAxis[0].max : 60;
+  const dzX = opt.dataZoom?.[0];
+  const dzY = opt.dataZoom?.[1];
+  const x0 = typeof dzX?.startValue === "number" ? dzX.startValue : xMinFull;
+  const x1 = typeof dzX?.endValue === "number" ? dzX.endValue : xMaxFull;
+  const y0 = typeof dzY?.startValue === "number" ? dzY.startValue : yMinFull;
+  const y1 = typeof dzY?.endValue === "number" ? dzY.endValue : yMaxFull;
+  const factor = direction === "in" ? 0.68 : 1.48;
+  const xSpan = Math.min(xMaxFull - xMinFull, Math.max(0.16, (x1 - x0) * factor));
+  const ySpan = Math.min(yMaxFull - yMinFull, Math.max(8, (y1 - y0) * factor));
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  let nx0 = cx - xSpan / 2;
+  let nx1 = cx + xSpan / 2;
+  if (nx0 < xMinFull) {
+    nx0 = xMinFull;
+    nx1 = Math.min(xMaxFull, xMinFull + xSpan);
+  }
+  if (nx1 > xMaxFull) {
+    nx1 = xMaxFull;
+    nx0 = Math.max(xMinFull, xMaxFull - xSpan);
+  }
+  let ny0 = cy - ySpan / 2;
+  let ny1 = cy + ySpan / 2;
+  if (ny0 < yMinFull) {
+    ny0 = yMinFull;
+    ny1 = Math.min(yMaxFull, yMinFull + ySpan);
+  }
+  if (ny1 > yMaxFull) {
+    ny1 = yMaxFull;
+    ny0 = Math.max(yMinFull, yMaxFull - ySpan);
+  }
+  trajectoryChart.dispatchAction({ type: "dataZoom", dataZoomIndex: 0, startValue: nx0, endValue: nx1 });
+  trajectoryChart.dispatchAction({ type: "dataZoom", dataZoomIndex: 1, startValue: ny0, endValue: ny1 });
 }
 
 function populateKkovSelect(sectorFilter: string): void {
@@ -1126,6 +1311,7 @@ function populateKkovSelect(sectorFilter: string): void {
 function applyUrlState(state: AppUrlState): void {
   currentTab = state.tab;
   selectedSchoolId = state.school;
+  currentField = state.field;
   currentLayer = state.layer;
   currentYear = state.year;
   currentRound = state.round;
@@ -1175,10 +1361,11 @@ function selectTab(tabId: TabId, historyMode: HistoryMode = "push"): void {
 
 function selectSchool(
   schoolId: string,
-  opts?: { switchToExplorer?: boolean; historyMode?: HistoryMode }
+  opts?: { switchToExplorer?: boolean; historyMode?: HistoryMode; field?: string }
 ): void {
   if (!schoolById.has(schoolId)) return;
   selectedSchoolId = schoolId;
+  currentField = opts?.field ?? "ALL";
   syncControlsFromState();
 
   const historyMode = opts?.historyMode ?? "push";
@@ -1189,6 +1376,52 @@ function selectSchool(
 
   renderExplorer();
   syncUrl(historyMode);
+}
+
+function getSchoolFieldsForYear(school: SchoolRecord, yr: YearKey): SchoolFieldTuple[] {
+  if (yr === "2026") return school.f ?? [];
+  return extendedEdges?.school_fields?.[yr]?.[school.id] ?? school.f ?? [];
+}
+
+function populateExplorerFieldSelect(school: SchoolRecord): void {
+  const barEl = document.getElementById("stage-field-bar");
+  const selEl = document.getElementById("explorer-field") as HTMLSelectElement | null;
+  const clearEl = document.getElementById("explorer-field-clear") as HTMLButtonElement | null;
+  if (!barEl || !selEl) return;
+
+  const fields = getSchoolFieldsForYear(school, currentYear);
+  const showBar = fields.length >= 2 || currentField !== "ALL";
+  barEl.hidden = !showBar;
+  if (!showBar) {
+    selEl.innerHTML = `<option value="ALL">Všechny obory školy</option>`;
+    if (clearEl) clearEl.hidden = true;
+    return;
+  }
+
+  selEl.innerHTML = "";
+  const allOpt = document.createElement("option");
+  allOpt.value = "ALL";
+  allOpt.textContent = `Všechny obory školy (${fields.length})`;
+  selEl.appendChild(allOpt);
+
+  let hasCurrent = currentField === "ALL";
+  for (const [code, forma, , kap, prij] of fields) {
+    const opt = document.createElement("option");
+    opt.value = code;
+    const fname = getKkovName(code);
+    const formShort = forma && forma !== "denni" ? ` · ${FORMA_LABELS[forma] ?? forma}` : "";
+    opt.textContent = `${code} · ${fname}${formShort} (${fmtNum(prij, 0)}/${fmtNum(kap, 0)})`;
+    selEl.appendChild(opt);
+    if (code === currentField) hasCurrent = true;
+  }
+  if (!hasCurrent && currentField !== "ALL") {
+    const extraOpt = document.createElement("option");
+    extraOpt.value = currentField;
+    extraOpt.textContent = `${currentField} · ${getKkovName(currentField)}`;
+    selEl.appendChild(extraOpt);
+  }
+  selEl.value = currentField;
+  if (clearEl) clearEl.hidden = currentField === "ALL";
 }
 
 function shortLabel(name: string, maxLen = 24): string {
@@ -1208,55 +1441,111 @@ function renderExplorer(): void {
   const school = schoolById.get(selectedSchoolId) ?? appData.schools[0];
   if (!school) return;
 
+  populateExplorerFieldSelect(school);
   const metaEl = document.getElementById("graph-meta");
-  let edgesYear: EdgeTuple[];
-  if (currentRound === "1" && currentYear !== "ALL") {
-    edgesYear = appData.edges[currentYear]?.[currentLayer] ?? [];
-    if (currentYear !== "2026" && !extendedEdges && !extendedEdgesFailed) {
-      ensureExtendedEdges().then((ext) => {
-        if (ext && currentTab === "explorer") renderExplorer();
-      });
-    }
-  } else if (extendedEdges) {
-    edgesYear = extendedEdges[currentRound]?.[currentYear]?.[currentLayer] ?? [];
-  } else {
-    if (metaEl) {
-      metaEl.textContent = `Načítání dat pro ${formatPeriodLabel(currentYear, currentRound)}…`;
-    }
-    renderInspector(school, [], [], 0, 0);
-    renderSchoolTrajectory(school);
+  if (currentYear !== "2026" && !extendedEdges && !extendedEdgesFailed) {
     ensureExtendedEdges().then((ext) => {
-      if (!ext) {
-        if (metaEl) metaEl.textContent = "Nepodařilo se načíst data pro vybrané období.";
-        return;
-      }
-      if (currentTab === "explorer") renderExplorer();
+      if (ext && currentTab === "explorer") renderExplorer();
     });
-    return;
   }
 
-  const incoming: EdgeTuple[] = [];
-  const outgoing: EdgeTuple[] = [];
+  let incoming: EdgeTuple[] = [];
+  let outgoing: EdgeTuple[] = [];
+  let totalInCount = 0;
+  let totalOutCount = 0;
+  let inSum = 0;
+  let outSum = 0;
+  let fieldBucket: FieldFlowBucket | undefined;
 
-  for (const e of edgesYear) {
-    if (e[1] === school.id && e[0] !== school.id) incoming.push(e);
-    if (e[0] === school.id && e[1] !== school.id) outgoing.push(e);
+  if (currentField !== "ALL") {
+    const layerData = fieldEdgesCache[currentLayer];
+    if (!layerData) {
+      if (metaEl) {
+        metaEl.textContent = fieldEdgesFailed[currentLayer]
+          ? `Nepodařilo se načíst oborové toky (${currentField}).`
+          : `Načítání oborových toků pro ${currentField} (${formatPeriodLabel(currentYear, currentRound)})…`;
+      }
+      renderInspector(school, [], [], 0, 0, { activeFieldCode: currentField });
+      renderSchoolTrajectory(school);
+      if (!fieldEdgesFailed[currentLayer]) {
+        ensureFieldEdgesForLayer(currentLayer).then((fd) => {
+          if (fd && currentTab === "explorer") renderExplorer();
+        });
+      }
+      return;
+    }
+
+    fieldBucket = layerData[currentRound]?.[currentYear]?.[school.id]?.[currentField];
+    incoming = (fieldBucket?.i ?? []).map(([peer, w, j, c, m]) => [
+      peer,
+      school.id,
+      w,
+      j ?? null,
+      c ?? null,
+      m ?? null,
+    ]);
+    outgoing = (fieldBucket?.o ?? []).map(([peer, w, j, c, m]) => [
+      school.id,
+      peer,
+      w,
+      j ?? null,
+      c ?? null,
+      m ?? null,
+    ]);
+    incoming.sort((a, b) => b[2] - a[2]);
+    outgoing.sort((a, b) => b[2] - a[2]);
+    totalInCount = fieldBucket?.s ? fieldBucket.s[0] : incoming.length;
+    inSum = fieldBucket?.s ? fieldBucket.s[1] : incoming.reduce((acc, e) => acc + e[2], 0);
+    totalOutCount = fieldBucket?.s ? fieldBucket.s[2] : outgoing.length;
+    outSum = fieldBucket?.s ? fieldBucket.s[3] : outgoing.reduce((acc, e) => acc + e[2], 0);
+  } else {
+    let edgesYear: EdgeTuple[];
+    if (currentRound === "1" && currentYear !== "ALL") {
+      edgesYear = appData.edges[currentYear]?.[currentLayer] ?? [];
+    } else if (extendedEdges) {
+      edgesYear = extendedEdges[currentRound]?.[currentYear]?.[currentLayer] ?? [];
+    } else {
+      if (metaEl) {
+        metaEl.textContent = `Načítání dat pro ${formatPeriodLabel(currentYear, currentRound)}…`;
+      }
+      renderInspector(school, [], [], 0, 0);
+      renderSchoolTrajectory(school);
+      ensureExtendedEdges().then((ext) => {
+        if (!ext) {
+          if (metaEl) metaEl.textContent = "Nepodařilo se načíst data pro vybrané období.";
+          return;
+        }
+        if (currentTab === "explorer") renderExplorer();
+      });
+      return;
+    }
+
+    for (const e of edgesYear) {
+      if (e[1] === school.id && e[0] !== school.id) incoming.push(e);
+      if (e[0] === school.id && e[1] !== school.id) outgoing.push(e);
+    }
+    incoming.sort((a, b) => b[2] - a[2]);
+    outgoing.sort((a, b) => b[2] - a[2]);
+    totalInCount = incoming.length;
+    totalOutCount = outgoing.length;
+    inSum = incoming.reduce((acc, e) => acc + e[2], 0);
+    outSum = outgoing.reduce((acc, e) => acc + e[2], 0);
   }
-  incoming.sort((a, b) => b[2] - a[2]);
-  outgoing.sort((a, b) => b[2] - a[2]);
 
   const topIn = incoming.slice(0, 14);
   const topOut = outgoing.slice(0, 14);
-  const inSum = incoming.reduce((acc, e) => acc + e[2], 0);
-  const outSum = outgoing.reduce((acc, e) => acc + e[2], 0);
 
   if (metaEl) {
-    metaEl.textContent = `${formatPeriodLabel(currentYear, currentRound)} · Příchozí: ${incoming.length} hran (${fmtNum(inSum, 0)}) · Odchozí: ${outgoing.length} hran (${fmtNum(outSum, 0)})`;
+    const fieldBadge = currentField !== "ALL" ? `Obor ${currentField} · ` : "";
+    metaEl.textContent = `${formatPeriodLabel(currentYear, currentRound)} · ${fieldBadge}Příchozí: ${fmtNum(totalInCount, 0)} hran (${fmtNum(inSum, 0)}) · Odchozí: ${fmtNum(totalOutCount, 0)} hran (${fmtNum(outSum, 0)})`;
   }
 
   // Build directional bipartite-ego layout in Graphology
   const graph = new Graph({ multi: false, type: "directed" });
-  const centerLabel = formatSchoolLabel(school, 28);
+  const centerLabel =
+    currentField !== "ALL"
+      ? `${shortLabel(school.n, 24)} · ${currentField}`
+      : formatSchoolLabel(school, 28);
   graph.addNode(school.id, {
     label: centerLabel,
     x: 0,
@@ -1379,7 +1668,14 @@ function renderExplorer(): void {
     });
   }
 
-  renderInspector(school, topIn, topOut, incoming.length, outgoing.length);
+  renderInspector(
+    school,
+    topIn,
+    topOut,
+    totalInCount,
+    totalOutCount,
+    currentField !== "ALL" ? { activeFieldCode: currentField, fieldBucket } : undefined
+  );
   renderSchoolTrajectory(school);
 }
 
@@ -1388,10 +1684,13 @@ function renderInspector(
   topIn: EdgeTuple[],
   topOut: EdgeTuple[],
   totalInCount: number,
-  totalOutCount: number
+  totalOutCount: number,
+  fieldCtx?: { activeFieldCode?: string; fieldBucket?: FieldFlowBucket }
 ): void {
   const panel = document.getElementById("school-inspector");
   if (!panel) return;
+  const activeField = fieldCtx?.activeFieldCode && fieldCtx.activeFieldCode !== "ALL" ? fieldCtx.activeFieldCode : undefined;
+  const fBucket = fieldCtx?.fieldBucket;
 
   const yearLbl = currentYear === "ALL" ? "2024–2026" : currentYear;
   const periodLbl = formatPeriodLabel(currentYear, currentRound);
@@ -1505,6 +1804,7 @@ function renderInspector(
     ? `<p class="sample-warning">Etický práh (n &lt; 30): škola přijala v 1. kole 2026 pouze ${fmtNum(s.prij, 0)} uchazečů; síťové ukazatele a stres-test interpretujte obezřetně.</p>`
     : "";
 
+  const canFilterFields = activeFields.length >= 2;
   const fieldsHtml =
     activeFields.length > 0
       ? `
@@ -1523,13 +1823,17 @@ function renderInspector(
                   const catItem = kkovByCode.get(code);
                   const fname = getKkovName(code);
                   const formLbl = FORMA_LABELS[forma] ?? forma;
+                  const isRowActive = activeField === code;
                   const codeBadge = catItem
                     ? `<button type="button" class="kkov-filter-btn" data-filter-kkov="${esc(code)}" title="Filtrovat tento obor v Mapě pozic škol">${esc(code)}</button>`
                     : `<span class="kkov-legacy-badge" title="Obor se v 1. kole 2026 již neotevíral">${esc(code)}</span>`;
+                  const nameCell = canFilterFields
+                    ? `<button type="button" class="field-filter-link" data-select-field="${esc(code)}" title="${isRowActive ? "Kliknutím zrušíte filtr oboru" : "Kliknutím vyfiltrujete přeliv pouze pro tento obor"}">${esc(fname)}</button>`
+                    : esc(fname);
                   return `
-                    <tr>
+                    <tr${isRowActive ? ` class="is-field-active"` : ""}>
                       <td>
-                        <div class="field-name-line">${esc(fname)}</div>
+                        <div class="field-name-line">${nameCell}</div>
                         <div class="field-meta-line">
                           ${codeBadge}
                           <span class="field-form-badge">${esc(formLbl)} · ${fmtNum(delka, 0)} r.</span>
@@ -1632,9 +1936,9 @@ function renderInspector(
     <details class="inspector-section" data-section="flows"${inspectorOpenState.flows ? " open" : ""}>
       <summary class="inspector-summary">
         <span class="inspector-summary-left">
-          <span>Toky (${esc(periodLbl)})</span>
+          <span>Toky (${esc(periodLbl)}${activeField ? ` · ${esc(activeField)}` : ""})</span>
         </span>
-        <span class="inspector-flow-counts" title="Celkový počet příchozích a odchozích hran nad prahem pro vybrané období">
+        <span class="inspector-flow-counts" title="Celkový počet příchozích a odchozích hran pro vybraný pohled">
           <span class="flow-count-in">${fmtNum(totalInCount, 0)} příchozí</span>
           <span class="flow-count-sep">·</span>
           <span class="flow-count-out">${fmtNum(totalOutCount, 0)} odchozí</span>
@@ -1649,6 +1953,31 @@ function renderInspector(
         <table class="flow-mini-table">
           <tbody>${renderFlowRows(topOut, false)}</tbody>
         </table>
+        ${
+          activeField && currentLayer === "PRELIV_REALIZOVANY" && ((fBucket?.ii?.length ?? 0) > 0 || (fBucket?.io?.length ?? 0) > 0)
+            ? `
+              <div class="intra-flow-box">
+                <div class="intra-flow-title">Vnitropodniková retence v rámci školy (${esc(activeField)})</div>
+                ${
+                  fBucket?.ii && fBucket.ii.length > 0
+                    ? fBucket.ii
+                        .slice(0, 4)
+                        .map(([okkov, w, j, c, m]) => `<div class="intra-flow-row"><span>Z oboru <button type="button" class="field-filter-link" data-select-field="${esc(okkov)}">${esc(okkov)} · ${esc(shortLabel(getKkovName(okkov), 24))}</button></span><span><strong>+${fmtNum(w, 0)}</strong> · ${renderJpzBadge(j, c, m, 1)}</span></div>`)
+                        .join("")
+                    : ""
+                }
+                ${
+                  fBucket?.io && fBucket.io.length > 0
+                    ? fBucket.io
+                        .slice(0, 4)
+                        .map(([okkov, w, j, c, m]) => `<div class="intra-flow-row"><span>Na obor <button type="button" class="field-filter-link" data-select-field="${esc(okkov)}">${esc(okkov)} · ${esc(shortLabel(getKkovName(okkov), 24))}</button></span><span><strong>${fmtNum(w, 0)}</strong> · ${renderJpzBadge(j, c, m, 1)}</span></div>`)
+                        .join("")
+                    : ""
+                }
+              </div>
+            `
+            : ""
+        }
       </div>
     </details>
 
@@ -1694,6 +2023,17 @@ function renderInspector(
       mapKkov = code;
       syncControlsFromState();
       selectTab("map", "push");
+    });
+  });
+
+  panel.querySelectorAll<HTMLButtonElement>("[data-select-field]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const code = btn.dataset.selectField;
+      if (!code) return;
+      currentField = code === currentField ? "ALL" : code;
+      syncControlsFromState();
+      renderExplorer();
+      syncUrl("push");
     });
   });
 }
@@ -1779,7 +2119,7 @@ function renderRegionsAndSectors(): void {
           {
             type: "sankey",
             left: 16,
-            right: 185,
+            right: window.innerWidth <= 640 ? 112 : 185,
             top: 12,
             bottom: 12,
             nodeWidth: 14,
@@ -1787,9 +2127,14 @@ function renderRegionsAndSectors(): void {
             draggable: false,
             emphasis: { focus: "adjacency" },
             label: {
-              fontSize: 11.5,
+              fontSize: window.innerWidth <= 640 ? 10 : 11.5,
               color: "#141B24",
-              formatter: (p: { name: string }) => p.name.replace(/ \((zdroj|cíl)\)$/, ""),
+              formatter: (p: { name: string }) => {
+                const clean = p.name.replace(/ \((zdroj|cíl)\)$/, "");
+                return window.innerWidth <= 640 && clean.length > 18
+                  ? `${clean.slice(0, 17).trimEnd()}…`
+                  : clean;
+              },
             },
             lineStyle: { color: "gradient", curveness: 0.45, opacity: 0.36 },
             data: nodes,
@@ -2733,6 +3078,41 @@ function wireControls(): void {
   document.getElementById("explorer-preset")?.addEventListener("change", (e) => {
     const val = (e.target as HTMLSelectElement).value;
     if (val) selectSchool(val);
+  });
+  document.getElementById("explorer-field")?.addEventListener("change", (e) => {
+    currentField = (e.target as HTMLSelectElement).value || "ALL";
+    syncControlsFromState();
+    renderExplorer();
+    syncUrl("push");
+  });
+  document.getElementById("explorer-field-clear")?.addEventListener("click", () => {
+    if (currentField === "ALL") return;
+    currentField = "ALL";
+    syncControlsFromState();
+    renderExplorer();
+    syncUrl("push");
+  });
+
+  document.querySelectorAll<HTMLButtonElement>(".traj-mode-btn[data-traj-scope]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const scope = btn.dataset.trajScope as TrajectoryScope | undefined;
+      if (!scope || scope === trajectoryScope) return;
+      trajectoryScope = scope;
+      document.querySelectorAll<HTMLButtonElement>(".traj-mode-btn[data-traj-scope]").forEach((b) => {
+        const active = b.dataset.trajScope === trajectoryScope;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      const cur = schoolById.get(selectedSchoolId);
+      if (cur) renderSchoolTrajectory(cur);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>(".traj-zoom-btn[data-traj-zoom]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const dir = btn.dataset.trajZoom as "in" | "out" | undefined;
+      if (dir) stepTrajectoryZoom(dir);
+    });
   });
 
   document.querySelectorAll<HTMLButtonElement>(".traj-mode-btn[data-traj-mode]").forEach((btn) => {

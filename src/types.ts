@@ -219,6 +219,22 @@ export interface FlowItem {
 
 export type EdgeTuple = [string, string, number, number | null, (number | null)?, (number | null)?];
 
+/** [peerRedizo_or_otherKkov, weight, (avg_jpz)?, (avg_cj)?, (avg_ma)?] */
+export type FieldEdgeTuple = [string, number, (number | null)?, (number | null)?, (number | null)?];
+
+export interface FieldFlowBucket {
+  i?: FieldEdgeTuple[];
+  o?: FieldEdgeTuple[];
+  /** [in_edges_total, in_weight_total, out_edges_total, out_weight_total] */
+  s?: [number, number, number, number];
+  /** Intra-school transfers into this KKOV from other KKOVs of the same school (Layer 2) */
+  ii?: FieldEdgeTuple[];
+  /** Intra-school transfers from this KKOV into other KKOVs of the same school (Layer 2) */
+  io?: FieldEdgeTuple[];
+}
+
+export type FieldLayerData = Partial<Record<RoundKey, Partial<Record<YearKey, Record<string, Record<string, FieldFlowBucket>>>>>>;
+
 export interface AppData {
   meta: {
     generated_at: string;

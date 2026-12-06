@@ -138,6 +138,17 @@
                   </div>
                   <span id="graph-meta" class="meta-mono"></span>
                 </div>
+                <div id="stage-field-bar" class="stage-field-bar" hidden>
+                  <div class="stage-field-left">
+                    <label for="explorer-field" class="stage-field-label">Obor školy:</label>
+                    <select id="explorer-field" class="stage-field-select">
+                      <option value="ALL">Všechny obory školy</option>
+                    </select>
+                  </div>
+                  <button type="button" id="explorer-field-clear" class="inline-guide-link stage-field-clear" hidden>
+                    Zobrazit všechny obory ×
+                  </button>
+                </div>
                 <div id="sigma-container" class="sigma-canvas" role="img" aria-label="Interaktivní síťový graf vybrané školy"></div>
                 <p class="stage-hint">
                   Kliknutím na libovolný sousední uzel v grafu se přepnete na jeho síť. Kolečkem myši lze graf přibližovat.
@@ -166,15 +177,30 @@
                       <span class="legend-item"><i class="traj-swatch traj-swatch-all"></i> Souhrn 2024–2026</span>
                       <span class="legend-item"><i class="traj-swatch traj-swatch-bg"></i> Ostatní školy ČR</span>
                     </div>
-                    <div class="traj-mode-toggle" role="group" aria-label="Měřítko osy JPZ">
-                      <button type="button" class="traj-mode-btn is-active" data-traj-mode="delta" aria-pressed="true">
-                        Δ od mediánu (b.)
-                      </button>
-                      <button type="button" class="traj-mode-btn" data-traj-mode="raw" aria-pressed="false">
-                        Surové JPZ (b.)
-                      </button>
+                    <div class="traj-controls-right">
+                      <div class="traj-mode-toggle" role="group" aria-label="Rozsah mapy trajektorie">
+                        <button type="button" class="traj-mode-btn is-active" data-traj-scope="detail" aria-pressed="true">
+                          Detail školy
+                        </button>
+                        <button type="button" class="traj-mode-btn" data-traj-scope="all" aria-pressed="false">
+                          Celá ČR
+                        </button>
+                      </div>
+                      <div class="traj-mode-toggle" role="group" aria-label="Měřítko osy JPZ">
+                        <button type="button" class="traj-mode-btn is-active" data-traj-mode="delta" aria-pressed="true">
+                          Δ od mediánu (b.)
+                        </button>
+                        <button type="button" class="traj-mode-btn" data-traj-mode="raw" aria-pressed="false">
+                          Surové JPZ (b.)
+                        </button>
+                      </div>
+                      <div class="traj-zoom-btns" role="group" aria-label="Přiblížení grafu trajektorie">
+                        <button type="button" class="traj-zoom-btn" data-traj-zoom="in" title="Přiblížit výřez" aria-label="Přiblížit graf trajektorie">+</button>
+                        <button type="button" class="traj-zoom-btn" data-traj-zoom="out" title="Oddálit výřez" aria-label="Oddálit graf trajektorie">−</button>
+                      </div>
                     </div>
                   </div>
+                  <div id="trajectory-strip" class="trajectory-strip" aria-label="Roční body trajektorie 2024 až 2026"></div>
                   <div
                     id="chart-trajectory"
                     class="chart-trajectory"

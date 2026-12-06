@@ -6,6 +6,7 @@ export type HistoryMode = "push" | "replace" | "none";
 export interface AppUrlState {
   tab: TabId;
   school: string;
+  field: string;
   layer: LayerKey;
   year: YearKey;
   round: RoundKey;
@@ -24,6 +25,7 @@ export interface AppUrlState {
 export const DEFAULT_STATE: AppUrlState = {
   tab: "explorer",
   school: "600005542",
+  field: "ALL",
   layer: "PRELIV_REALIZOVANY",
   year: "2026",
   round: "1",
@@ -136,6 +138,12 @@ export function parseUrlState(
   const rawSchool = params.get("school");
   const school = rawSchool && validSchoolIds.has(rawSchool) ? rawSchool : fallbackSchool;
 
+  const rawField = params.get("field");
+  const field =
+    tab === "explorer" && rawField && /^\d{2}-\d{2}-[A-Z]\/\d{2}$/.test(rawField)
+      ? rawField
+      : DEFAULT_STATE.field;
+
   const rawLayer = params.get("layer");
   const layer: LayerKey =
     rawLayer && SLUG_TO_LAYER[rawLayer] ? SLUG_TO_LAYER[rawLayer] : DEFAULT_STATE.layer;
@@ -190,6 +198,7 @@ export function parseUrlState(
   return {
     tab,
     school,
+    field,
     layer,
     year,
     round,
@@ -212,6 +221,9 @@ export function serializeUrlState(state: AppUrlState): string {
   if (state.tab === "explorer") {
     if (state.school !== DEFAULT_STATE.school) {
       params.set("school", state.school);
+    }
+    if (state.field !== DEFAULT_STATE.field) {
+      params.set("field", state.field);
     }
     if (state.layer !== DEFAULT_STATE.layer) {
       params.set("layer", LAYER_TO_SLUG[state.layer] ?? state.layer);
