@@ -30,9 +30,6 @@
             <button class="nav-tab is-active" data-tab="explorer" role="tab" aria-selected="true">
               Průzkumník školy
             </button>
-            <button class="nav-tab" data-tab="fullgraph" role="tab" aria-selected="false">
-              Kompletní graf
-            </button>
             <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false">
               Porovnávač &amp; JPZ
             </button>
@@ -242,114 +239,6 @@
             <aside class="inspector-panel" id="school-inspector">
               <!-- Populated dynamically -->
             </aside>
-          </div>
-        </section>
-
-        <!-- TAB 1B: FULL CZECHIA NETWORK GRAPH (SIGMA.JS WEBGL) -->
-        <section id="view-fullgraph" class="view-section" aria-label="Kompletní celorepubliková síť přelivů">
-          <div class="controls-strip fg-controls-strip">
-            <div class="search-wrap">
-              <label for="fg-search-input" class="field-label">Najít a přiblížit školu v síti ČR</label>
-              <div class="search-box">
-                <input id="fg-search-input" type="search" autocomplete="off" placeholder="Název školy, město nebo REDIZO..." />
-                <div id="fg-search-results" class="search-dropdown" hidden></div>
-              </div>
-            </div>
-            <div class="control-group">
-              <label for="fg-layout" class="field-label">Rozvržení uzlů</label>
-              <select id="fg-layout">
-                <option value="fa2" selected>Komunitní shluky (FA2)</option>
-                <option value="gps">Zeměpisná mapa ČR (GPS)</option>
-                <option value="hier">Trofická hierarchie × region</option>
-              </select>
-            </div>
-            <div class="control-group">
-              <label for="fg-color" class="field-label">Barva uzlů</label>
-              <select id="fg-color">
-                <option value="leiden" selected>Leiden komunity (13 klastrů)</option>
-                <option value="arch">Archetyp poptávky</option>
-                <option value="kraj">Kraj ČR</option>
-                <option value="founder">Zřizovatel</option>
-                <option value="da35">Dopad demografie 2035</option>
-              </select>
-            </div>
-            <div class="control-group">
-              <label for="fg-layer" class="field-label">Vrstva hran</label>
-              <select id="fg-layer">
-                <option value="PRELIV_REALIZOVANY" selected>V2: Realizovaný přeliv</option>
-                <option value="PRELIV_PREFERENCE">V1: Deklarované preference</option>
-                <option value="PRELIV_VYSAVANI">V3: Konkurenční vysávání</option>
-              </select>
-            </div>
-            <div class="control-group control-narrow">
-              <label for="fg-year" class="field-label">Ročník</label>
-              <select id="fg-year">
-                <option value="2026" selected>2026</option>
-                <option value="2025">2025</option>
-                <option value="2024">2024</option>
-                <option value="ALL">2024–2026</option>
-              </select>
-            </div>
-            <div class="control-group control-narrow">
-              <label for="fg-round" class="field-label">Kolo</label>
-              <select id="fg-round">
-                <option value="1" selected>1. kolo</option>
-                <option value="2">2. kolo</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="fg-secondary-bar">
-            <div class="fg-filter-item">
-              <label for="fg-min-weight" class="field-label">Min. váha hrany: <strong id="fg-min-weight-val" class="mono-accent">≥ 3</strong></label>
-              <input id="fg-min-weight" type="range" min="2" max="20" step="1" value="3" />
-            </div>
-            <div class="fg-filter-item">
-              <label for="fg-region" class="field-label">Kraj</label>
-              <select id="fg-region"><option value="ALL">Všech 14 krajů</option></select>
-            </div>
-            <div class="fg-filter-item">
-              <label for="fg-comm" class="field-label">Komunita (Leiden)</label>
-              <select id="fg-comm"><option value="ALL">Všechny komunity</option></select>
-            </div>
-            <div class="fg-filter-item">
-              <label for="fg-founder" class="field-label">Zřizovatel</label>
-              <select id="fg-founder">
-                <option value="ALL">Všichni</option>
-                <option value="Veřejný">Veřejný</option>
-                <option value="Soukromý">Soukromý</option>
-                <option value="Církevní">Církevní</option>
-              </select>
-            </div>
-            <div class="fg-filter-item">
-              <label for="fg-sector" class="field-label">Skupina oborů</label>
-              <select id="fg-sector"><option value="ALL">Všechny sektory</option></select>
-            </div>
-            <button type="button" id="fg-reset-filters" class="btn-secondary btn-sm">Resetovat</button>
-          </div>
-
-          <div class="explorer-grid">
-            <div class="explorer-main">
-              <div class="graph-stage">
-                <div class="stage-bar">
-                  <div id="fg-legend" class="stage-legend"></div>
-                  <div class="stage-meta-right">
-                    <span id="fg-stats-badge" class="meta-mono"></span>
-                    <div class="traj-zoom-btns">
-                      <button type="button" id="fg-zoom-in" class="traj-zoom-btn" title="Přiblížit">+</button>
-                      <button type="button" id="fg-zoom-out" class="traj-zoom-btn" title="Oddálit">−</button>
-                      <button type="button" id="fg-zoom-reset" class="traj-zoom-btn geo-reset-btn" title="Celá síť">Reset</button>
-                    </div>
-                    <button type="button" id="fg-export-png" class="btn-export-png">Stáhnout PNG</button>
-                  </div>
-                </div>
-                <div id="fg-sigma-container" class="sigma-canvas fg-sigma-canvas" role="img" aria-label="Kompletní celorepubliková síť přelivů středních škol ČR"></div>
-                <p class="stage-hint">
-                  Najetím zvýrazníte 1-hop sousedství, kliknutím uzel zamknete (červená = odchozí přeliv, modrozelená = příchozí přítok).
-                </p>
-              </div>
-            </div>
-            <aside class="inspector-panel" id="fg-inspector"></aside>
           </div>
         </section>
 
@@ -1108,13 +997,6 @@
                   Ego-síť libovolné z 1 361 škol ČR podle názvu, města, REDIZO i kódu oboru KKOV s přepínáním vrstvy V1–V3, ročníku 2024–2026 / souhrnu, 1./2. kola i konkrétního oboru školy. Obsahuje trajektorii 2024 → 2026 i individuální demografickou křivku školy do roku 2035.
                 </p>
                 <button type="button" class="guide-jump-btn" data-goto-tab="explorer">Otevřít záložku →</button>
-              </div>
-              <div class="guide-card">
-                <div class="guide-card-title">Kompletní graf</div>
-                <p class="guide-card-body">
-                  Celorepublikový WebGL graf všech 1 361 škol ČR a jejich přelivových hran ve 3 rozvrženích (komunitní shluky FA2, geografická mapa GPS, trofická hierarchie) a 5 barevných režimech včetně Leiden komunit, archetypů a prahového filtru hran.
-                </p>
-                <button type="button" class="guide-jump-btn" data-goto-tab="fullgraph">Otevřít záložku →</button>
               </div>
               <div class="guide-card">
                 <div class="guide-card-title">Porovnávač &amp; JPZ</div>

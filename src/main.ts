@@ -26,14 +26,11 @@ import {
   serializeUrlState,
   type AppUrlState,
   type CompareSubTab,
-  type FullGraphColor,
-  type FullGraphLayout,
   type HistoryMode,
   type TabId,
 } from "./urlState";
 import { trackPageView } from "./analytics";
 import { copyShareUrl, exportEChartsPng, exportSigmaPng, showToast } from "./exportUtils";
-import type { FullGraphHost } from "./fullGraph";
 import type { CompareHost } from "./compareAndScore";
 import {
   ARCH_ORDER,
@@ -131,17 +128,6 @@ let mapArch: string = DEFAULT_STATE.mapArch;
 let mapSector: string = DEFAULT_STATE.mapSector;
 let mapKkov: string = DEFAULT_STATE.mapKkov;
 let mapFocus: string = DEFAULT_STATE.mapFocus;
-let fgLayout: FullGraphLayout = DEFAULT_STATE.fgLayout;
-let fgColor: FullGraphColor = DEFAULT_STATE.fgColor;
-let fgLayer: LayerKey = DEFAULT_STATE.fgLayer;
-let fgYear: YearKey = DEFAULT_STATE.fgYear;
-let fgRound: RoundKey = DEFAULT_STATE.fgRound;
-let fgMinWeight = DEFAULT_STATE.fgMinWeight;
-let fgRegion: string = DEFAULT_STATE.fgRegion;
-let fgComm: string = DEFAULT_STATE.fgComm;
-let fgFounder: string = DEFAULT_STATE.fgFounder;
-let fgSector: string = DEFAULT_STATE.fgSector;
-let fgFocus: string = DEFAULT_STATE.fgFocus;
 let compareSub: CompareSubTab = DEFAULT_STATE.compareSub;
 let compareSchools: string[] = [...DEFAULT_STATE.compareSchools];
 let scoreCj = DEFAULT_STATE.scoreCj;
@@ -176,13 +162,10 @@ let csuNationalChart: ECharts | null = null;
 let foundersChart: ECharts | null = null;
 
 type OverviewModule = typeof import("./overview");
-type FullGraphModule = typeof import("./fullGraph");
 type CompareModule = typeof import("./compareAndScore");
 
 let overviewMod: OverviewModule | null = null;
 let overviewModPromise: Promise<OverviewModule> | null = null;
-let fullGraphMod: FullGraphModule | null = null;
-let fullGraphModPromise: Promise<FullGraphModule> | null = null;
 let compareMod: CompareModule | null = null;
 let compareModPromise: Promise<CompareModule> | null = null;
 
@@ -199,18 +182,6 @@ function loadOverviewMod(): Promise<OverviewModule> {
     });
   }
   return overviewModPromise;
-}
-
-function loadFullGraphMod(): Promise<FullGraphModule> {
-  if (fullGraphMod) return Promise.resolve(fullGraphMod);
-  if (!fullGraphModPromise) {
-    fullGraphModPromise = import("./fullGraph").then((m) => {
-      fullGraphMod = m;
-      m.wireFullGraphControls(fullGraphHost);
-      return m;
-    });
-  }
-  return fullGraphModPromise;
 }
 
 function loadCompareMod(): Promise<CompareModule> {
@@ -375,17 +346,6 @@ function getCurrentUrlState(): AppUrlState {
     mapSector,
     mapKkov,
     mapFocus,
-    fgLayout,
-    fgColor,
-    fgLayer,
-    fgYear,
-    fgRound,
-    fgMinWeight,
-    fgRegion,
-    fgComm,
-    fgFounder,
-    fgSector,
-    fgFocus,
     compareSub,
     compareSchools,
     scoreCj,
@@ -408,11 +368,6 @@ function syncDocumentTitle(): void {
     document.title = s
       ? `${s.n}${fieldSuffix} (${formatPeriodLabel(currentYear, currentRound)}) · ${BASE_TITLE}`
       : BASE_TITLE;
-  } else if (currentTab === "fullgraph") {
-    const fgS = fgFocus ? schoolById.get(fgFocus) : undefined;
-    document.title = fgS
-      ? `${fgS.n} · Kompletní graf ČR · ${BASE_TITLE}`
-      : `Kompletní graf ČR · ${BASE_TITLE}`;
   } else if (currentTab === "compare") {
     document.title =
       compareSub === "score"
@@ -523,19 +478,6 @@ function syncControlsFromState(): void {
   const sliderLbl = document.getElementById("stress-year-label");
   if (sliderLbl) sliderLbl.textContent = String(stressYear);
 
-  fullGraphMod?.syncFullGraphControls({
-    fgLayout,
-    fgColor,
-    fgLayer,
-    fgYear,
-    fgRound,
-    fgMinWeight,
-    fgRegion,
-    fgComm,
-    fgFounder,
-    fgSector,
-    fgFocus,
-  });
   compareMod?.syncCompareControls({
     compareSub,
     compareSchools,
@@ -1468,19 +1410,12 @@ function getOverviewActions() {
   return {
     openTab: (tab: TabId, patch?: Partial<AppUrlState>) => {
       if (patch) {
-        if (patch.fgLayout) fgLayout = patch.fgLayout;
-        if (patch.fgColor) fgColor = patch.fgColor;
         if (patch.mapArch) mapArch = patch.mapArch;
       }
       selectTab(tab, "push");
     },
-    openSchool: (schoolId: string, tab: TabId = "explorer") => {
-      if (tab === "fullgraph") {
-        fgFocus = schoolId;
-        selectTab("fullgraph", "push");
-      } else {
-        selectSchool(schoolId, { switchToExplorer: true });
-      }
+    openSchool: (schoolId: string) => {
+      selectSchool(schoolId, { switchToExplorer: true });
     },
     openCompare: (schoolIds: string[]) => {
       compareSchools = schoolIds.filter((id) => schoolById.has(id)).slice(0, 3);
@@ -1489,48 +1424,6 @@ function getOverviewActions() {
     },
   };
 }
-
-const fullGraphHost: FullGraphHost = {
-  getAppData: () => appData,
-  getSchoolById: () => schoolById,
-  getExtendedEdges: () => extendedEdges,
-  ensureExtendedEdges,
-  viewMatchesSector: (s, yr, sector) => viewMatchesSector(resolveSchoolYearView(s, yr), sector),
-  getKkovName,
-  getState: () => ({
-    fgLayout,
-    fgColor,
-    fgLayer,
-    fgYear,
-    fgRound,
-    fgMinWeight,
-    fgRegion,
-    fgComm,
-    fgFounder,
-    fgSector,
-    fgFocus,
-  }),
-  updateState: (patch, pushHistory = true) => {
-    if (patch.fgLayout !== undefined) fgLayout = patch.fgLayout;
-    if (patch.fgColor !== undefined) fgColor = patch.fgColor;
-    if (patch.fgLayer !== undefined) fgLayer = patch.fgLayer;
-    if (patch.fgYear !== undefined) fgYear = patch.fgYear;
-    if (patch.fgRound !== undefined) fgRound = patch.fgRound;
-    if (patch.fgMinWeight !== undefined) fgMinWeight = patch.fgMinWeight;
-    if (patch.fgRegion !== undefined) fgRegion = patch.fgRegion;
-    if (patch.fgComm !== undefined) fgComm = patch.fgComm;
-    if (patch.fgFounder !== undefined) fgFounder = patch.fgFounder;
-    if (patch.fgSector !== undefined) fgSector = patch.fgSector;
-    if (patch.fgFocus !== undefined) fgFocus = patch.fgFocus;
-    syncUrl(pushHistory ? "push" : "replace");
-  },
-  openInExplorer: (schoolId) => {
-    selectSchool(schoolId, { switchToExplorer: true });
-  },
-  addToCompare: (schoolId) => {
-    addSchoolToCompare(schoolId);
-  },
-};
 
 const compareHost: CompareHost = {
   getAppData: () => appData,
@@ -1594,17 +1487,6 @@ function applyUrlState(state: AppUrlState): void {
       mapSector = cat.m;
     }
   }
-  fgLayout = state.fgLayout;
-  fgColor = state.fgColor;
-  fgLayer = state.fgLayer;
-  fgYear = state.fgYear;
-  fgRound = state.fgRound;
-  fgMinWeight = state.fgMinWeight;
-  fgRegion = state.fgRegion;
-  fgComm = state.fgComm;
-  fgFounder = state.fgFounder;
-  fgSector = state.fgSector;
-  fgFocus = state.fgFocus;
   compareSub = state.compareSub;
   compareSchools = [...state.compareSchools];
   scoreCj = state.scoreCj;
@@ -1628,10 +1510,6 @@ function getTabStateKey(tabId: TabId): string {
         : `${fieldEdgesCache[currentLayer] ? "1" : "0"}:${fieldEdgesCache.PRELIV_REALIZOVANY ? "1" : "0"}`;
     return `${selectedSchoolId}|${currentField}|${currentLayer}|${currentYear}|${currentRound}|${trajectoryMode}|${trajectoryScope}|${extReady}|${fldReady}`;
   }
-  if (tabId === "fullgraph") {
-    const extReady = fgYear === "2026" && fgRound === "1" ? "1" : extendedEdges ? "1" : "0";
-    return `${fgLayout}|${fgColor}|${fgLayer}|${fgYear}|${fgRound}|${fgMinWeight}|${fgRegion}|${fgComm}|${fgFounder}|${fgSector}|${fgFocus}|${extReady}`;
-  }
   if (tabId === "compare") {
     return `${compareSub}|${compareSchools.join(",")}|${scoreCj}|${scoreMa}|${scoreRegion}|${scoreFounder}|${scoreLength}|${scoreSector}|${scoreKkov}`;
   }
@@ -1652,8 +1530,6 @@ function resizeActiveTabCharts(tabId: TabId): void {
     sigmaInstance?.resize();
     trajectoryChart?.resize();
     inspectorCurveChart?.resize();
-  } else if (tabId === "fullgraph") {
-    fullGraphMod?.resizeFullGraph();
   } else if (tabId === "compare") {
     compareMod?.resizeCompareCharts();
   } else if (tabId === "regions") {
@@ -1698,13 +1574,6 @@ function selectTab(tabId: TabId, historyMode: HistoryMode = "push"): void {
     });
   } else if (tabId === "explorer") {
     renderExplorer();
-  } else if (tabId === "fullgraph") {
-    void loadFullGraphMod().then((m) => {
-      if (currentTab === "fullgraph") {
-        void m.renderFullGraph(fullGraphHost, Boolean(fgFocus));
-        tabRenderKeys.fullgraph = getTabStateKey("fullgraph");
-      }
-    });
   } else if (tabId === "compare") {
     void loadCompareMod().then((m) => {
       if (currentTab === "compare") {
@@ -2475,7 +2344,6 @@ function renderInspector(
     ${activeFieldBannerHtml}
     <div class="inspector-actions-bar">
       <button type="button" class="btn-secondary btn-xs" id="insp-add-compare">+ Porovnat školu</button>
-      <button type="button" class="btn-secondary btn-xs" id="insp-open-fullgraph">Ukázat v Kompletním grafu →</button>
     </div>
     ${warningHtml}
 
@@ -2632,10 +2500,6 @@ function renderInspector(
   });
   panel.querySelector("#insp-add-compare")?.addEventListener("click", () => {
     addSchoolToCompare(s.id);
-  });
-  panel.querySelector("#insp-open-fullgraph")?.addEventListener("click", () => {
-    fgFocus = s.id;
-    selectTab("fullgraph", "push");
   });
   panel.querySelector("#btn-export-insp-curve-png")?.addEventListener("click", () => {
     exportEChartsPng(inspectorCurveChart, {

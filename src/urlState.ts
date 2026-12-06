@@ -6,12 +6,9 @@ export type TabId =
   | "regions"
   | "geomap"
   | "map"
-  | "fullgraph"
   | "compare"
   | "stresstest"
   | "guide";
-export type FullGraphLayout = "fa2" | "gps" | "hier";
-export type FullGraphColor = "leiden" | "arch" | "kraj" | "founder" | "da35";
 export type CompareSubTab = "schools" | "score";
 export type HistoryMode = "push" | "replace" | "none";
 
@@ -35,17 +32,6 @@ export interface AppUrlState {
   mapSector: string;
   mapKkov: string;
   mapFocus: string;
-  fgLayout: FullGraphLayout;
-  fgColor: FullGraphColor;
-  fgLayer: LayerKey;
-  fgYear: YearKey;
-  fgRound: RoundKey;
-  fgMinWeight: number;
-  fgRegion: string;
-  fgComm: string;
-  fgFounder: string;
-  fgSector: string;
-  fgFocus: string;
   compareSub: CompareSubTab;
   compareSchools: string[];
   scoreCj: number;
@@ -78,17 +64,6 @@ export const DEFAULT_STATE: AppUrlState = {
   mapSector: "ALL",
   mapKkov: "ALL",
   mapFocus: "",
-  fgLayout: "fa2",
-  fgColor: "leiden",
-  fgLayer: "PRELIV_REALIZOVANY",
-  fgYear: "2026",
-  fgRound: "1",
-  fgMinWeight: 3,
-  fgRegion: "ALL",
-  fgComm: "ALL",
-  fgFounder: "ALL",
-  fgSector: "ALL",
-  fgFocus: "",
   compareSub: "schools",
   compareSchools: [],
   scoreCj: 32,
@@ -107,15 +82,12 @@ const VALID_TABS = new Set<TabId>([
   "regions",
   "geomap",
   "map",
-  "fullgraph",
   "compare",
   "stresstest",
   "guide",
 ]);
 const VALID_YEARS = new Set<YearKey>(["2024", "2025", "2026", "ALL"]);
 const VALID_ROUNDS = new Set<RoundKey>(["1", "2"]);
-const VALID_FG_LAYOUTS = new Set<FullGraphLayout>(["fa2", "gps", "hier"]);
-const VALID_FG_COLORS = new Set<FullGraphColor>(["leiden", "arch", "kraj", "founder", "da35"]);
 const VALID_COMPARE_SUBS = new Set<CompareSubTab>(["schools", "score"]);
 
 const LAYER_TO_SLUG: Record<LayerKey, string> = {
@@ -292,52 +264,6 @@ export function parseUrlState(
   const mapFocus =
     tab === "map" && rawFocus && validSchoolIds.has(rawFocus) ? rawFocus : DEFAULT_STATE.mapFocus;
 
-  const rawFgLayout = params.get("layout");
-  const fgLayout: FullGraphLayout =
-    tab === "fullgraph" && rawFgLayout && VALID_FG_LAYOUTS.has(rawFgLayout as FullGraphLayout)
-      ? (rawFgLayout as FullGraphLayout)
-      : DEFAULT_STATE.fgLayout;
-  const rawFgColor = params.get("color");
-  const fgColor: FullGraphColor =
-    tab === "fullgraph" && rawFgColor && VALID_FG_COLORS.has(rawFgColor as FullGraphColor)
-      ? (rawFgColor as FullGraphColor)
-      : DEFAULT_STATE.fgColor;
-  const fgLayer: LayerKey =
-    tab === "fullgraph" && rawLayer && SLUG_TO_LAYER[rawLayer]
-      ? SLUG_TO_LAYER[rawLayer]
-      : DEFAULT_STATE.fgLayer;
-  const fgYear =
-    tab === "fullgraph"
-      ? parseYearKey(rawYear ?? params.get("fgYear"), DEFAULT_STATE.fgYear)
-      : parseYearKey(params.get("fgYear"), DEFAULT_STATE.fgYear);
-  const fgRound =
-    tab === "fullgraph"
-      ? parseRoundKey(rawRound ?? params.get("fgRound"), DEFAULT_STATE.fgRound)
-      : parseRoundKey(params.get("fgRound"), DEFAULT_STATE.fgRound);
-  const fgMinWeight =
-    tab === "fullgraph"
-      ? parseIntClamped(params.get("minw"), DEFAULT_STATE.fgMinWeight, 2, 20)
-      : DEFAULT_STATE.fgMinWeight;
-  const fgRegion =
-    tab === "fullgraph" && rawRegion && validRegionCodes.has(rawRegion)
-      ? rawRegion
-      : DEFAULT_STATE.fgRegion;
-  const rawComm = params.get("comm");
-  const fgComm =
-    tab === "fullgraph" && rawComm && /^-?\d+$/.test(rawComm) ? rawComm : DEFAULT_STATE.fgComm;
-  const fgFounder =
-    tab === "fullgraph" && rawFounder && SLUG_TO_FOUNDER[rawFounder]
-      ? SLUG_TO_FOUNDER[rawFounder]
-      : DEFAULT_STATE.fgFounder;
-  const fgSector =
-    tab === "fullgraph" && rawSector && validSectors.has(rawSector)
-      ? rawSector
-      : DEFAULT_STATE.fgSector;
-  const fgFocus =
-    tab === "fullgraph" && rawFocus && validSchoolIds.has(rawFocus)
-      ? rawFocus
-      : DEFAULT_STATE.fgFocus;
-
   const rawSub = params.get("sub");
   const compareSub: CompareSubTab =
     tab === "compare" && rawSub && VALID_COMPARE_SUBS.has(rawSub as CompareSubTab)
@@ -398,17 +324,6 @@ export function parseUrlState(
     mapSector,
     mapKkov,
     mapFocus,
-    fgLayout,
-    fgColor,
-    fgLayer,
-    fgYear,
-    fgRound,
-    fgMinWeight,
-    fgRegion,
-    fgComm,
-    fgFounder,
-    fgSector,
-    fgFocus,
     compareSub,
     compareSchools,
     scoreCj,
@@ -487,41 +402,6 @@ export function serializeUrlState(state: AppUrlState): string {
     }
     if (state.mapFocus !== DEFAULT_STATE.mapFocus) {
       params.set("focus", state.mapFocus);
-    }
-  } else if (state.tab === "fullgraph") {
-    params.set("tab", "fullgraph");
-    if (state.fgLayout !== DEFAULT_STATE.fgLayout) {
-      params.set("layout", state.fgLayout);
-    }
-    if (state.fgColor !== DEFAULT_STATE.fgColor) {
-      params.set("color", state.fgColor);
-    }
-    if (state.fgLayer !== DEFAULT_STATE.fgLayer) {
-      params.set("layer", LAYER_TO_SLUG[state.fgLayer] ?? state.fgLayer);
-    }
-    if (state.fgYear !== DEFAULT_STATE.fgYear) {
-      params.set("year", state.fgYear === "ALL" ? "all" : state.fgYear);
-    }
-    if (state.fgRound !== DEFAULT_STATE.fgRound) {
-      params.set("round", state.fgRound);
-    }
-    if (state.fgMinWeight !== DEFAULT_STATE.fgMinWeight) {
-      params.set("minw", String(state.fgMinWeight));
-    }
-    if (state.fgRegion !== DEFAULT_STATE.fgRegion) {
-      params.set("region", state.fgRegion);
-    }
-    if (state.fgComm !== DEFAULT_STATE.fgComm) {
-      params.set("comm", state.fgComm);
-    }
-    if (state.fgFounder !== DEFAULT_STATE.fgFounder) {
-      params.set("founder", FOUNDER_TO_SLUG[state.fgFounder] ?? state.fgFounder);
-    }
-    if (state.fgSector !== DEFAULT_STATE.fgSector) {
-      params.set("sector", state.fgSector);
-    }
-    if (state.fgFocus !== DEFAULT_STATE.fgFocus) {
-      params.set("focus", state.fgFocus);
     }
   } else if (state.tab === "compare") {
     params.set("tab", "compare");

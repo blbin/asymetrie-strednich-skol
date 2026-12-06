@@ -216,16 +216,6 @@ export interface FounderSummary {
   da_zmena_p2plus_2035_pct: number;
 }
 
-export interface FullGraphLayoutData {
-  meta: {
-    nodes: number;
-    source: string;
-  };
-  fa2: Record<string, [number, number]>;
-  gps: Record<string, [number, number]>;
-  hier: Record<string, [number, number]>;
-}
-
 export interface RegCurve {
   years: number[];
   csu_pct: number[];

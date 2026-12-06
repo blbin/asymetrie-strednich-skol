@@ -140,7 +140,6 @@ export function renderOverviewView(
         <p>${esc(cs.insight)}</p>
         <div class="ov-case-actions">
           <button type="button" class="ov-link-btn" data-ov-school="${esc(cs.id)}">Otevřít v Průzkumníkovi →</button>
-          <button type="button" class="ov-link-btn secondary" data-ov-fullgraph="${esc(cs.id)}">Zobrazit v síti ČR</button>
         </div>
       </article>
     `;
@@ -158,7 +157,6 @@ export function renderOverviewView(
         </p>
         <div class="ov-hero-cta">
           <button type="button" class="btn-primary" id="ov-go-explorer">Otevřít Průzkumník školy</button>
-          <button type="button" class="btn-secondary" id="ov-go-fullgraph">Kompletní graf (${fmtNum(appData.meta.schools_count, 0)} škol)</button>
           <button type="button" class="btn-secondary" id="ov-go-compare">Porovnávač &amp; JPZ</button>
         </div>
       </div>
@@ -192,7 +190,7 @@ export function renderOverviewView(
         <span>Kliknutím přejdete přímo do příslušné analytické záložky</span>
       </div>
       <div class="ov-findings-grid">
-        <button type="button" class="ov-finding-card" data-ov-tab="fullgraph" data-ov-layout="gps" data-ov-color="leiden">
+        <button type="button" class="ov-finding-card" data-ov-tab="geomap">
           <span class="ov-num">01</span>
           <strong>Jednosměrný koridor místo oboustranné soutěže</strong>
           <p>${fmtNum(oneWayPct, 1, " %")} všech párů škol v realizovaném přelivu (V2) je striktně jednosměrných. Uchazeči proudí z převisových gymnázií směrem ke smíšeným a záchranným školám, nikoliv naopak.</p>
@@ -234,9 +232,6 @@ export function renderOverviewView(
   root.querySelector("#ov-go-explorer")?.addEventListener("click", () => {
     actions.openTab("explorer");
   });
-  root.querySelector("#ov-go-fullgraph")?.addEventListener("click", () => {
-    actions.openTab("fullgraph");
-  });
   root.querySelector("#ov-go-compare")?.addEventListener("click", () => {
     actions.openCompare(["600005542", "600005691", "600004775"]);
   });
@@ -248,24 +243,11 @@ export function renderOverviewView(
     });
   });
 
-  root.querySelectorAll<HTMLButtonElement>("[data-ov-fullgraph]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const sid = btn.dataset.ovFullgraph;
-      if (sid) actions.openSchool(sid, "fullgraph");
-    });
-  });
-
   root.querySelectorAll<HTMLButtonElement>("[data-ov-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const tab = btn.dataset.ovTab as TabId | undefined;
       if (!tab) return;
       const patch: Partial<AppUrlState> = {};
-      if (btn.dataset.ovLayout === "gps" || btn.dataset.ovLayout === "fa2" || btn.dataset.ovLayout === "hier") {
-        patch.fgLayout = btn.dataset.ovLayout;
-      }
-      if (btn.dataset.ovColor === "leiden" || btn.dataset.ovColor === "arch" || btn.dataset.ovColor === "kraj") {
-        patch.fgColor = btn.dataset.ovColor;
-      }
       if (btn.dataset.ovArch) {
         patch.mapArch = btn.dataset.ovArch;
       }

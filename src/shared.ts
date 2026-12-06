@@ -22,23 +22,6 @@ export const FOUNDER_COLORS: Record<string, string> = {
   Církevní: "#D97706",
 };
 
-export const LEIDEN_PALETTE = [
-  "#0F766E",
-  "#4F46E5",
-  "#D97706",
-  "#E11D48",
-  "#0284C7",
-  "#7C3AED",
-  "#059669",
-  "#DC2626",
-  "#2563EB",
-  "#CA8A04",
-  "#9333EA",
-  "#0D9488",
-  "#EA580C",
-  "#BE185D",
-];
-
 export const KRAJ_NAMES: Record<string, string> = {
   CZ010: "Hl. m. Praha",
   CZ020: "Středočeský",
@@ -54,23 +37,6 @@ export const KRAJ_NAMES: Record<string, string> = {
   CZ071: "Olomoucký",
   CZ072: "Zlínský",
   CZ080: "Moravskoslezský",
-};
-
-export const KRAJ_PALETTE: Record<string, string> = {
-  CZ010: "#0F766E",
-  CZ020: "#0284C7",
-  CZ031: "#059669",
-  CZ032: "#4F46E5",
-  CZ041: "#E11D48",
-  CZ042: "#DC2626",
-  CZ051: "#2563EB",
-  CZ052: "#D97706",
-  CZ053: "#CA8A04",
-  CZ063: "#7C3AED",
-  CZ064: "#0D9488",
-  CZ071: "#9333EA",
-  CZ072: "#EA580C",
-  CZ080: "#BE185D",
 };
 
 export const FORMA_LABELS: Record<string, string> = {
