@@ -83,7 +83,7 @@
                 <button
                   type="button"
                   class="tip-btn"
-                  data-tip="Jednotlivé ročníky 2024–2026 nebo souhrn 2024–2026, který sčítá 3 nezávislé generace uchazečů bez dvojího započtení a vyhlazuje roční výkyvy. Karty ukazatelů vpravo zůstávají ukotvené na 1. kole 2026."
+                  data-tip="Jednotlivé ročníky 2024–2026 nebo souhrn 2024–2026, který sčítá 3 nezávislé generace uchazečů bez dvojího započtení a vyhlazuje roční výkyvy."
                   aria-label="Vysvětlení výběru ročníků"
                 >?</button>
               </div>
@@ -128,20 +128,67 @@
           </div>
 
           <div class="explorer-grid">
-            <div class="graph-stage">
-              <div class="stage-bar">
-                <div class="stage-legend">
-                  <span class="legend-item"><i class="dot dot-in"></i> Příchozí zdroje (odkud uchazeči přicházejí)</span>
-                  <span class="legend-item"><i class="dot dot-center"></i> Vybraná škola</span>
-                  <span class="legend-item"><i class="dot dot-out"></i> Odchozí cíle (kam uchazeči přetékají)</span>
+            <div class="explorer-main">
+              <div class="graph-stage">
+                <div class="stage-bar">
+                  <div class="stage-legend">
+                    <span class="legend-item"><i class="dot dot-in"></i> Příchozí zdroje (odkud uchazeči přicházejí)</span>
+                    <span class="legend-item"><i class="dot dot-center"></i> Vybraná škola</span>
+                    <span class="legend-item"><i class="dot dot-out"></i> Odchozí cíle (kam uchazeči přetékají)</span>
+                  </div>
+                  <span id="graph-meta" class="meta-mono"></span>
                 </div>
-                <span id="graph-meta" class="meta-mono"></span>
+                <div id="sigma-container" class="sigma-canvas" role="img" aria-label="Interaktivní síťový graf vybrané školy"></div>
+                <p class="stage-hint">
+                  Kliknutím na libovolný sousední uzel v grafu se přepnete na jeho síť. Kolečkem myši lze graf přibližovat.
+                  <button type="button" class="inline-guide-link" data-goto-tab="guide">Vysvětlivky pojmů a barev →</button>
+                </p>
               </div>
-              <div id="sigma-container" class="sigma-canvas" role="img" aria-label="Interaktivní síťový graf vybrané školy"></div>
-              <p class="stage-hint">
-                Kliknutím na libovolný sousední uzel v grafu se přepnete na jeho síť. Kolečkem myši lze graf přibližovat.
-                <button type="button" class="inline-guide-link" data-goto-tab="guide">Vysvětlivky pojmů a barev →</button>
-              </p>
+
+              <details id="trajectory-panel" class="trajectory-panel" open>
+                <summary class="trajectory-summary">
+                  <span class="trajectory-summary-left">
+                    <span>Trajektorie pozice školy v čase (2024 → 2026)</span>
+                    <button
+                      type="button"
+                      class="tip-btn"
+                      data-tip="Pohyb vybrané školy v mapě NSI × kvalita příchozího přelivu JPZ napříč 1. koly 2024–2026. Režim Δ od mediánu roku odstraňuje meziroční rozdíly v obtížnosti testů CERMAT (medián 2024: 96,5 %, 2025: 84,9 %, 2026: 89,5 %)."
+                      aria-label="Vysvětlení grafu trajektorie školy"
+                    >?</button>
+                  </span>
+                  <span id="trajectory-summary-pill" class="inspector-count-pill">2024 → 2026</span>
+                </summary>
+                <div class="trajectory-body">
+                  <div class="trajectory-toolbar">
+                    <div class="trajectory-legend">
+                      <span class="legend-item"><i class="traj-swatch traj-swatch-active"></i> Zvolené období</span>
+                      <span class="legend-item"><i class="traj-swatch traj-swatch-arrow"></i> Směr 2024 → 2026</span>
+                      <span class="legend-item"><i class="traj-swatch traj-swatch-all"></i> Souhrn 2024–2026</span>
+                      <span class="legend-item"><i class="traj-swatch traj-swatch-bg"></i> Ostatní školy ČR</span>
+                    </div>
+                    <div class="traj-mode-toggle" role="group" aria-label="Měřítko osy JPZ">
+                      <button type="button" class="traj-mode-btn is-active" data-traj-mode="delta" aria-pressed="true">
+                        Δ od mediánu (p. b.)
+                      </button>
+                      <button type="button" class="traj-mode-btn" data-traj-mode="raw" aria-pressed="false">
+                        Surové JPZ (%)
+                      </button>
+                    </div>
+                  </div>
+                  <div
+                    id="chart-trajectory"
+                    class="chart-trajectory"
+                    role="img"
+                    aria-label="Trajektorie pozice vybrané školy v mapě NSI a JPZ pro roky 2024 až 2026"
+                  ></div>
+                  <div class="trajectory-footer">
+                    <span id="trajectory-note" class="trajectory-note"></span>
+                    <button type="button" id="trajectory-open-map" class="inline-guide-link">
+                      Zvýraznit v Mapě pozic →
+                    </button>
+                  </div>
+                </div>
+              </details>
             </div>
 
             <aside class="inspector-panel" id="school-inspector">

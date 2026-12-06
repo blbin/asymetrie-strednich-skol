@@ -94,7 +94,7 @@ let extendedEdgesFailed = false;
 const inspectorOpenState: Record<"fields" | "flows" | "rivals", boolean> = {
   fields: true,
   flows: true,
-  rivals: false,
+  rivals: true,
 };
 
 let currentTab: TabId = DEFAULT_STATE.tab;
@@ -113,7 +113,13 @@ let mapKkov: string = DEFAULT_STATE.mapKkov;
 let mapFocus: string = DEFAULT_STATE.mapFocus;
 let stressYear = DEFAULT_STATE.stressYear;
 
+type TrajectoryMode = "delta" | "raw";
+
 let sigmaInstance: Sigma | null = null;
+let trajectoryChart: echarts.ECharts | null = null;
+let trajectoryMode: TrajectoryMode = "delta";
+let trajectoryBgCacheKey = "";
+let trajectoryBgCache: [number, number][] = [];
 let sankeyChart: echarts.ECharts | null = null;
 let regionsBalanceChart: echarts.ECharts | null = null;
 let scatterChart: echarts.ECharts | null = null;
@@ -414,6 +420,610 @@ function viewMatchesKkov(v: SchoolYearView, kkov: string): boolean {
   return v.fields.some((t) => t[0] === kkov);
 }
 
+function getMedianJpzForYear(yr: YearKey): number {
+  const fallback = appData?.meta.median_real_in_jpz ?? 89.45;
+  if (yr === "2026") return fallback;
+  return extendedEdges?.median_jpz_by_year?.[yr] ?? fallback;
+}
+
+interface TrajectoryPoint {
+  year: YearKey;
+  label: string;
+  nsi: number | null;
+  jpz: number | null;
+  delta: number | null;
+  median: number;
+  kap: number | null;
+  prij: number | null;
+  dep: number | null;
+  roRi: number;
+  arch: string;
+  plottable: boolean;
+  missingReason?: string;
+}
+
+function resolveTrajectoryPoint(s: SchoolRecord, yr: YearKey): TrajectoryPoint | null {
+  const label = yr === "ALL" ? "2024–2026" : yr;
+  const median = getMedianJpzForYear(yr);
+
+  if (yr === "2026") {
+    const roRi = s.ro + s.ri;
+    const jpz = s.jpz_i;
+    const plottable = jpz !== null && roRi > 0;
+    const missingReason =
+      roRi === 0 ? "bez přelivů v 1. kole" : jpz === null ? "chybí příchozí JPZ" : undefined;
+    return {
+      year: yr,
+      label,
+      nsi: s.nsi,
+      jpz,
+      delta: jpz !== null ? +(jpz - median).toFixed(1) : null,
+      median,
+      kap: s.kap,
+      prij: s.prij,
+      dep: s.dep,
+      roRi,
+      arch: s.arch,
+      plottable,
+      missingReason,
+    };
+  }
+
+  if (!extendedEdges) return null;
+
+  const st = extendedEdges.school_stats?.["1"]?.[yr]?.[s.id];
+  if (!st) {
+    return {
+      year: yr,
+      label,
+      nsi: null,
+      jpz: null,
+      delta: null,
+      median,
+      kap: null,
+      prij: null,
+      dep: null,
+      roRi: 0,
+      arch: s.arch,
+      plottable: false,
+      missingReason: "bez dat v 1. kole",
+    };
+  }
+
+  const kap = st[0];
+  const prij = st[1];
+  const dep = st[2];
+  const nsi = st[3];
+  const jpz = st[4];
+  const roRi = st[5];
+  const archIdx = st[6];
+  const arch =
+    archIdx !== null && archIdx >= 0 && archIdx < ARCH_ORDER.length ? ARCH_ORDER[archIdx] : s.arch;
+  const plottable = nsi !== null && jpz !== null && roRi > 0;
+  const missingReason =
+    roRi === 0
+      ? "bez přelivů v 1. kole"
+      : jpz === null
+        ? "chybí příchozí JPZ"
+        : nsi === null
+          ? "chybí NSI"
+          : undefined;
+
+  return {
+    year: yr,
+    label,
+    nsi,
+    jpz,
+    delta: jpz !== null ? +(jpz - median).toFixed(1) : null,
+    median,
+    kap,
+    prij,
+    dep,
+    roRi,
+    arch,
+    plottable,
+    missingReason,
+  };
+}
+
+function getTrajectoryBackground(bgYear: YearKey, mode: TrajectoryMode): [number, number][] {
+  if (!appData) return [];
+  const effectiveYear: YearKey = bgYear !== "2026" && !extendedEdges ? "2026" : bgYear;
+  const key = `${effectiveYear}|${mode}|${extendedEdges ? 1 : 0}`;
+  if (trajectoryBgCacheKey === key) return trajectoryBgCache;
+
+  const med = getMedianJpzForYear(effectiveYear);
+  const pts: [number, number][] = [];
+  for (const s of appData.schools) {
+    const v = resolveSchoolYearView(s, effectiveYear);
+    if (v.ro_ri >= 5 && v.jpz_i !== null) {
+      pts.push([v.nsi, mode === "delta" ? +(v.jpz_i - med).toFixed(1) : v.jpz_i]);
+    }
+  }
+  trajectoryBgCacheKey = key;
+  trajectoryBgCache = pts;
+  return pts;
+}
+
+function renderSchoolTrajectory(school: SchoolRecord): void {
+  if (!appData) return;
+
+  const annualKeys: YearKey[] = ["2024", "2025", "2026"];
+  const annualPtsRaw = annualKeys
+    .map((yr) => resolveTrajectoryPoint(school, yr))
+    .filter((pt): pt is TrajectoryPoint => pt !== null);
+  const plottableAnnual = annualPtsRaw.filter((pt) => pt.plottable);
+  const allPt = resolveTrajectoryPoint(school, "ALL");
+
+  const pillEl = document.getElementById("trajectory-summary-pill");
+  if (pillEl) {
+    if (!extendedEdges && !extendedEdgesFailed) {
+      pillEl.textContent = "Načítání 2024–2026…";
+    } else if (plottableAnnual.length >= 2) {
+      pillEl.textContent = plottableAnnual.map((p) => p.year).join(" → ");
+    } else if (plottableAnnual.length === 1) {
+      pillEl.textContent = `jen ${plottableAnnual[0].year}`;
+    } else {
+      pillEl.textContent = "bez JPZ";
+    }
+  }
+
+  const panelEl = document.getElementById("trajectory-panel") as HTMLDetailsElement | null;
+  if (!panelEl || !panelEl.open) return;
+
+  if (!extendedEdges && !extendedEdgesFailed) {
+    ensureExtendedEdges().then((ext) => {
+      if (ext && currentTab === "explorer") {
+        const cur = schoolById.get(selectedSchoolId);
+        if (cur) renderSchoolTrajectory(cur);
+      }
+    });
+  }
+
+  const chartEl = document.getElementById("chart-trajectory");
+  if (!chartEl) return;
+  if (!trajectoryChart) {
+    trajectoryChart = echarts.init(chartEl);
+    trajectoryChart.on("click", (params) => {
+      const payload = params.data as { pointYear?: YearKey } | null | undefined;
+      const targetYear = payload?.pointYear;
+      if (targetYear) {
+        currentYear = targetYear;
+        currentRound = "1";
+        syncControlsFromState();
+        renderExplorer();
+        syncUrl("push");
+      }
+    });
+  }
+
+  const yVal = (pt: TrajectoryPoint): number =>
+    trajectoryMode === "delta" ? (pt.delta ?? 0) : (pt.jpz ?? 0);
+
+  const bgYear: YearKey = currentYear !== "2026" && !extendedEdges ? "2026" : currentYear;
+  const bgPoints = getTrajectoryBackground(bgYear, trajectoryMode);
+  const activeMedian = getMedianJpzForYear(bgYear);
+
+  const plottedPts = [
+    ...plottableAnnual,
+    ...(currentYear === "ALL" && allPt?.plottable ? [allPt] : []),
+  ];
+  const plottedYs = plottedPts.map(yVal);
+  const yMin =
+    trajectoryMode === "delta"
+      ? Math.min(-80, ...plottedYs.map((y) => Math.floor((y - 16) / 40) * 40))
+      : 20;
+  const yMax =
+    trajectoryMode === "delta"
+      ? Math.max(120, ...plottedYs.map((y) => Math.ceil((y + 16) / 40) * 40))
+      : Math.max(200, ...plottedYs.map((y) => Math.ceil((y + 16) / 30) * 30));
+  const ySpan = Math.max(1, yMax - yMin);
+
+  const sizeForAnnual = (yr: YearKey): number =>
+    currentYear === yr ? 17 : currentYear === "ALL" ? 14 : 11;
+
+  const arrowData: number[][] = [];
+  for (let i = 0; i < plottableAnnual.length - 1; i++) {
+    const src = plottableAnnual[i];
+    const dst = plottableAnnual[i + 1];
+    arrowData.push([
+      src.nsi!,
+      yVal(src),
+      dst.nsi!,
+      yVal(dst),
+      sizeForAnnual(src.year) / 2,
+      sizeForAnnual(dst.year) / 2,
+    ]);
+  }
+
+  // Detect tight cluster so labels fan out instead of piling on one side
+  const nsiVals = plottedPts.map((p) => p.nsi ?? 0);
+  const nsiSpread = nsiVals.length > 1 ? Math.max(...nsiVals) - Math.min(...nsiVals) : 1;
+  const ySpreadRatio =
+    plottedYs.length > 1 ? (Math.max(...plottedYs) - Math.min(...plottedYs)) / ySpan : 1;
+  const isTightCluster = plottedPts.length >= 2 && nsiSpread < 0.35 && ySpreadRatio < 0.16;
+
+  type LabelPosName = "top" | "bottom" | "left" | "right";
+  const clusterOrderPos: Partial<
+    Record<YearKey, { pos: LabelPosName; dist: number; off: [number, number] }>
+  > = {
+    "2026": { pos: "top", dist: 10, off: [0, -2] },
+    "2025": { pos: "bottom", dist: 10, off: [0, 2] },
+    "2024": { pos: "left", dist: 10, off: [-2, 0] },
+  };
+
+  const singleLabelSlot = (
+    pt: TrajectoryPoint,
+    idx: number,
+    isSingleFocus: boolean
+  ): { pos: LabelPosName; dist: number; off: [number, number] } => {
+    if (isTightCluster && clusterOrderPos[pt.year]) {
+      return clusterOrderPos[pt.year]!;
+    }
+    const nearPrev =
+      idx > 0 &&
+      Math.abs((pt.nsi ?? 0) - (plottableAnnual[idx - 1].nsi ?? 0)) < 0.22 &&
+      Math.abs(yVal(pt) - yVal(plottableAnnual[idx - 1])) / ySpan < 0.12;
+    if (nearPrev) {
+      return {
+        pos: idx % 2 === 1 ? "bottom" : "top",
+        dist: isSingleFocus ? 9 : 7,
+        off: [0, 0],
+      };
+    }
+    const x = pt.nsi ?? 0;
+    const pos: LabelPosName = x > 0.72 ? "left" : x < -0.72 ? "right" : "top";
+    return { pos, dist: isSingleFocus ? 8 : 6, off: [0, 0] };
+  };
+
+  const annualScatterData = plottableAnnual.map((pt, idx) => {
+    const isActive = currentYear === "ALL" || currentYear === pt.year;
+    const isSingleFocus = currentYear === pt.year;
+    const slot = singleLabelSlot(pt, idx, isSingleFocus);
+    return {
+      value: [pt.nsi!, yVal(pt)],
+      pointYear: pt.year,
+      pt,
+      symbol: "circle" as string,
+      symbolSize: sizeForAnnual(pt.year),
+      itemStyle: {
+        color: ARCHETYPE_COLORS[pt.arch] ?? "#0F4C5C",
+        opacity: isActive ? 1 : 0.55,
+        borderColor: isActive ? "#141B24" : "#FFFFFF",
+        borderWidth: isSingleFocus ? 2.5 : isActive ? 2 : 1.5,
+        shadowBlur: isSingleFocus ? 8 : 0,
+        shadowColor: "rgba(20, 27, 36, 0.24)",
+      },
+      label: {
+        show: true,
+        formatter: String(pt.year),
+        position: slot.pos,
+        distance: slot.dist,
+        offset: slot.off,
+        color: isActive ? "#141B24" : "#52606D",
+        fontWeight: isActive ? 700 : 500,
+        fontSize: isSingleFocus ? 12 : 11,
+        backgroundColor: isActive ? "rgba(255, 255, 255, 0.94)" : "rgba(255, 255, 255, 0.8)",
+        borderColor: isSingleFocus ? "#141B24" : "transparent",
+        borderWidth: isSingleFocus ? 1 : 0,
+        borderRadius: 3,
+        padding: [2, 5],
+      },
+    };
+  });
+
+  if (currentYear === "ALL" && allPt?.plottable) {
+    const allPos: LabelPosName = isTightCluster
+      ? "bottom"
+      : (allPt.nsi ?? 0) > 0.72
+        ? "left"
+        : "bottom";
+    const allDist = isTightCluster ? 22 : 8;
+    const allOff: [number, number] = isTightCluster ? [-46, 8] : [0, 0];
+    annualScatterData.push({
+      value: [allPt.nsi!, yVal(allPt)],
+      pointYear: "ALL" as YearKey,
+      pt: allPt,
+      symbol: "diamond",
+      symbolSize: 18,
+      itemStyle: {
+        color: ARCHETYPE_COLORS[allPt.arch] ?? "#D98E2B",
+        opacity: 1,
+        borderColor: "#141B24",
+        borderWidth: 2.2,
+        shadowBlur: 8,
+        shadowColor: "rgba(20, 27, 36, 0.24)",
+      },
+      label: {
+        show: true,
+        formatter: "2024–26",
+        position: allPos,
+        distance: allDist,
+        offset: allOff,
+        color: "#141B24",
+        fontWeight: 700,
+        fontSize: 11.5,
+        backgroundColor: "rgba(255, 255, 255, 0.95)",
+        borderColor: "#141B24",
+        borderWidth: 1,
+        borderRadius: 3,
+        padding: [2, 5],
+      },
+    });
+  }
+
+  const arrowSeries = {
+    type: "custom" as const,
+    name: "Směr 2024 → 2026",
+    silent: true,
+    z: 5,
+    renderItem: (
+      _params: unknown,
+      api: {
+        value: (idx: number) => number;
+        coord: (val: [number, number]) => [number, number];
+      }
+    ) => {
+      const p1 = api.coord([api.value(0), api.value(1)]);
+      const p2 = api.coord([api.value(2), api.value(3)]);
+      const dx = p2[0] - p1[0];
+      const dy = p2[1] - p1[1];
+      const dist = Math.hypot(dx, dy);
+      if (dist < 4) return null;
+
+      const r1 = Number(api.value(4)) + 2;
+      const r2 = Number(api.value(5)) + 4;
+
+      if (dist <= r1 + r2 + 4) {
+        return {
+          type: "line" as const,
+          shape: { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1] },
+          style: { stroke: "#141B24", lineWidth: 1.8, opacity: 0.65 },
+        };
+      }
+
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const sx = p1[0] + ux * r1;
+      const sy = p1[1] + uy * r1;
+      const ex = p2[0] - ux * r2;
+      const ey = p2[1] - uy * r2;
+      const headLen = 8;
+      const headHalfW = 4.2;
+      const shaftEndX = ex - ux * 6;
+      const shaftEndY = ey - uy * 6;
+      const baseX = ex - ux * headLen;
+      const baseY = ey - uy * headLen;
+      const px = -uy * headHalfW;
+      const py = ux * headHalfW;
+
+      return {
+        type: "group" as const,
+        children: [
+          {
+            type: "line" as const,
+            shape: { x1: sx, y1: sy, x2: shaftEndX, y2: shaftEndY },
+            style: { stroke: "#141B24", lineWidth: 2, opacity: 0.78 },
+          },
+          {
+            type: "polygon" as const,
+            shape: {
+              points: [
+                [ex, ey],
+                [baseX + px, baseY + py],
+                [baseX - px, baseY - py],
+              ],
+            },
+            style: { fill: "#141B24", opacity: 0.88 },
+          },
+        ],
+      };
+    },
+    data: arrowData,
+  } as unknown as echarts.SeriesOption;
+
+  const series: echarts.SeriesOption[] = [
+    {
+      name: "Ostatní školy ČR",
+      type: "scatter",
+      silent: true,
+      large: true,
+      z: 1,
+      symbolSize: 4.5,
+      itemStyle: { color: "#94A3B8", opacity: 0.22 },
+      data: bgPoints,
+      markLine: {
+        silent: true,
+        symbol: "none",
+        lineStyle: { type: "dashed", color: "#94A3B8", width: 1 },
+        label: {
+          show: true,
+          fontSize: 10,
+          color: "#64748B",
+        },
+        data: [
+          { xAxis: -0.25, label: { formatter: "−0,25", position: "insideEndTop" } },
+          { xAxis: 0.25, label: { formatter: "+0,25", position: "insideEndTop" } },
+          {
+            yAxis: trajectoryMode === "delta" ? 0 : activeMedian,
+            label: {
+              formatter:
+                trajectoryMode === "delta"
+                  ? "Medián roku (0 p. b.)"
+                  : `Medián ${fmtNum(activeMedian, 1, " %")}`,
+              position: "insideEndTop",
+            },
+          },
+        ],
+      },
+    },
+    arrowSeries,
+    {
+      name: "Ročníky 2024–2026",
+      type: "scatter",
+      z: 10,
+      cursor: "pointer",
+      labelLayout: { moveOverlap: "shiftY" },
+      data: annualScatterData,
+    } as unknown as echarts.SeriesOption,
+  ];
+
+  const quadrantGraphics: NonNullable<echarts.EChartsOption["graphic"]> = [
+    {
+      type: "text",
+      silent: true,
+      left: 64,
+      top: 18,
+      style: {
+        text: "Elitní sběrač",
+        fill: "#94A3B8",
+        fontSize: 10.5,
+        fontWeight: 500,
+        backgroundColor: "rgba(255, 255, 255, 0.85)",
+        padding: [1, 4],
+      },
+    },
+    {
+      type: "text",
+      silent: true,
+      left: "52%",
+      top: 18,
+      style: {
+        text: "Smíšený uzel",
+        fill: "#94A3B8",
+        fontSize: 10.5,
+        fontWeight: 500,
+        backgroundColor: "rgba(255, 255, 255, 0.85)",
+        padding: [1, 4],
+      },
+    },
+    {
+      type: "text",
+      silent: true,
+      right: 24,
+      top: 18,
+      style: {
+        text: "Gravitační tahoun",
+        fill: "#94A3B8",
+        fontSize: 10.5,
+        fontWeight: 500,
+        backgroundColor: "rgba(255, 255, 255, 0.85)",
+        padding: [1, 4],
+      },
+    },
+    {
+      type: "text",
+      silent: true,
+      left: 64,
+      bottom: 48,
+      style: {
+        text: "Záchranná síť",
+        fill: "#94A3B8",
+        fontSize: 10.5,
+        fontWeight: 500,
+        backgroundColor: "rgba(255, 255, 255, 0.85)",
+        padding: [1, 4],
+      },
+    },
+  ];
+
+  if (plottableAnnual.length === 0 && (extendedEdges || extendedEdgesFailed)) {
+    quadrantGraphics.push({
+      type: "text",
+      silent: true,
+      left: "center",
+      top: "middle",
+      style: {
+        text: "Škola nemá v 1. kole 2024–2026 příchozí přeliv s platným JPZ.",
+        fill: "#52606D",
+        fontSize: 12.5,
+      },
+    });
+  }
+
+  trajectoryChart.setOption(
+    {
+      grid: { left: 56, right: 20, top: 14, bottom: 42 },
+      tooltip: {
+        trigger: "item",
+        formatter: (p: { data?: { pt?: TrajectoryPoint } }) => {
+          const pt = p.data?.pt;
+          if (!pt) return "";
+          const capLine =
+            pt.prij !== null && pt.kap !== null
+              ? `Přijatí / kap.: ${fmtNum(pt.prij, 0)} / ${fmtNum(pt.kap, 0)}`
+              : "Přijatí / kap.: —";
+          const depLine = pt.dep !== null ? ` · Závislost P2+: ${fmtNum(pt.dep, 1, " %")}` : "";
+          const lowNote = pt.roRi < 5 ? " (< 5 přelivů)" : "";
+          return `<strong>${esc(school.n)} (${esc(pt.label)} · 1. kolo)</strong><br/>Archetyp: ${esc(pt.arch)}<br/>NSI: <strong>${fmtSigned(pt.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(pt.jpz, 1, " %")}</strong><br/>Δ od mediánu roku: <strong>${fmtSigned(pt.delta, 1, " p. b.")}</strong> (medián ${fmtNum(pt.median, 1, " %")})<br/>${capLine}${depLine}<br/>Celkem přelivů: ${fmtNum(pt.roRi, 0)}${lowNote}<br/><span style="color:#0F4C5C">Kliknutím přepnete ročník v Průzkumníku</span>`;
+        },
+      },
+      xAxis: {
+        name: "Index čistého přelivu (NSI)",
+        nameLocation: "middle",
+        nameGap: 26,
+        min: -1.05,
+        max: 1.05,
+        axisLabel: {
+          color: "#52606D",
+          fontSize: 11,
+          formatter: (v: number) => fmtSigned(v, 1),
+        },
+        splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+      },
+      yAxis: {
+        name:
+          trajectoryMode === "delta"
+            ? "Δ JPZ přelivu od mediánu roku (p. b.)"
+            : "Průměrné JPZ přelivu (%)",
+        nameLocation: "middle",
+        nameGap: 40,
+        min: yMin,
+        max: yMax,
+        interval: trajectoryMode === "delta" ? 40 : 30,
+        axisLabel: {
+          color: "#52606D",
+          fontSize: 11,
+          formatter: (v: number) =>
+            trajectoryMode === "delta" ? (v === 0 ? "0" : fmtSigned(v, 0)) : `${v}`,
+        },
+        splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+      },
+      graphic: quadrantGraphics,
+      series,
+    },
+    true
+  );
+  trajectoryChart.resize();
+
+  const noteEl = document.getElementById("trajectory-note");
+  if (noteEl) {
+    const notes: string[] = [];
+    if (!extendedEdges && !extendedEdgesFailed) {
+      notes.push("Načítání ročníků 2024 a 2025…");
+    } else {
+      const missingParts = annualPtsRaw
+        .filter((pt) => !pt.plottable)
+        .map((pt) => {
+          const nsiSuffix = pt.nsi !== null ? `, NSI ${fmtSigned(pt.nsi, 2)}` : "";
+          return `${pt.year} nezobrazen (${pt.missingReason ?? "chybí JPZ"}${nsiSuffix})`;
+        });
+      if (missingParts.length > 0) {
+        notes.push(missingParts.join("; ") + ".");
+      }
+    }
+    if (currentRound === "2") {
+      notes.push("Zobrazena trajektorie 1. kol (archetypy jsou definovány z 1. kola).");
+    }
+    if (notes.length === 0) {
+      notes.push(
+        "Kliknutím na ročník přepnete graf výše. Mediány JPZ: 2024 (96,5 %), 2025 (84,9 %), 2026 (89,5 %)."
+      );
+    }
+    noteEl.textContent = notes.join(" ");
+  }
+}
+
 function populateKkovSelect(sectorFilter: string): void {
   const mapKkovEl = document.getElementById("map-kkov") as HTMLSelectElement | null;
   if (!mapKkovEl || !appData) return;
@@ -563,6 +1173,7 @@ function renderExplorer(): void {
       metaEl.textContent = `Načítání dat pro ${formatPeriodLabel(currentYear, currentRound)}…`;
     }
     renderInspector(school, [], [], 0, 0);
+    renderSchoolTrajectory(school);
     ensureExtendedEdges().then((ext) => {
       if (!ext) {
         if (metaEl) metaEl.textContent = "Nepodařilo se načíst data pro vybrané období.";
@@ -718,6 +1329,7 @@ function renderExplorer(): void {
   }
 
   renderInspector(school, topIn, topOut, incoming.length, outgoing.length);
+  renderSchoolTrajectory(school);
 }
 
 function renderInspector(
@@ -2053,6 +2665,41 @@ function wireControls(): void {
     const val = (e.target as HTMLSelectElement).value;
     if (val) selectSchool(val);
   });
+
+  document.querySelectorAll<HTMLButtonElement>(".traj-mode-btn[data-traj-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.trajMode as TrajectoryMode | undefined;
+      if (!mode || mode === trajectoryMode) return;
+      trajectoryMode = mode;
+      document.querySelectorAll<HTMLButtonElement>(".traj-mode-btn[data-traj-mode]").forEach((b) => {
+        const active = b.dataset.trajMode === trajectoryMode;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      const cur = schoolById.get(selectedSchoolId);
+      if (cur) renderSchoolTrajectory(cur);
+    });
+  });
+
+  document.getElementById("trajectory-panel")?.addEventListener("toggle", (e) => {
+    const det = e.currentTarget as HTMLDetailsElement;
+    if (det.open) {
+      const cur = schoolById.get(selectedSchoolId);
+      if (cur) renderSchoolTrajectory(cur);
+    }
+  });
+
+  document.getElementById("trajectory-open-map")?.addEventListener("click", () => {
+    mapFocus = selectedSchoolId;
+    mapYear = currentYear;
+    mapRegion = "ALL";
+    mapFounder = "ALL";
+    mapArch = "ALL";
+    mapSector = "ALL";
+    mapKkov = "ALL";
+    syncControlsFromState();
+    selectTab("map", "push");
+  });
   document.getElementById("flows-year")?.addEventListener("change", (e) => {
     flowsYear = (e.target as HTMLSelectElement).value as YearKey;
     renderRegionsAndSectors();
@@ -2139,6 +2786,7 @@ function wireControls(): void {
   });
 
   window.addEventListener("resize", () => {
+    trajectoryChart?.resize();
     sankeyChart?.resize();
     regionsBalanceChart?.resize();
     scatterChart?.resize();
