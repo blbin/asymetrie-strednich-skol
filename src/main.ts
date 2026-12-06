@@ -3,6 +3,14 @@ import Graph from "graphology";
 import Sigma from "sigma";
 import * as echarts from "echarts";
 import type { AppData, EdgeTuple, LayerKey, SchoolRecord, YearKey } from "./types";
+import {
+  DEFAULT_STATE,
+  parseUrlState,
+  serializeUrlState,
+  type AppUrlState,
+  type HistoryMode,
+  type TabId,
+} from "./urlState";
 
 const ARCHETYPE_COLORS: Record<string, string> = {
   "Gravitační tahoun": "#0F4C5C",
@@ -29,13 +37,22 @@ const KRAJ_NAMES: Record<string, string> = {
   CZ080: "Moravskoslezský",
 };
 
+const BASE_TITLE = "Konkurenční asymetrie středních škol ČR (2024–2035)";
+
 let appData: AppData | null = null;
 let schoolById = new Map<string, SchoolRecord>();
-let selectedSchoolId = "600005542"; // Smíchovská SPŠ default (highest betweenness bridge)
-let currentLayer: LayerKey = "PRELIV_REALIZOVANY";
-let currentYear: YearKey = "2026";
-let flowsYear: YearKey = "2026";
-let stressYear = 2035;
+let validSchoolIds = new Set<string>();
+let validRegionCodes = new Set<string>();
+
+let currentTab: TabId = DEFAULT_STATE.tab;
+let selectedSchoolId = DEFAULT_STATE.school; // Smíchovská SPŠ default (highest betweenness bridge)
+let currentLayer: LayerKey = DEFAULT_STATE.layer;
+let currentYear: YearKey = DEFAULT_STATE.year;
+let flowsYear: YearKey = DEFAULT_STATE.flowsYear;
+let mapRegion: string = DEFAULT_STATE.mapRegion;
+let mapFounder: string = DEFAULT_STATE.mapFounder;
+let mapArch: string = DEFAULT_STATE.mapArch;
+let stressYear = DEFAULT_STATE.stressYear;
 
 let sigmaInstance: Sigma | null = null;
 let sankeyChart: echarts.ECharts | null = null;
@@ -72,7 +89,101 @@ function stripDiacritics(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-function selectTab(tabId: string): void {
+function getCurrentUrlState(): AppUrlState {
+  return {
+    tab: currentTab,
+    school: selectedSchoolId,
+    layer: currentLayer,
+    year: currentYear,
+    flowsYear,
+    mapRegion,
+    mapFounder,
+    mapArch,
+    stressYear,
+  };
+}
+
+function syncDocumentTitle(): void {
+  if (currentTab === "explorer") {
+    const s = schoolById.get(selectedSchoolId);
+    document.title = s ? `${s.n} · ${BASE_TITLE}` : BASE_TITLE;
+  } else if (currentTab === "regions") {
+    document.title = `Kraje a obory (${flowsYear}) · ${BASE_TITLE}`;
+  } else if (currentTab === "map") {
+    document.title = `Mapa pozic škol · ${BASE_TITLE}`;
+  } else {
+    document.title = `Stres-test 2026–${stressYear} · ${BASE_TITLE}`;
+  }
+}
+
+function syncUrl(mode: HistoryMode = "push"): void {
+  syncDocumentTitle();
+  if (mode === "none") return;
+
+  const nextSearch = serializeUrlState(getCurrentUrlState());
+  if (nextSearch === window.location.search) return;
+
+  const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+  if (mode === "push") {
+    window.history.pushState(null, "", nextUrl);
+  } else {
+    window.history.replaceState(null, "", nextUrl);
+  }
+}
+
+function syncControlsFromState(): void {
+  const searchInput = document.getElementById("school-search") as HTMLInputElement | null;
+  const s = schoolById.get(selectedSchoolId);
+  if (searchInput) {
+    searchInput.value = s ? `${s.n} (${s.ob})` : "";
+  }
+
+  const layerEl = document.getElementById("explorer-layer") as HTMLSelectElement | null;
+  if (layerEl) layerEl.value = currentLayer;
+
+  const yearEl = document.getElementById("explorer-year") as HTMLSelectElement | null;
+  if (yearEl) yearEl.value = currentYear;
+
+  const presetEl = document.getElementById("explorer-preset") as HTMLSelectElement | null;
+  if (presetEl) {
+    const hasPreset = [...presetEl.options].some((o) => o.value === selectedSchoolId);
+    presetEl.value = hasPreset ? selectedSchoolId : "";
+  }
+
+  const flowsYearEl = document.getElementById("flows-year") as HTMLSelectElement | null;
+  if (flowsYearEl) flowsYearEl.value = flowsYear;
+
+  const mapRegionEl = document.getElementById("map-region") as HTMLSelectElement | null;
+  if (mapRegionEl) mapRegionEl.value = mapRegion;
+
+  const mapFounderEl = document.getElementById("map-founder") as HTMLSelectElement | null;
+  if (mapFounderEl) mapFounderEl.value = mapFounder;
+
+  const mapArchEl = document.getElementById("map-arch") as HTMLSelectElement | null;
+  if (mapArchEl) mapArchEl.value = mapArch;
+
+  const sliderEl = document.getElementById("stress-year-slider") as HTMLInputElement | null;
+  if (sliderEl) sliderEl.value = String(stressYear);
+
+  const sliderLbl = document.getElementById("stress-year-label");
+  if (sliderLbl) sliderLbl.textContent = String(stressYear);
+}
+
+function applyUrlState(state: AppUrlState): void {
+  currentTab = state.tab;
+  selectedSchoolId = state.school;
+  currentLayer = state.layer;
+  currentYear = state.year;
+  flowsYear = state.flowsYear;
+  mapRegion = state.mapRegion;
+  mapFounder = state.mapFounder;
+  mapArch = state.mapArch;
+  stressYear = state.stressYear;
+  syncControlsFromState();
+}
+
+function selectTab(tabId: TabId, historyMode: HistoryMode = "push"): void {
+  currentTab = tabId;
   document.querySelectorAll<HTMLButtonElement>(".nav-tab").forEach((btn) => {
     const active = btn.dataset.tab === tabId;
     btn.classList.toggle("is-active", active);
@@ -91,15 +202,25 @@ function selectTab(tabId: string): void {
   } else if (tabId === "stresstest") {
     renderStressTest();
   }
+  syncUrl(historyMode);
 }
 
-function selectSchool(schoolId: string): void {
+function selectSchool(
+  schoolId: string,
+  opts?: { switchToExplorer?: boolean; historyMode?: HistoryMode }
+): void {
   if (!schoolById.has(schoolId)) return;
   selectedSchoolId = schoolId;
-  const searchInput = document.getElementById("school-search") as HTMLInputElement | null;
-  const s = schoolById.get(schoolId)!;
-  if (searchInput) searchInput.value = `${s.n} (${s.ob})`;
+  syncControlsFromState();
+
+  const historyMode = opts?.historyMode ?? "push";
+  if (opts?.switchToExplorer && currentTab !== "explorer") {
+    selectTab("explorer", historyMode);
+    return;
+  }
+
   renderExplorer();
+  syncUrl(historyMode);
 }
 
 function shortLabel(name: string, maxLen = 24): string {
@@ -560,8 +681,7 @@ function renderRegionsAndSectors(): void {
         btn.addEventListener("click", () => {
           const sid = btn.dataset.jumpTab;
           if (sid) {
-            selectSchool(sid);
-            selectTab("explorer");
+            selectSchool(sid, { switchToExplorer: true, historyMode: "push" });
           }
         });
       });
@@ -580,15 +700,14 @@ function renderScatterMap(): void {
       const payload = params.data as { schoolId?: string } | null | undefined;
       const sid = payload?.schoolId;
       if (sid) {
-        selectSchool(sid);
-        selectTab("explorer");
+        selectSchool(sid, { switchToExplorer: true, historyMode: "push" });
       }
     });
   }
 
-  const regFilter = (document.getElementById("map-region") as HTMLSelectElement)?.value ?? "ALL";
-  const founderFilter = (document.getElementById("map-founder") as HTMLSelectElement)?.value ?? "ALL";
-  const archFilter = (document.getElementById("map-arch") as HTMLSelectElement)?.value ?? "ALL";
+  const regFilter = mapRegion;
+  const founderFilter = mapFounder;
+  const archFilter = mapArch;
 
   const filtered = data.schools.filter((s) => {
     if (s.ro + s.ri < 5 || s.jpz_i === null) return false;
@@ -876,7 +995,8 @@ function renderStressTest(): void {
 function wireControls(): void {
   document.querySelectorAll<HTMLButtonElement>(".nav-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (btn.dataset.tab) selectTab(btn.dataset.tab);
+      const tab = btn.dataset.tab as TabId | undefined;
+      if (tab) selectTab(tab, "push");
     });
   });
 
@@ -937,10 +1057,12 @@ function wireControls(): void {
   document.getElementById("explorer-layer")?.addEventListener("change", (e) => {
     currentLayer = (e.target as HTMLSelectElement).value as LayerKey;
     renderExplorer();
+    syncUrl("push");
   });
   document.getElementById("explorer-year")?.addEventListener("change", (e) => {
     currentYear = (e.target as HTMLSelectElement).value as YearKey;
     renderExplorer();
+    syncUrl("push");
   });
   document.getElementById("explorer-preset")?.addEventListener("change", (e) => {
     const val = (e.target as HTMLSelectElement).value;
@@ -949,15 +1071,40 @@ function wireControls(): void {
   document.getElementById("flows-year")?.addEventListener("change", (e) => {
     flowsYear = (e.target as HTMLSelectElement).value as YearKey;
     renderRegionsAndSectors();
+    syncUrl("push");
   });
-  ["map-region", "map-founder", "map-arch"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("change", () => renderScatterMap());
+  document.getElementById("map-region")?.addEventListener("change", (e) => {
+    mapRegion = (e.target as HTMLSelectElement).value;
+    renderScatterMap();
+    syncUrl("push");
   });
-  document.getElementById("stress-year-slider")?.addEventListener("input", (e) => {
+  document.getElementById("map-founder")?.addEventListener("change", (e) => {
+    mapFounder = (e.target as HTMLSelectElement).value;
+    renderScatterMap();
+    syncUrl("push");
+  });
+  document.getElementById("map-arch")?.addEventListener("change", (e) => {
+    mapArch = (e.target as HTMLSelectElement).value;
+    renderScatterMap();
+    syncUrl("push");
+  });
+  const stressSlider = document.getElementById("stress-year-slider");
+  stressSlider?.addEventListener("input", (e) => {
     stressYear = Number((e.target as HTMLInputElement).value);
     const lbl = document.getElementById("stress-year-label");
     if (lbl) lbl.textContent = String(stressYear);
     renderStressTest();
+    syncUrl("replace");
+  });
+  stressSlider?.addEventListener("change", () => {
+    syncUrl("push");
+  });
+
+  window.addEventListener("popstate", () => {
+    if (!appData) return;
+    const nextState = parseUrlState(window.location.search, validSchoolIds, validRegionCodes);
+    applyUrlState(nextState);
+    selectTab(currentTab, "none");
   });
 
   window.addEventListener("resize", () => {
@@ -977,22 +1124,27 @@ async function init(): Promise<void> {
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     appData = (await resp.json()) as AppData;
     schoolById = new Map(appData.schools.map((s) => [s.id, s]));
+    validSchoolIds = new Set(schoolById.keys());
+    validRegionCodes = new Set(appData.kraje.map((k) => k.kraj_kod));
 
-    // Populate region dropdown on scatter map
-    const mapRegion = document.getElementById("map-region") as HTMLSelectElement | null;
-    if (mapRegion) {
+    // Populate region dropdown on scatter map before restoring URL state
+    const mapRegionEl = document.getElementById("map-region") as HTMLSelectElement | null;
+    if (mapRegionEl) {
       [...appData.kraje]
         .sort((a, b) => a.kraj_nazev.localeCompare(b.kraj_nazev, "cs"))
         .forEach((k) => {
           const opt = document.createElement("option");
           opt.value = k.kraj_kod;
           opt.textContent = k.kraj_nazev;
-          mapRegion.appendChild(opt);
+          mapRegionEl.appendChild(opt);
         });
     }
 
+    const initialState = parseUrlState(window.location.search, validSchoolIds, validRegionCodes);
+    applyUrlState(initialState);
+
     if (loading) loading.hidden = true;
-    selectSchool(selectedSchoolId);
+    selectTab(currentTab, "replace");
   } catch (err) {
     if (loading) {
       loading.textContent = `Chyba při načítání datové sady: ${String(err)}`;
