@@ -789,32 +789,39 @@
 
           <div class="panel-block" id="guide-tabs">
             <h3 class="block-title">1. Co najdete v jednotlivých záložkách</h3>
-            <div class="guide-cards-4">
+            <div class="archetype-grid mt-sm">
               <div class="guide-card">
                 <div class="guide-card-title">Průzkumník školy</div>
                 <p class="guide-card-body">
-                  Ego-síť libovolné z 1 361 škol ČR podle názvu, města, REDIZO i kódu oboru KKOV. Pravý panel ukazuje nabízené obory v 1. kole 2026 (kapacitu, přijaté, JPZ), skryté rivaly i nejsilnější příchozí a odchozí toky.
+                  Ego-síť libovolné z 1 361 škol ČR podle názvu, města, REDIZO i kódu oboru KKOV s přepínáním vrstvy V1–V3, ročníku 2024–2026 / souhrnu, 1./2. kola i konkrétního oboru školy (včetně vnitroškolních přelivů). Pod grafem je rozbalitelná trajektorie školy v čase (2024 → 2026), vpravo obory, skrytí rivalové a toky.
                 </p>
                 <button type="button" class="guide-jump-btn" data-goto-tab="explorer">Otevřít záložku →</button>
               </div>
               <div class="guide-card">
                 <div class="guide-card-title">Kraje a obory</div>
                 <p class="guide-card-body">
-                  Sankey diagram 22 nejsilnějších mezioborových přesunů (např. gymnázia → lycea či ekonomika), čistá bilance všech 14 krajů, žebříček trofické hierarchie a gravitační odchylky (Excess Lift nad GPS vzdáleností).
+                  Sankey diagram 22 nejsilnějších mezioborových přesunů (např. gymnázia → lycea či ekonomika), čistá bilance 14 krajů a mezikrajské koridory (pro 1./2. kolo a ročník 2024–2026 / souhrn), plus trofická hierarchie a gravitační odchylky (Excess Lift nad GPS).
                 </p>
                 <button type="button" class="guide-jump-btn" data-goto-tab="regions">Otevřít záložku →</button>
               </div>
               <div class="guide-card">
-                <div class="guide-card-title">Mapa pozic škol</div>
+                <div class="guide-card-title">Mapa ČR</div>
                 <p class="guide-card-body">
-                  Empirická mapa 1 030 škol (s ≥ 5 přelivy a platným JPZ) podle směrového indexu NSI a kvality příchozího přelivu. Lze filtrovat podle kraje, zřizovatele, archetypu, 20 skupin i 253 konkrétních oborů KKOV.
+                  Geografická mapa meziměstských přelivů napříč všemi 329 obcemi se SŠ (práh ≥ 1 uchazeč, vrstvy V1–V3, ročníky 2024–2026 / souhrn, 1./2. kolo), Top 25 koridorů ČR, vyhledání a zamknutí města, zoom/posun a boční panel s vnitroměstským přelivem i seznamem škol.
+                </p>
+                <button type="button" class="guide-jump-btn" data-goto-tab="geomap">Otevřít záložku →</button>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Mapa pozic (NSI×JPZ)</div>
+                <p class="guide-card-body">
+                  Empirická mapa 1 030 škol (1. kolo 2026, ≥ 5 přelivů a platné JPZ) ve 4 vykreslených archetypech podle NSI a kvality příchozího přelivu. Nabízí výběr ročníku (2024–2026 / souhrn), filtr kraje, zřizovatele, archetypu, 20 skupin i 253 oborů KKOV a zvýraznění konkrétní školy.
                 </p>
                 <button type="button" class="guide-jump-btn" data-goto-tab="map">Otevřít záložku →</button>
               </div>
               <div class="guide-card">
                 <div class="guide-card-title">Stres-test 2026–2035 &amp; Data</div>
                 <p class="guide-card-body">
-                  Simulace algoritmu odloženého přijetí (DA) nad projekcemi ČSÚ po rocích 2026–2035 zvlášť pro věky 11, 13 a 15 let. Obsahuje i otevřené exporty GEXF a CSV pro Gephi Lite či Datawrapper.
+                  Simulace algoritmu odloženého přijetí (DA) nad projekcemi ČSÚ po rocích 2026–2035 zvlášť pro věky 11, 13 a 15 let včetně 95% bootstrap intervalů spolehlivosti. Obsahuje také 10 otevřených exportů GEXF a CSV pro Gephi Lite, Datawrapper či Flourish.
                 </p>
                 <button type="button" class="guide-jump-btn" data-goto-tab="stresstest">Otevřít záložku →</button>
               </div>
@@ -822,45 +829,46 @@
           </div>
 
           <div class="panel-block mt-lg" id="guide-layers">
-            <h3 class="block-title">2. Tři vrstvy multiplexní sítě a barevná legenda grafu</h3>
+            <h3 class="block-title">2. Tři vrstvy multiplexní sítě a barevná legenda grafů</h3>
             <p class="section-desc">
-              Systém DiPSy umožňuje podat přihlášku na více škol v pořadí priorit (P1 až P5). Každá vrstva zachycuje jiný typ vztahu mezi školou <em>A</em> a školou <em>B</em>:
+              Systém DiPSy umožňuje podat přihlášku na více škol v pořadí priorit (P1 až P5). Každá vrstva zachycuje jiný typ vztahu mezi školou <em>A</em> a školou <em>B</em> (pro 1. kolo školní ego-sítě platí práh níže; při filtru oboru KKOV, ve 2. kole a v <em>Mapě ČR</em> je práh <code>w ≥ 1</code>):
             </p>
             <div class="guide-cards-3 mt-sm">
               <div class="guide-card">
                 <div class="guide-card-title">Vrstva 2: Realizovaný kapacitní přeliv (výchozí)</div>
-                <div class="guide-card-meta">Směr A → B · práh zobrazení w ≥ 2</div>
+                <div class="guide-card-meta">Směr A → B · 1. kolo ego-sítě w ≥ 2 (jinak w ≥ 1)</div>
                 <p class="guide-card-body">
                   Uchazeč měl školu <em>A</em> na vyšší prioritě, byl na ní odmítnut výhradně pro nedostatek kapacity a byl skutečně přijat níže na škole <em>B</em>. Jde o tvrdá data o přesunu poptávky.
                 </p>
               </div>
               <div class="guide-card">
                 <div class="guide-card-title">Vrstva 1: Deklarované preference</div>
-                <div class="guide-card-meta">Směr A → B · práh zobrazení w ≥ 5</div>
+                <div class="guide-card-meta">Směr A → B · 1. kolo ego-sítě w ≥ 5 (jinak w ≥ 1)</div>
                 <p class="guide-card-body">
                   Uchazeč si v přihlášce dal školu <em>A</em> výše než školu <em>B</em> bez ohledu na to, jak přijímací řízení dopadlo. Mapuje vnímanou konkurenční množinu v očích rodičů a žáků.
                 </p>
               </div>
               <div class="guide-card">
                 <div class="guide-card-title">Vrstva 3: Konkurenční vysávání</div>
-                <div class="guide-card-meta">Směr B → A · práh zobrazení w ≥ 4</div>
+                <div class="guide-card-meta">Směr B → A · 1. kolo ego-sítě w ≥ 4 (jinak w ≥ 1)</div>
                 <p class="guide-card-body">
                   Uchazeč by se na školu <em>B</em> dostal, ale byl přijat na preferovanější školu <em>A</em>, takže na <em>B</em> nenastoupil. Opačný pohled na přetahování žáků směrem vzhůru.
                 </p>
               </div>
             </div>
             <div class="legend-strip mt-sm">
-              <span class="legend-item"><i class="dot dot-in"></i> <strong>Modrozelená šipka / uzel:</strong> Příchozí zdroje (uchazeči přicházejí do vybrané školy)</span>
-              <span class="legend-item"><i class="dot dot-center"></i> <strong>Tmavý střed:</strong> Právě prohlížená škola</span>
-              <span class="legend-item"><i class="dot dot-out"></i> <strong>Cihlová šipka / uzel:</strong> Odchozí cíle (uchazeči odcházejí z vybrané školy)</span>
-              <span class="legend-item"><strong>Tloušťka čáry:</strong> Počet uchazečů (váha hrany)</span>
+              <span class="legend-item"><i class="dot dot-in"></i> <strong>Modrozelená:</strong> příchozí zdroje v Průzkumníku · čistý exportér (výtok převažuje) v Mapě ČR</span>
+              <span class="legend-item"><i class="dot dot-center"></i> <strong>Tmavý střed:</strong> vybraná nebo zvýrazněná škola</span>
+              <span class="legend-item"><i class="dot dot-amber"></i> <strong>Jantarová:</strong> obousměrná vazba <code>(obousm.)</code> v Průzkumníku · vyvážený uzel v Mapě ČR</span>
+              <span class="legend-item"><i class="dot dot-out"></i> <strong>Cihlová:</strong> odchozí cíle v Průzkumníku · čistý příjemce (přítok převažuje) v Mapě ČR</span>
+              <span class="legend-item"><strong>Tloušťka čáry / velikost uzlu:</strong> počet uchazečů (váha hrany) a kapacita či objem přelivu</span>
             </div>
           </div>
 
           <div class="panel-block mt-lg" id="guide-archetypes">
             <h3 class="block-title">3. Pět empirických archetypů škol (1. kolo 2026)</h3>
             <p class="section-desc">
-              Zařazení určuje směrový index přelivu NSI (hranice ±0,25) a medián průměrného JPZ příchozího přelivu (<strong>44,73 b.</strong> z max. 100 b.):
+              Zařazení určuje směrový index přelivu NSI (hranice ±0,25) a medián průměrného JPZ příchozího přelivu pro dané období (1. kolo 2026: <strong>44,73 b.</strong>, 2025: 42,45 b., 2024: 48,27 b., souhrn 2024–2026: 45,84 b. z max. 100 b.). Počty na kartách níže odpovídají referenčnímu 1. kolu 2026:
             </p>
             <div class="archetype-grid mt-sm">
               <div class="guide-card">
@@ -888,7 +896,7 @@
                 <div class="guide-card-title"><span class="arch-swatch" style="background:#64748B"></span>Stabilní lokální jádro (257 škol)</div>
                 <div class="guide-card-meta">&lt; 5 přelivů · podíl P2+ &lt; 25 %</div>
                 <p class="guide-card-body">
-                  Regionálně stabilní nebo specifické školy (např. jednooborové či odlehlé), kde uchazeči volí převážně jako první volbu s minimálním přelivem.
+                  Regionálně stabilní nebo specifické školy (např. jednooborové či odlehlé), kde uchazeči volí převážně jako 1. volbu. Protože mají z definice &lt; 5 přelivů (a 193 z nich nemá příchozí JPZ), nevykreslují se v <em>Mapě pozic</em>, ale najdete je v <em>Průzkumníku</em> a <em>Stres-testu</em>.
                 </p>
               </div>
               <div class="guide-card">
@@ -944,6 +952,20 @@
                 <div class="guide-card-meta">20 Monte Carlo replikací DA · fixní kapacity 2026 vs. ČSÚ</div>
                 <p class="guide-card-body">
                   Když ubudou žáci na špici, výběrové školy přijmou méně dětí na hraně, uvolní místa pro další priority a spodní část kaskády ztrácí přeliv z P2+ 3× až 5× rychleji, než klesá samotný ročník ČSÚ.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Trajektorie 2024 → 2026 a Δ od mediánu (b.)</div>
+                <div class="guide-card-meta">Meziroční srovnání NSI × příchozí JPZ · Detail školy vs. Celá ČR</div>
+                <p class="guide-card-body">
+                  Režim <strong>Δ od mediánu</strong> odečítá celorepublikový medián daného roku (2024: 48,3 b., 2025: 42,5 b., 2026: 44,7 b.), aby bylo vidět, zda škola relativně sílí nebo slábne bez zkreslení rozdílnou obtížností testů CERMAT. Lze přepnout na surové JPZ, přiblížit nebo zvýraznit školu přímo v <em>Mapě pozic</em>.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Čistá bilance (Mapa ČR vs. Kraje) a sdílení URL</div>
+                <div class="guide-card-meta">Znaménková konvence bilance · perzistentní query parametry</div>
+                <p class="guide-card-body">
+                  V <strong>Mapě ČR</strong> je bilance počítána jako <code>výtok − přítok</code> (kladná = čistý exportér jako NSI) a odděluje meziměstský a vnitroměstský přeliv. V záložce <strong>Kraje a obory</strong> znamená záporná bilance čistý export kraje (např. Praha −737) a kladná čistý import (Středočeský +442). Každý pohled a filtr se automaticky ukládá do URL adresy pro přímé sdílení i navigaci Zpět/Vpřed.
                 </p>
               </div>
             </div>
@@ -1122,6 +1144,61 @@
                     <td>Otevřené datové exporty</td>
                     <td><code>.gexf</code> je grafový formát pro nástroj Gephi Lite; <code>.csv</code> jsou předpřipravené tabulky pro Datawrapper, Flourish či Excel.</td>
                   </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">ČJ / MA</td>
+                    <td>Český jazyk a literatura / Matematika</td>
+                    <td>Dvě dílčí zkoušky JPZ (každá max. 50 bodů). Najetím myší na libovolný údaj JPZ zobrazíte jejich přesný průměrný rozpad.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Δ od mediánu (b.)</td>
+                    <td>Odchylka od ročního mediánu JPZ</td>
+                    <td>Rozdíl průměrného příchozího JPZ školy oproti celostátnímu mediánu příslušného roku (2024: 48,3 b., 2025: 42,5 b., 2026: 44,7 b.). Odstraňuje meziroční výkyvy obtížnosti testů.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">1. kolo / 2. kolo</td>
+                    <td>Kolo přijímacího řízení DiPSy</td>
+                    <td>1. kolo pokrývá hlavní vlnu (~156 tis. uchazečů ročně), 2. kolo (~13 tis. uchazečů) oslovené na zbylých místech s vyšším podílem soukromých škol; kola nelze sčítat. 3. a další kola neprobíhají přes DiPSy.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Souhrn 2024–2026</td>
+                    <td>Kumulativní tříletá agregace</td>
+                    <td>Sečtení tří na sobě nezávislých populačních ročníků ze surových dat (uchazeči 2024 + 2025 + 2026) pro vyhlazení ročních výkyvů a zachycení i slabších hran.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Školobor</td>
+                    <td>Kombinace konkrétní školy a oboru (REDIZO + KKOV)</td>
+                    <td>Jednotka přijímacího řízení na přihlášce (např. konkrétní obor IT na vybrané SPŠ). Jedno REDIZO může nabízet více školoborů v různých délkách i formách studia.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Vnitroškolní přeliv</td>
+                    <td>Přesun mezi obory téže školy (self-loop)</td>
+                    <td>Uchazeč odmítnutý pro kapacitu na jednom oboru školy je přijat na jiný obor pod stejným REDIZO (v 1. kole 2026 celkem 4 747 případů na V2). Zobrazuje se při filtru oboru v Průzkumníku.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Meziměstský / vnitroměstský přeliv</td>
+                    <td>Prostorový typ přesunu v Mapě ČR</td>
+                    <td><em>Meziměstský</em> přeliv směřuje mezi dvěma různými obcemi (často dojížďka do spádového centra), <em>vnitroměstský</em> probíhá mezi různými školami uvnitř téže obce.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Čistá bilance</td>
+                    <td>Rozdíl odchozích a příchozích toků</td>
+                    <td>V <em>Mapě ČR</em> jde o <code>výtok − přítok</code> (+ znamená exportér), v záložce <em>Kraje a obory</em> o <code>import − export</code> (− znamená exportér, např. Praha −737).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">PageRank / Betweenness</td>
+                    <td>Centrální metriky sítě (Neo4j GDS)</td>
+                    <td><em>PageRank</em> měří sílu příchozí či odchozí prestiže v síti; <em>Betweenness centrality</em> označuje přestupní „mosty“, přes které prochází nejvíce nejkratších cest přelivu (např. Smíchovská SPŠ).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">WCC</td>
+                    <td>Weakly Connected Component (slabě souvislá složka)</td>
+                    <td>Skupina škol propojených alespoň jednou hranou bez ohledu na směr. V 1. kole 2026 tvoří hlavní složka V2 celkem 1 193 škol z celé ČR (jednotný propojený trh).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Perzistentní URL stav</td>
+                    <td>Sdílitelná adresa aktuálního pohledu</td>
+                    <td>Aktivní záložka, vybraná škola, obor, ročník, kolo, vrstva i filtry map se průběžně zapisují do query parametrů URL – odkaz lze rovnou zkopírovat nebo procházet tlačítky Zpět/Vpřed.</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -1137,9 +1214,9 @@
                 </p>
               </div>
               <div class="guide-card">
-                <div class="guide-card-title">Rozsah Mapy pozic škol (1 030 vs. 1 361)</div>
+                <div class="guide-card-title">Rozsah Mapy pozic (1 030 vs. 1 361 škol)</div>
                 <p class="guide-card-body">
-                  Rozptylový graf na záložce <em>Mapa pozic škol</em> zobrazuje 1 030 škol s alespoň 5 událostmi realizovaného přelivu a platným skóre JPZ. Školy čistě bez JPZ nebo pod 5 přelivy zůstávají v grafu skryty, ale lze je otevřít v <em>Průzkumníku školy</em>.
+                  Rozptylový graf na záložce <em>Mapa pozic (NSI×JPZ)</em> vykresluje 4 archetypy (1 030 škol v 1. kole 2026 s alespoň 5 událostmi realizovaného přelivu a platným skóre JPZ). Pátý archetyp (<em>Stabilní lokální jádro</em>, 257 škol) i školy čistě bez JPZ se do grafu nevykreslují, ale lze je otevřít v <em>Průzkumníku školy</em>.
                 </p>
               </div>
               <div class="guide-card">
@@ -1164,6 +1241,18 @@
                 <div class="guide-card-title">2. kolo a víceletý souhrn (2024–2026)</div>
                 <p class="guide-card-body">
                   Přepínač kola odděluje 1. kolo a 2. kolo, protože ve 2. kole se hlásí zčásti titíž neúspěšní uchazeči a jejich sečtení by vedlo ke dvojímu započtení (3. a další kola neprobíhají přes DiPSy). Souhrn 2024–2026 naopak přesně sčítá 3 nezávislé ročníky ze surových dat bez ztráty slabších hran a vyhlazuje meziroční šum.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Práh zobrazení hran a top sousedé</div>
+                <p class="guide-card-body">
+                  Ego-síť školy v 1. kole filtruje nejmenší vazby (<code>V2 ≥ 2</code>, <code>V1 ≥ 5</code>, <code>V3 ≥ 4</code>) a pro přehlednost vykresluje nejvýše 14 nejsilnějších příchozích a 14 odchozích sousedů (úplný seznam je v tabulkách pravého panelu). Při filtru konkrétního oboru KKOV, ve 2. kole a v <em>Mapě ČR</em> platí práh <code>w ≥ 1</code>.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Otevřená data a soukromí</div>
+                <p class="guide-card-body">
+                  Aplikace pracuje výhradně s veřejnými anonymizovanými mikrodaty CERMAT a demografickými projekcemi ČSÚ – neobsahuje žádné osobní údaje žáků. Návštěvnost měří bezcookiesová analytika Matomo bez ukládání sledovacích cookies.
                 </p>
               </div>
             </div>
