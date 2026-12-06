@@ -381,23 +381,24 @@
                   <option value="ALL">Všech 253 oborů KKOV</option>
                 </select>
               </div>
+              <div class="control-group control-group--wide">
+                <label for="map-school-search" class="field-label">Zvýraznit školu</label>
+                <div class="search-box">
+                  <input
+                    id="map-school-search"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="Název, město nebo REDIZO…"
+                    aria-label="Zvýraznit školu na mapě"
+                  />
+                  <div id="map-search-results" class="search-dropdown" hidden></div>
+                </div>
+              </div>
             </div>
           </div>
 
           <div class="panel-block">
-            <div class="map-focus-bar">
-              <div class="search-box map-focus-search">
-                <input
-                  id="map-school-search"
-                  type="search"
-                  autocomplete="off"
-                  placeholder="Zvýraznit školu na mapě (název, město nebo REDIZO)…"
-                  aria-label="Zvýraznit školu na mapě"
-                />
-                <div id="map-search-results" class="search-dropdown" hidden></div>
-              </div>
-              <div id="map-focus-status" class="map-focus-status" hidden></div>
-            </div>
+            <div id="map-focus-status" class="map-focus-status is-warning" hidden></div>
             <div class="map-status-bar">
               <span id="map-filter-summary" class="map-filter-summary"></span>
               <button type="button" id="map-reset-filters" class="reset-filter-btn" hidden>Zrušit filtry</button>

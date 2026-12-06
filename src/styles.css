@@ -21,6 +21,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -855,25 +859,13 @@ select {
   line-height: 1.4;
 }
 
-.map-focus-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.map-focus-search {
-  flex: 0 1 360px;
-  min-width: 240px;
-}
-
 .map-focus-status {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   padding: 6px 10px;
+  margin-bottom: 10px;
   border-radius: 5px;
   font-size: 12.5px;
   background: #eef6f7;

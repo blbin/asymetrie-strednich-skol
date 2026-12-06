@@ -1241,19 +1241,13 @@ function renderScatterMap(): void {
 
   const focusStatusEl = document.getElementById("map-focus-status");
   if (focusStatusEl) {
-    if (!focusedSchool) {
+    if (!focusedSchool || focusInFiltered) {
       focusStatusEl.hidden = true;
       focusStatusEl.innerHTML = "";
     } else {
       focusStatusEl.hidden = false;
-      focusStatusEl.classList.toggle("is-warning", !focusInFiltered);
-      if (focusInFiltered) {
-        focusStatusEl.innerHTML = `
-          <span>Zvýrazněna: <strong>${esc(formatSchoolLabel(focusedSchool))}</strong> · NSI ${fmtSigned(focusedSchool.nsi, 2)} · JPZ ${fmtNum(focusedSchool.jpz_i, 1, " %")}</span>
-          <button type="button" class="focus-action-btn" data-focus-open="${esc(focusedSchool.id)}">Otevřít v Průzkumníku →</button>
-          <button type="button" class="focus-clear-btn" data-focus-clear>Zrušit</button>
-        `;
-      } else if (!focusEligible) {
+      focusStatusEl.classList.add("is-warning");
+      if (!focusEligible) {
         focusStatusEl.innerHTML = `
           <span><strong>${esc(formatSchoolLabel(focusedSchool))}</strong> se v mapě nezobrazuje (má méně než 5 přelivů nebo chybí příchozí JPZ).</span>
           <button type="button" class="focus-action-btn" data-focus-open="${esc(focusedSchool.id)}">Otevřít v Průzkumníku →</button>
@@ -1893,6 +1887,15 @@ function wireControls(): void {
         }
       });
     });
+  });
+
+  mapSearchInput?.addEventListener("search", () => {
+    if (mapSearchInput.value.trim() === "" && mapFocus !== "") {
+      mapFocus = "";
+      if (mapDropdown) mapDropdown.hidden = true;
+      renderScatterMap();
+      syncUrl("push");
+    }
   });
 
   document.addEventListener("click", (ev) => {
