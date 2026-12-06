@@ -9,6 +9,7 @@ import type {
   KkovCatalogItem,
   LayerKey,
   RoundKey,
+  SchoolFieldTuple,
   SchoolRecord,
   YearKey,
 } from "./types";
@@ -79,6 +80,7 @@ let validSectors = new Set<string>();
 let validKkovCodes = new Set<string>();
 let extendedEdges: ExtendedEdgesData | null = null;
 let extendedEdgesPromise: Promise<ExtendedEdgesData | null> | null = null;
+let extendedEdgesFailed = false;
 
 const inspectorOpenState: Record<"fields" | "flows" | "rivals", boolean> = {
   fields: true,
@@ -154,9 +156,13 @@ async function ensureExtendedEdges(): Promise<ExtendedEdgesData | null> {
       })
       .then((data) => {
         extendedEdges = data;
+        extendedEdgesFailed = false;
         return data;
       })
-      .catch(() => null);
+      .catch(() => {
+        extendedEdgesFailed = true;
+        return null;
+      });
   }
   return extendedEdgesPromise;
 }
@@ -457,13 +463,18 @@ function renderExplorer(): void {
   let edgesYear: EdgeTuple[];
   if (currentRound === "1" && currentYear !== "ALL") {
     edgesYear = appData.edges[currentYear]?.[currentLayer] ?? [];
+    if (currentYear !== "2026" && !extendedEdges && !extendedEdgesFailed) {
+      ensureExtendedEdges().then((ext) => {
+        if (ext && currentTab === "explorer") renderExplorer();
+      });
+    }
   } else if (extendedEdges) {
     edgesYear = extendedEdges[currentRound]?.[currentYear]?.[currentLayer] ?? [];
   } else {
     if (metaEl) {
       metaEl.textContent = `Načítání dat pro ${formatPeriodLabel(currentYear, currentRound)}…`;
     }
-    renderInspector(school, [], []);
+    renderInspector(school, [], [], 0, 0);
     ensureExtendedEdges().then((ext) => {
       if (!ext) {
         if (metaEl) metaEl.textContent = "Nepodařilo se načíst data pro vybrané období.";
@@ -618,16 +629,62 @@ function renderExplorer(): void {
     });
   }
 
-  renderInspector(school, topIn, topOut);
+  renderInspector(school, topIn, topOut, incoming.length, outgoing.length);
 }
 
 function renderInspector(
   s: SchoolRecord,
   topIn: EdgeTuple[],
-  topOut: EdgeTuple[]
+  topOut: EdgeTuple[],
+  totalInCount: number,
+  totalOutCount: number
 ): void {
   const panel = document.getElementById("school-inspector");
   if (!panel) return;
+
+  const yearLbl = currentYear === "ALL" ? "2024–2026" : currentYear;
+  const periodLbl = formatPeriodLabel(currentYear, currentRound);
+  const isDefaultRef = currentRound === "1" && currentYear === "2026";
+
+  const periodStats = !isDefaultRef
+    ? extendedEdges?.school_stats?.[currentRound]?.[currentYear]?.[s.id]
+    : undefined;
+  const baseR1Stats =
+    currentYear !== "2026"
+      ? extendedEdges?.school_stats?.["1"]?.[currentYear]?.[s.id]
+      : undefined;
+
+  let kapVal: number | null;
+  let prijVal: number | null;
+  let depVal: number | null;
+  let nsiVal: number | null;
+  let jpzInVal: number | null;
+  let activeFields: SchoolFieldTuple[];
+
+  if (isDefaultRef) {
+    kapVal = s.kap;
+    prijVal = s.prij;
+    depVal = s.dep;
+    nsiVal = s.nsi;
+    jpzInVal = s.jpz_i;
+    activeFields = s.f ?? [];
+  } else {
+    if (currentRound === "1") {
+      kapVal = periodStats ? periodStats[0] : null;
+      prijVal = periodStats ? periodStats[1] : null;
+      depVal = periodStats ? periodStats[2] : null;
+    } else {
+      kapVal = currentYear === "2026" ? s.kap : baseR1Stats ? baseR1Stats[0] : null;
+      prijVal = currentYear === "2026" ? s.prij : baseR1Stats ? baseR1Stats[1] : null;
+      depVal = currentYear === "2026" ? s.dep : baseR1Stats ? baseR1Stats[2] : null;
+    }
+    nsiVal = periodStats ? periodStats[3] : null;
+    jpzInVal = periodStats ? periodStats[4] : null;
+    activeFields =
+      currentYear === "2026"
+        ? s.f ?? []
+        : extendedEdges?.school_fields?.[currentYear]?.[s.id] ?? [];
+  }
 
   const archTagClass =
     s.arch === "Gravitační tahoun" || s.arch === "Elitní sběrač přelivu"
@@ -637,7 +694,7 @@ function renderInspector(
       : "tag-amber";
 
   const daClass = s.da35 !== null && s.da35 <= -8 ? "neg" : s.da35 !== null && s.da35 >= 0 ? "pos" : "";
-  const nsiClass = s.nsi > 0.25 ? "pos" : s.nsi < -0.25 ? "neg" : "";
+  const nsiClass = nsiVal !== null && nsiVal > 0.25 ? "pos" : nsiVal !== null && nsiVal < -0.25 ? "neg" : "";
 
   const rivalsHtml =
     s.sim.length > 0
@@ -683,9 +740,8 @@ function renderInspector(
     ? `<p class="sample-warning">Etický práh (n &lt; 30): škola přijala v 1. kole 2026 pouze ${fmtNum(s.prij, 0)} uchazečů; síťové ukazatele a stres-test interpretujte obezřetně.</p>`
     : "";
 
-  const fields = s.f ?? [];
   const fieldsHtml =
-    fields.length > 0
+    activeFields.length > 0
       ? `
         <div class="fields-table-wrap">
           <table class="fields-mini-table">
@@ -697,16 +753,20 @@ function renderInspector(
               </tr>
             </thead>
             <tbody>
-              ${fields
+              ${activeFields
                 .map(([code, forma, delka, kap, prij, jpz]) => {
-                  const fname = kkovByCode.get(code)?.n ?? code;
+                  const catItem = kkovByCode.get(code);
+                  const fname = catItem?.n ?? extendedEdges?.kkov_names_extra?.[code] ?? code;
                   const formLbl = FORMA_LABELS[forma] ?? forma;
+                  const codeBadge = catItem
+                    ? `<button type="button" class="kkov-filter-btn" data-filter-kkov="${esc(code)}" title="Filtrovat tento obor v Mapě pozic škol">${esc(code)}</button>`
+                    : `<span class="kkov-legacy-badge" title="Obor se v 1. kole 2026 již neotevíral">${esc(code)}</span>`;
                   return `
                     <tr>
                       <td>
                         <div class="field-name-line">${esc(fname)}</div>
                         <div class="field-meta-line">
-                          <button type="button" class="kkov-filter-btn" data-filter-kkov="${esc(code)}" title="Filtrovat tento obor v Mapě pozic škol">${esc(code)}</button>
+                          ${codeBadge}
                           <span class="field-form-badge">${esc(formLbl)} · ${fmtNum(delka, 0)} r.</span>
                         </div>
                       </td>
@@ -720,14 +780,20 @@ function renderInspector(
           </table>
         </div>
       `
-      : `<p class="section-desc">Škola v 1. kole 2026 neotevírala obory (jen 2. kolo / 2024–2025).</p>`;
+      : !isDefaultRef && !extendedEdges && !extendedEdgesFailed
+        ? `<p class="section-desc">Načítání oborů pro ${esc(yearLbl)}…</p>`
+        : `<p class="section-desc">Škola v 1. kole ${esc(yearLbl)} neotevírala obory.</p>`;
 
   const archTip = ARCHETYPE_TIPS[s.arch] ?? "";
-  const periodLbl = formatPeriodLabel(currentYear, currentRound);
-  const isNonDefaultPeriod = currentRound !== "1" || currentYear !== "2026";
-  const scopeNoteHtml = isNonDefaultPeriod
-    ? `<p class="inspector-scope-note">Karty a obory výše ukazují referenční profil 1. kola 2026; graf vlevo a tabulka toků níže jsou přepnuté na <strong>${esc(periodLbl)}</strong>.</p>`
-    : "";
+  const scopeNoteHtml =
+    currentRound === "2"
+      ? `<p class="inspector-scope-note">Ve 2. kole se přepínají síť, toky, NSI a JPZ přelivu; kapacity, P2+ a obory odpovídají 1. kolu období <strong>${esc(yearLbl)}</strong>.</p>`
+      : "";
+  const r1Suffix = currentRound === "2" ? " · 1. k." : "";
+  const capacityStr =
+    prijVal !== null && kapVal !== null
+      ? `${fmtNum(prijVal, 0)} / ${fmtNum(kapVal, 0)}`
+      : "—";
 
   panel.innerHTML = `
     <h2 class="inspector-title">${esc(s.n)}</h2>
@@ -742,31 +808,31 @@ function renderInspector(
 
     <div class="kpi-grid">
       <div class="kpi-item">
-        <div class="kpi-label">Přijatí / kapacita (2026)</div>
-        <div class="kpi-val">${fmtNum(s.prij, 0)} / ${fmtNum(s.kap, 0)}</div>
+        <div class="kpi-label">Přijatí / kapacita (${esc(yearLbl)}${r1Suffix})</div>
+        <div class="kpi-val">${capacityStr}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Index čistého přelivu (NSI)${tipIcon("Rozsah −1 až +1: kladné hodnoty označují čistého exportéra (převis poptávky pouští žáky dál), záporné čistého příjemce přelivu z jiných škol.", "Vysvětlení NSI")}</div>
-        <div class="kpi-val ${nsiClass}">${fmtSigned(s.nsi, 2)}</div>
+        <div class="kpi-label">Index čistého přelivu (NSI · ${esc(periodLbl)})${tipIcon("Rozsah −1 až +1: kladné hodnoty označují čistého exportéra (převis poptávky pouští žáky dál), záporné čistého příjemce přelivu z jiných škol.", "Vysvětlení NSI")}</div>
+        <div class="kpi-val ${nsiClass}">${nsiVal !== null ? fmtSigned(nsiVal, 2) : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Závislost na P2+ (2026)${tipIcon("Podíl přijatých uchazečů v 1. kole 2026, kteří neměli tuto školu na 1. prioritě (přijati na 2. až 5. volbu).", "Vysvětlení závislosti na P2+")}</div>
-        <div class="kpi-val">${fmtNum(s.dep, 1, " %")}</div>
+        <div class="kpi-label">Závislost na P2+ (${esc(yearLbl)}${r1Suffix})${tipIcon("Podíl přijatých uchazečů v 1. kole zvoleného období, kteří neměli tuto školu na 1. prioritě (přijati na 2. až 5. volbu).", "Vysvětlení závislosti na P2+")}</div>
+        <div class="kpi-val">${depVal !== null ? fmtNum(depVal, 1, " %") : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">JPZ příchozího přelivu${tipIcon("Průměrný kombinovaný skór JPZ (ČJ + M, max. 200 %) uchazečů, kteří přišli kapacitním přelivem z vyšších priorit. Např. 120 % odpovídá průměrně 60 % z každého testu.", "Vysvětlení JPZ příchozího přelivu")}</div>
-        <div class="kpi-val">${s.jpz_i !== null ? fmtNum(s.jpz_i, 1, " %") : "—"}</div>
+        <div class="kpi-label">JPZ příchozího přelivu (${esc(periodLbl)})${tipIcon("Průměrný kombinovaný skór JPZ (ČJ + M, max. 200 %) uchazečů, kteří přišli kapacitním přelivem z vyšších priorit. Např. 120 % odpovídá průměrně 60 % z každého testu.", "Vysvětlení JPZ příchozího přelivu")}</div>
+        <div class="kpi-val">${jpzInVal !== null ? fmtNum(jpzInVal, 1, " %") : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">SpringRank / Trofická úr.${tipIcon("Svislá pozice školy v celostátní hierarchii přelivů Vrstvy 2. Vyšší hodnoty označují prestižnější školy nad svými konkurenty.", "Vysvětlení SpringRank a trofické úrovně")}</div>
+        <div class="kpi-label">SpringRank / Trofická úr. (2026)${tipIcon("Svislá pozice školy v celostátní hierarchii přelivů Vrstvy 2 (referenční rok 2026). Vyšší hodnoty označují prestižnější školy nad svými konkurenty.", "Vysvětlení SpringRank a trofické úrovně")}</div>
         <div class="kpi-val">${s.sr !== null ? fmtSigned(s.sr, 2) : "—"} / ${s.tl !== null ? fmtNum(s.tl, 2) : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Interní retence portfolia${tipIcon("Podíl (a počet) uchazečů odmítnutých na preferovaném oboru školy, které si tatáž škola (stejné REDIZO) udržela přijetím na jiný vlastní obor.", "Vysvětlení interní retence")}</div>
+        <div class="kpi-label">Interní retence portfolia (2026)${tipIcon("Podíl (a počet) uchazečů odmítnutých na preferovaném oboru školy v 1. kole 2026, které si tatáž škola (stejné REDIZO) udržela přijetím na jiný vlastní obor.", "Vysvětlení interní retence")}</div>
         <div class="kpi-val">${fmtNum(s.iret, 1, " %")} (${fmtNum(s.iprel, 0)})</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">DA stres-test 2035${tipIcon("Simulovaná procentní změna počtu přijatých v roce 2035 oproti roku 2026 při zachování dnešních kapacit (20 replikací Deferred Acceptance nad projekcí ČSÚ).", "Vysvětlení DA stres-testu")}</div>
+        <div class="kpi-label">DA stres-test 2035 (báze 2026)${tipIcon("Simulovaná procentní změna počtu přijatých v roce 2035 oproti roku 2026 při zachování dnešních kapacit (20 replikací Deferred Acceptance nad projekcí ČSÚ).", "Vysvětlení DA stres-testu")}</div>
         <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")}</div>
       </div>
       <div class="kpi-item">
@@ -780,10 +846,10 @@ function renderInspector(
     <details class="inspector-section" data-section="fields"${inspectorOpenState.fields ? " open" : ""}>
       <summary class="inspector-summary">
         <span class="inspector-summary-left">
-          <span>Nabízené obory (1. kolo 2026)</span>
-          ${tipIcon("Otevřené obory školy v 1. kole 2026. Kliknutím na modrý kód KKOV přepnete Mapu pozic škol na všechny školy s tímto oborem.", "Vysvětlení tabulky oborů")}
+          <span>Nabízené obory (${esc(yearLbl)} · 1. kolo)</span>
+          ${tipIcon("Otevřené obory školy v 1. kole zvoleného období. Kliknutím na modrý kód KKOV přepnete Mapu pozic škol na všechny školy s tímto oborem.", "Vysvětlení tabulky oborů")}
         </span>
-        <span class="inspector-count-pill">${fields.length}</span>
+        <span class="inspector-count-pill">${fmtNum(activeFields.length, 0)}</span>
       </summary>
       <div class="inspector-section-body">
         ${fieldsHtml}
@@ -793,9 +859,13 @@ function renderInspector(
     <details class="inspector-section" data-section="flows"${inspectorOpenState.flows ? " open" : ""}>
       <summary class="inspector-summary">
         <span class="inspector-summary-left">
-          <span>Příchozí a odchozí toky (${esc(periodLbl)})</span>
+          <span>Toky (${esc(periodLbl)})</span>
         </span>
-        <span class="inspector-count-pill">↓${topIn.length} / ↑${topOut.length}</span>
+        <span class="inspector-flow-counts" title="Celkový počet příchozích a odchozích hran nad prahem pro vybrané období">
+          <span class="flow-count-in">${fmtNum(totalInCount, 0)} příchozí</span>
+          <span class="flow-count-sep">·</span>
+          <span class="flow-count-out">${fmtNum(totalOutCount, 0)} odchozí</span>
+        </span>
       </summary>
       <div class="inspector-section-body">
         <div class="inspector-flow-sub">Nejsilnější příchozí toky (odkud uchazeči přicházejí)</div>
@@ -815,7 +885,7 @@ function renderInspector(
           <span>Top 3 skrytí konkurenti (GDS Node Similarity)</span>
           ${tipIcon("Školy s nejvyšší Jaccardovou podobností J (0 až 1) podle sdílených zdrojů a cílů přelivu uchazečů – často napříč různými zřizovateli.", "Vysvětlení skrytých konkurentů")}
         </span>
-        <span class="inspector-count-pill">${s.sim.length}</span>
+        <span class="inspector-count-pill">${fmtNum(s.sim.length, 0)}</span>
       </summary>
       <div class="inspector-section-body">
         <div class="rival-list">${rivalsHtml}</div>
