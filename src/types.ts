@@ -1,0 +1,187 @@
+export type LayerKey = "PRELIV_REALIZOVANY" | "PRELIV_PREFERENCE" | "PRELIV_VYSAVANI";
+export type YearKey = "2024" | "2025" | "2026";
+
+export interface SchoolRecord {
+  id: string;
+  n: string;
+  ob: string;
+  orp: string;
+  kk: string;
+  kn: string;
+  z: string;
+  typ: string;
+  sec: string;
+  arch: string;
+  kap: number;
+  prij: number;
+  dep: number;
+  ro: number;
+  ri: number;
+  po: number;
+  pi: number;
+  nsi: number;
+  jpz_a: number | null;
+  jpz_i: number | null;
+  jpz_o: number | null;
+  pr_p: number;
+  pr_s: number;
+  btw: number;
+  comm: number;
+  da30: number | null;
+  da35: number | null;
+  p2_35: number | null;
+  kdemo: number | null;
+  sr: number | null;
+  tl: number | null;
+  iret: number;
+  iprel: number;
+  n30: boolean;
+  lat: number | null;
+  lon: number | null;
+  curve: Record<string, number>;
+  sim: [string, number][];
+}
+
+export interface ExcessLiftRow {
+  src_redizo: string;
+  src_nazev: string;
+  src_kraj: string;
+  dst_redizo: string;
+  dst_nazev: string;
+  dst_kraj: string;
+  weight: number;
+  expected_w: number;
+  excess_lift: number;
+  dist_km: number;
+  avg_jpz: number | null;
+}
+
+export interface RegionalTrophicRow {
+  kraj_kod: string;
+  kraj_nazev: string;
+  l2_nodes: number;
+  l2_edges: number;
+  trophic_f0: number;
+  trophic_coherence: number;
+  reciprocity_pct: number;
+}
+
+export interface AdvancedBundle {
+  csu_cohorts_11_13_15: Record<
+    string,
+    {
+      "2026": number;
+      "2030": number;
+      "2035": number;
+      "2040": number;
+      chg_2026_2035_pct: number;
+      chg_2026_2040_pct: number;
+    }
+  >;
+  da_multi_cohort_2035: Record<
+    string,
+    {
+      n_applicants_2026: number;
+      base_admitted_2026: number;
+      da_total_chg_2035_pct: number;
+      da_p2plus_chg_2035_pct: number;
+      da_total_ci95_low?: number;
+      da_total_ci95_high?: number;
+    }
+  >;
+  gravity_null_model: {
+    n_edges: number;
+    r2: number;
+    beta_ln_dist1: number;
+    weighted_mean_dist_km: number;
+    weighted_median_dist_km: number;
+    cross_border_median_dist_km: number;
+    share_same_municipality_pct: number;
+    share_over_25km_pct: number;
+  };
+  top_15_excess_lift: ExcessLiftRow[];
+  hierarchy: {
+    l2_trophic_f0: number;
+    l2_trophic_coherence: number;
+    l1_trophic_coherence: number;
+    regional_trophic: RegionalTrophicRow[];
+  };
+  bootstrap_95_ci: {
+    l2_mean_abs_asymmetry: { point: number; ci95_low: number; ci95_high: number; n_pairs: number };
+    private_vs_public_p2plus_gap_pb: { point: number; ci95_low: number; ci95_high: number };
+    ethical_threshold_n30_schools_meeting: number;
+    ethical_threshold_n30_schools_below: number;
+  };
+}
+
+export interface KrajSummary {
+  kraj_kod: string;
+  kraj_nazev: string;
+  pocet_skol: number;
+  kapacita_2026: number;
+  prijati_2026: number;
+  podil_prijatych_p2plus_pct: number;
+  l1_mezikrajsky_export: number;
+  l1_mezikrajsky_import: number;
+  l1_podil_mezikraj_pct: number;
+  l2_mezikrajsky_export: number;
+  l2_mezikrajsky_import: number;
+  l2_cista_bilance: number;
+  l2_vnitrokrajsky: number;
+  csu_vek15_2026: number;
+  csu_vek15_2030: number;
+  csu_vek15_2035: number;
+  csu_zmena_2026_2035_pct: number;
+  da_zmena_prijatych_2035_pct: number;
+  da_zmena_p2plus_2035_pct: number;
+}
+
+export interface ArchetypeSummary {
+  archetyp: string;
+  pocet_skol: number;
+  prijati_2026_sim: number;
+  prum_zavislost_p2plus_pct: number;
+  prum_real_in_jpz: number;
+  da_zmena_2030_pct: number;
+  da_zmena_2035_pct: number;
+  da_zmena_p2plus_2035_pct: number;
+}
+
+export interface RegCurve {
+  years: number[];
+  csu_pct: number[];
+  da_tot_pct: number[];
+  da_p2_pct: number[];
+}
+
+export interface FlowItem {
+  s: string;
+  t: string;
+  w: number;
+  j: number | null;
+}
+
+export type EdgeTuple = [string, string, number, number | null];
+
+export interface AppData {
+  meta: {
+    generated_at: string;
+    total_applicants_2024_2026: number;
+    schools_count: number;
+    median_real_in_jpz: number;
+  };
+  advanced?: AdvancedBundle;
+  kraje: KrajSummary[];
+  archetypes: ArchetypeSummary[];
+  reg_curves: Record<string, RegCurve>;
+  nat_curves: {
+    years: number[];
+    stredni: number[];
+    nizka: number[];
+    vysoka: number[];
+  };
+  kraj_flows: Record<YearKey, FlowItem[]>;
+  kkov_flows: Record<YearKey, FlowItem[]>;
+  schools: SchoolRecord[];
+  edges: Record<YearKey, Record<LayerKey, EdgeTuple[]>>;
+}

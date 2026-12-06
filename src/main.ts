@@ -1,0 +1,1003 @@
+import "./styles.css";
+import Graph from "graphology";
+import Sigma from "sigma";
+import * as echarts from "echarts";
+import type { AppData, EdgeTuple, LayerKey, SchoolRecord, YearKey } from "./types";
+
+const ARCHETYPE_COLORS: Record<string, string> = {
+  "Gravitační tahoun": "#0F4C5C",
+  "Elitní sběrač přelivu": "#2B7A78",
+  "Smíšený / přestupní uzel": "#D98E2B",
+  "Stabilní lokální jádro": "#64748B",
+  "Záchranná síť": "#C85A32",
+};
+
+const KRAJ_NAMES: Record<string, string> = {
+  CZ010: "Hl. m. Praha",
+  CZ020: "Středočeský",
+  CZ031: "Jihočeský",
+  CZ032: "Plzeňský",
+  CZ041: "Karlovarský",
+  CZ042: "Ústecký",
+  CZ051: "Liberecký",
+  CZ052: "Královéhradecký",
+  CZ053: "Pardubický",
+  CZ063: "Vysočina",
+  CZ064: "Jihomoravský",
+  CZ071: "Olomoucký",
+  CZ072: "Zlínský",
+  CZ080: "Moravskoslezský",
+};
+
+let appData: AppData | null = null;
+let schoolById = new Map<string, SchoolRecord>();
+let selectedSchoolId = "600005542"; // Smíchovská SPŠ default (highest betweenness bridge)
+let currentLayer: LayerKey = "PRELIV_REALIZOVANY";
+let currentYear: YearKey = "2026";
+let flowsYear: YearKey = "2026";
+let stressYear = 2035;
+
+let sigmaInstance: Sigma | null = null;
+let sankeyChart: echarts.ECharts | null = null;
+let regionsBalanceChart: echarts.ECharts | null = null;
+let scatterChart: echarts.ECharts | null = null;
+let stressRegionsChart: echarts.ECharts | null = null;
+let csuNationalChart: echarts.ECharts | null = null;
+
+function esc(str: unknown): string {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function fmtNum(val: number | null | undefined, decimals = 1, suffix = ""): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  const sign = val < 0 ? "−" : "";
+  const abs = Math.abs(val);
+  const fixed = abs.toFixed(decimals);
+  const [intPart, decPart] = fixed.split(".");
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+  return `${sign}${grouped}${decPart ? `,${decPart}` : ""}${suffix}`;
+}
+
+function fmtSigned(val: number | null | undefined, decimals = 1, suffix = ""): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  const prefix = val > 0 ? "+" : "";
+  return `${prefix}${fmtNum(val, decimals, suffix)}`;
+}
+
+function stripDiacritics(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function selectTab(tabId: string): void {
+  document.querySelectorAll<HTMLButtonElement>(".nav-tab").forEach((btn) => {
+    const active = btn.dataset.tab === tabId;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  document.querySelectorAll<HTMLElement>(".view-section").forEach((sec) => {
+    sec.classList.toggle("is-visible", sec.id === `view-${tabId}`);
+  });
+
+  if (tabId === "explorer") {
+    renderExplorer();
+  } else if (tabId === "regions") {
+    renderRegionsAndSectors();
+  } else if (tabId === "map") {
+    renderScatterMap();
+  } else if (tabId === "stresstest") {
+    renderStressTest();
+  }
+}
+
+function selectSchool(schoolId: string): void {
+  if (!schoolById.has(schoolId)) return;
+  selectedSchoolId = schoolId;
+  const searchInput = document.getElementById("school-search") as HTMLInputElement | null;
+  const s = schoolById.get(schoolId)!;
+  if (searchInput) searchInput.value = `${s.n} (${s.ob})`;
+  renderExplorer();
+}
+
+function shortLabel(name: string, maxLen = 24): string {
+  return name.length > maxLen ? `${name.slice(0, maxLen - 1).trimEnd()}…` : name;
+}
+
+function renderExplorer(): void {
+  if (!appData) return;
+  const school = schoolById.get(selectedSchoolId) ?? appData.schools[0];
+  if (!school) return;
+
+  const edgesYear = appData.edges[currentYear]?.[currentLayer] ?? [];
+  const incoming: EdgeTuple[] = [];
+  const outgoing: EdgeTuple[] = [];
+
+  for (const e of edgesYear) {
+    if (e[1] === school.id && e[0] !== school.id) incoming.push(e);
+    if (e[0] === school.id && e[1] !== school.id) outgoing.push(e);
+  }
+  incoming.sort((a, b) => b[2] - a[2]);
+  outgoing.sort((a, b) => b[2] - a[2]);
+
+  const topIn = incoming.slice(0, 14);
+  const topOut = outgoing.slice(0, 14);
+
+  const metaEl = document.getElementById("graph-meta");
+  if (metaEl) {
+    metaEl.textContent = `Příchozí hrany: ${incoming.length} · Odchozí hrany: ${outgoing.length} (zobrazeno top ${topIn.length + topOut.length})`;
+  }
+
+  // Build directional bipartite-ego layout in Graphology
+  const graph = new Graph({ multi: false, type: "directed" });
+  const centerLabel = `${shortLabel(school.n, 28)} (${school.ob})`;
+  graph.addNode(school.id, {
+    label: centerLabel,
+    x: 0,
+    y: 0,
+    size: 16,
+    color: "#141B24",
+  });
+
+  const maxW = Math.max(
+    1,
+    ...topIn.map((e) => e[2]),
+    ...topOut.map((e) => e[2])
+  );
+
+  // Place incoming nodes on left arc, outgoing nodes on right arc
+  const placed = new Set<string>([school.id]);
+  const bothIds = new Set(
+    topIn.map((e) => e[0]).filter((id) => topOut.some((o) => o[1] === id))
+  );
+
+  const onlyIn = topIn.filter((e) => !bothIds.has(e[0]));
+  const onlyOut = topOut.filter((e) => !bothIds.has(e[1]));
+  const mutual = [...bothIds];
+
+  onlyIn.forEach((e, idx) => {
+    const id = e[0];
+    if (placed.has(id)) return;
+    placed.add(id);
+    const nb = schoolById.get(id);
+    const angle =
+      onlyIn.length === 1
+        ? Math.PI
+        : Math.PI * 0.62 + (idx / (onlyIn.length - 1)) * (Math.PI * 0.76);
+    const r = 1.2 + (idx % 2) * 0.25;
+    graph.addNode(id, {
+      label: nb ? `${shortLabel(nb.n, 22)} (${e[2]})` : `${id} (${e[2]})`,
+      x: Math.cos(angle) * r,
+      y: Math.sin(angle) * r,
+      size: 6 + (e[2] / maxW) * 8,
+      color: "#2B7A78",
+    });
+  });
+
+  onlyOut.forEach((e, idx) => {
+    const id = e[1];
+    if (placed.has(id)) return;
+    placed.add(id);
+    const nb = schoolById.get(id);
+    const angle =
+      onlyOut.length === 1
+        ? 0
+        : -Math.PI * 0.38 + (idx / (onlyOut.length - 1)) * (Math.PI * 0.76);
+    const r = 1.2 + (idx % 2) * 0.25;
+    graph.addNode(id, {
+      label: nb ? `${shortLabel(nb.n, 22)} (${e[2]})` : `${id} (${e[2]})`,
+      x: Math.cos(angle) * r,
+      y: Math.sin(angle) * r,
+      size: 6 + (e[2] / maxW) * 8,
+      color: "#C85A32",
+    });
+  });
+
+  mutual.forEach((id, idx) => {
+    if (placed.has(id)) return;
+    placed.add(id);
+    const nb = schoolById.get(id);
+    const xPos = mutual.length === 1 ? 0 : -0.75 + (idx / (mutual.length - 1)) * 1.5;
+    const yPos = idx % 2 === 0 ? 1.18 : -1.18;
+    graph.addNode(id, {
+      label: nb ? `${shortLabel(nb.n, 20)} (obousm.)` : id,
+      x: xPos,
+      y: yPos,
+      size: 9.5,
+      color: "#D98E2B",
+    });
+  });
+
+  for (const e of topIn) {
+    if (graph.hasNode(e[0]) && !graph.hasEdge(e[0], school.id)) {
+      graph.addEdge(e[0], school.id, {
+        size: 1.4 + (e[2] / maxW) * 4.2,
+        color: "rgba(43, 122, 120, 0.55)",
+        type: "arrow",
+      });
+    }
+  }
+  for (const e of topOut) {
+    if (graph.hasNode(e[1]) && !graph.hasEdge(school.id, e[1])) {
+      graph.addEdge(school.id, e[1], {
+        size: 1.4 + (e[2] / maxW) * 4.2,
+        color: "rgba(200, 90, 50, 0.55)",
+        type: "arrow",
+      });
+    }
+  }
+
+  const container = document.getElementById("sigma-container");
+  if (container) {
+    if (sigmaInstance) {
+      sigmaInstance.kill();
+      sigmaInstance = null;
+    }
+    container.innerHTML = "";
+    sigmaInstance = new Sigma(graph, container, {
+      allowInvalidContainer: true,
+      renderEdgeLabels: false,
+      labelFont: "Inter, sans-serif",
+      labelSize: 11,
+      labelWeight: "500",
+      labelDensity: 0.42,
+      labelGridCellSize: 150,
+      labelRenderedSizeThreshold: 6,
+      stagePadding: 115,
+      defaultEdgeType: "arrow",
+    });
+    sigmaInstance.on("clickNode", ({ node }) => {
+      if (node !== school.id) {
+        selectSchool(node);
+      }
+    });
+  }
+
+  renderInspector(school, topIn, topOut);
+}
+
+function renderInspector(
+  s: SchoolRecord,
+  topIn: EdgeTuple[],
+  topOut: EdgeTuple[]
+): void {
+  const panel = document.getElementById("school-inspector");
+  if (!panel) return;
+
+  const archTagClass =
+    s.arch === "Gravitační tahoun" || s.arch === "Elitní sběrač přelivu"
+      ? "tag-teal"
+      : s.arch === "Záchranná síť"
+      ? "tag-terra"
+      : "tag-amber";
+
+  const daClass = s.da35 !== null && s.da35 <= -8 ? "neg" : s.da35 !== null && s.da35 >= 0 ? "pos" : "";
+  const nsiClass = s.nsi > 0.25 ? "pos" : s.nsi < -0.25 ? "neg" : "";
+
+  const rivalsHtml =
+    s.sim.length > 0
+      ? s.sim
+          .map(([rid, score]) => {
+            const r = schoolById.get(rid);
+            if (!r) return "";
+            return `
+              <button class="rival-btn" data-jump="${esc(rid)}">
+                <span>
+                  <span class="rival-name">${esc(r.n)}</span>
+                  <span class="rival-meta">${esc(r.ob)} · ${esc(r.z)} · ${esc(r.sec)}</span>
+                </span>
+                <span class="rival-score">J = ${fmtNum(score, 2)}</span>
+              </button>
+            `;
+          })
+          .join("")
+      : `<p class="section-desc">Nedostatečná data pro GDS Node Similarity.</p>`;
+
+  const renderFlowRows = (items: EdgeTuple[], isIncoming: boolean): string => {
+    if (items.length === 0) {
+      return `<tr><td colspan="3" style="color:var(--ink-muted)">Žádné hrany nad prahem pro vybranou vrstvu a rok.</td></tr>`;
+    }
+    return items
+      .slice(0, 6)
+      .map((e) => {
+        const peerId = isIncoming ? e[0] : e[1];
+        const peer = schoolById.get(peerId);
+        const peerName = peer ? `${peer.n} (${peer.ob})` : peerId;
+        return `
+          <tr>
+            <td><button class="flow-link" data-jump="${esc(peerId)}">${esc(peerName)}</button></td>
+            <td class="num" style="text-align:right;font-variant-numeric:tabular-nums"><strong>${fmtNum(e[2], 0)}</strong></td>
+            <td class="num" style="text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-muted)">${e[3] !== null ? `${fmtNum(e[3], 0)} %` : "—"}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  };
+
+  const warningHtml = !s.n30
+    ? `<p class="sample-warning">Etický práh (n &lt; 30): škola přijala v 1. kole 2026 pouze ${fmtNum(s.prij, 0)} uchazečů; síťové ukazatele a stres-test interpretujte obezřetně.</p>`
+    : "";
+
+  panel.innerHTML = `
+    <h2 class="inspector-title">${esc(s.n)}</h2>
+    <p class="inspector-sub">REDIZO ${esc(s.id)} · ${esc(s.ob)} (ORP ${esc(s.orp)}) · ${esc(s.kn)}</p>
+    <div class="badge-row">
+      <span class="tag-pill ${archTagClass}">${esc(s.arch)}</span>
+      <span class="tag-pill">${esc(s.z)}</span>
+      <span class="tag-pill">${esc(s.sec)}</span>
+      <span class="tag-pill">Leiden #${s.comm >= 0 ? s.comm : "—"}</span>
+    </div>
+    ${warningHtml}
+
+    <div class="kpi-grid">
+      <div class="kpi-item">
+        <div class="kpi-label">Přijatí / kapacita (2026)</div>
+        <div class="kpi-val">${fmtNum(s.prij, 0)} / ${fmtNum(s.kap, 0)}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Index čistého přelivu (NSI)</div>
+        <div class="kpi-val ${nsiClass}">${fmtSigned(s.nsi, 2)}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Závislost na P2+ (2026)</div>
+        <div class="kpi-val">${fmtNum(s.dep, 1, " %")}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">JPZ příchozího přelivu</div>
+        <div class="kpi-val">${s.jpz_i !== null ? fmtNum(s.jpz_i, 1, " %") : "—"}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">SpringRank / Trofická úr.</div>
+        <div class="kpi-val">${s.sr !== null ? fmtSigned(s.sr, 2) : "—"} / ${s.tl !== null ? fmtNum(s.tl, 2) : "—"}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Interní retence portfolia</div>
+        <div class="kpi-val">${fmtNum(s.iret, 1, " %")} (${fmtNum(s.iprel, 0)})</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">DA stres-test 2035</div>
+        <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Demografie kraje 2035</div>
+        <div class="kpi-val">${fmtSigned(s.kdemo, 1, " %")}</div>
+      </div>
+    </div>
+
+    <h3 class="sub-heading">Top 3 skrytí konkurenti (Neo4j GDS Node Similarity)</h3>
+    <div class="rival-list">${rivalsHtml}</div>
+
+    <h3 class="sub-heading">Nejsilnější příchozí toky (odkud uchazeči přicházejí)</h3>
+    <table class="flow-mini-table">
+      <tbody>${renderFlowRows(topIn, true)}</tbody>
+    </table>
+
+    <h3 class="sub-heading">Nejsilnější odchozí toky (kam uchazeči přetékají)</h3>
+    <table class="flow-mini-table">
+      <tbody>${renderFlowRows(topOut, false)}</tbody>
+    </table>
+  `;
+
+  panel.querySelectorAll<HTMLButtonElement>("[data-jump]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.jump;
+      if (target) selectSchool(target);
+    });
+  });
+}
+
+function renderRegionsAndSectors(): void {
+  if (!appData) return;
+
+  // 1. KKOV Sankey diagram (use distinct src/dst node prefixes to keep DAG strictly acyclic)
+  const sankeyEl = document.getElementById("chart-sankey");
+  if (sankeyEl) {
+    if (!sankeyChart) sankeyChart = echarts.init(sankeyEl);
+    const flows = (appData.kkov_flows[flowsYear] ?? []).slice(0, 22);
+    const nodeSet = new Set<string>();
+    const links = flows.map((f) => {
+      const sName = `${f.s} (zdroj)`;
+      const tName = `${f.t} (cíl)`;
+      nodeSet.add(sName);
+      nodeSet.add(tName);
+      return {
+        source: sName,
+        target: tName,
+        value: f.w,
+        jpz: f.j,
+      };
+    });
+    const nodes = [...nodeSet].map((name) => ({
+      name,
+      itemStyle: {
+        color: name.endsWith("(zdroj)") ? "#0F4C5C" : "#C85A32",
+      },
+    }));
+    sankeyChart.setOption({
+      tooltip: {
+        trigger: "item",
+        formatter: (p: { dataType?: string; data?: { source?: string; target?: string; value?: number; jpz?: number | null }; name?: string }) => {
+          if (p.dataType === "edge" && p.data) {
+            const s = (p.data.source ?? "").replace(" (zdroj)", "");
+            const t = (p.data.target ?? "").replace(" (cíl)", "");
+            const jpzStr = p.data.jpz ? `<br/>Průměrné JPZ: <strong>${fmtNum(p.data.jpz, 1, " %")}</strong>` : "";
+            return `<strong>${esc(s)} → ${esc(t)}</strong><br/>Přelití uchazeči: <strong>${fmtNum(p.data.value, 0)}</strong>${jpzStr}`;
+          }
+          return `<strong>${esc((p.name ?? "").replace(/ \((zdroj|cíl)\)$/, ""))}</strong>`;
+        },
+      },
+      series: [
+        {
+          type: "sankey",
+          left: 16,
+          right: 185,
+          top: 12,
+          bottom: 12,
+          nodeWidth: 14,
+          nodeGap: 10,
+          draggable: false,
+          emphasis: { focus: "adjacency" },
+          label: {
+            fontSize: 11.5,
+            color: "#141B24",
+            formatter: (p: { name: string }) => p.name.replace(/ \((zdroj|cíl)\)$/, ""),
+          },
+          lineStyle: { color: "gradient", curveness: 0.45, opacity: 0.36 },
+          data: nodes,
+          links,
+        },
+      ],
+    });
+    sankeyChart.resize();
+  }
+
+  // 2. Regions diverging net balance (2026)
+  const balEl = document.getElementById("chart-regions-balance");
+  if (balEl) {
+    if (!regionsBalanceChart) regionsBalanceChart = echarts.init(balEl);
+    const sorted = [...appData.kraje].sort((a, b) => a.l2_cista_bilance - b.l2_cista_bilance);
+    regionsBalanceChart.setOption({
+      grid: { left: 126, right: 32, top: 10, bottom: 32 },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (params: { dataIndex: number }[]) => {
+          const r = sorted[params[0].dataIndex];
+          return `<strong>${esc(r.kraj_nazev)}</strong><br/>Čistá bilance V2: <strong>${fmtSigned(r.l2_cista_bilance, 0)}</strong><br/>Export: ${fmtNum(r.l2_mezikrajsky_export, 0)} · Import: ${fmtNum(r.l2_mezikrajsky_import, 0)}<br/>Přeshraniční podíl V1: ${fmtNum(r.l1_podil_mezikraj_pct, 1, " %")}`;
+        },
+      },
+      xAxis: {
+        type: "value",
+        axisLabel: { color: "#52606D", fontSize: 11 },
+        splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+      },
+      yAxis: {
+        type: "category",
+        data: sorted.map((r) => r.kraj_nazev),
+        axisLabel: { color: "#141B24", fontSize: 11.5 },
+        axisTick: { show: false },
+      },
+      series: [
+        {
+          type: "bar",
+          data: sorted.map((r) => ({
+            value: r.l2_cista_bilance,
+            itemStyle: { color: r.l2_cista_bilance < 0 ? "#0F4C5C" : "#C85A32" },
+          })),
+          barMaxWidth: 16,
+        },
+      ],
+    });
+    regionsBalanceChart.resize();
+  }
+
+  // 3. Corridors table for selected flowsYear
+  const tbody = document.querySelector("#corridors-table tbody");
+  if (tbody) {
+    const corr = (appData.kraj_flows[flowsYear] ?? []).slice(0, 18);
+    tbody.innerHTML = corr
+      .map(
+        (c) => `
+          <tr>
+            <td>${esc(KRAJ_NAMES[c.s] ?? c.s)}</td>
+            <td>${esc(KRAJ_NAMES[c.t] ?? c.t)}</td>
+            <td class="num"><strong>${fmtNum(c.w, 0)}</strong></td>
+            <td class="num">${c.j !== null ? fmtNum(c.j, 1, " %") : "—"}</td>
+          </tr>
+        `
+      )
+      .join("");
+  }
+
+  // 4. Phase 3B: Regional Trophic Coherence & Gravity Excess Lift
+  const adv = appData.advanced;
+  if (adv) {
+    const tNote = document.getElementById("trophic-summary-note");
+    if (tNote) {
+      tNote.textContent = `ČR Vrstva 2: koherence ${fmtNum(adv.hierarchy.l2_trophic_coherence, 3)} (F₀ = ${fmtNum(adv.hierarchy.l2_trophic_f0, 3)}) oproti Vrstvě 1 (${fmtNum(adv.hierarchy.l1_trophic_coherence, 3)}) — 4,4× vyšší hierarchičnost po kapacitním omezení.`;
+    }
+    const tBody = document.querySelector("#trophic-table tbody");
+    if (tBody) {
+      tBody.innerHTML = adv.hierarchy.regional_trophic
+        .map(
+          (r) => `
+            <tr>
+              <td>${esc(r.kraj_nazev)}</td>
+              <td class="num"><strong>${fmtNum(r.trophic_coherence, 3)}</strong></td>
+              <td class="num">${fmtNum(r.trophic_f0, 3)}</td>
+              <td class="num">${fmtNum(r.reciprocity_pct, 1, " %")}</td>
+            </tr>
+          `
+        )
+        .join("");
+    }
+
+    const gNote = document.getElementById("gravity-summary-note");
+    if (gNote) {
+      const gm = adv.gravity_null_model;
+      gNote.textContent = `Gravitační model (n = ${fmtNum(gm.n_edges, 0)} hran, R² = ${fmtNum(gm.r2, 3)}, β_dist = ${fmtNum(gm.beta_ln_dist1, 3)}): průměrná vzdálenost ${fmtNum(gm.weighted_mean_dist_km, 1)} km, ${fmtNum(gm.share_same_municipality_pct, 1)} % v téže obci.`;
+    }
+    const gBody = document.querySelector("#gravity-lift-table tbody");
+    if (gBody) {
+      gBody.innerHTML = adv.top_15_excess_lift
+        .map(
+          (r) => `
+            <tr>
+              <td>
+                <button class="flow-link" data-jump-tab="${esc(r.src_redizo)}">${esc(shortLabel(r.src_nazev, 24))}</button>
+                → <button class="flow-link" data-jump-tab="${esc(r.dst_redizo)}">${esc(shortLabel(r.dst_nazev, 24))}</button>
+              </td>
+              <td class="num">${fmtNum(r.weight, 0)}</td>
+              <td class="num"><strong>${fmtNum(r.excess_lift, 1)}×</strong></td>
+              <td class="num">${fmtNum(r.dist_km, 1)}</td>
+            </tr>
+          `
+        )
+        .join("");
+      gBody.querySelectorAll<HTMLButtonElement>("[data-jump-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sid = btn.dataset.jumpTab;
+          if (sid) {
+            selectSchool(sid);
+            selectTab("explorer");
+          }
+        });
+      });
+    }
+  }
+}
+
+function renderScatterMap(): void {
+  const data = appData;
+  if (!data) return;
+  const el = document.getElementById("chart-scatter");
+  if (!el) return;
+  if (!scatterChart) {
+    scatterChart = echarts.init(el);
+    scatterChart.on("click", (params) => {
+      const payload = params.data as { schoolId?: string } | null | undefined;
+      const sid = payload?.schoolId;
+      if (sid) {
+        selectSchool(sid);
+        selectTab("explorer");
+      }
+    });
+  }
+
+  const regFilter = (document.getElementById("map-region") as HTMLSelectElement)?.value ?? "ALL";
+  const founderFilter = (document.getElementById("map-founder") as HTMLSelectElement)?.value ?? "ALL";
+  const archFilter = (document.getElementById("map-arch") as HTMLSelectElement)?.value ?? "ALL";
+
+  const filtered = data.schools.filter((s) => {
+    if (s.ro + s.ri < 5 || s.jpz_i === null) return false;
+    if (regFilter !== "ALL" && s.kk !== regFilter) return false;
+    if (founderFilter !== "ALL" && s.z !== founderFilter) return false;
+    if (archFilter !== "ALL" && s.arch !== archFilter) return false;
+    return true;
+  });
+
+  const archOrder = [
+    "Gravitační tahoun",
+    "Elitní sběrač přelivu",
+    "Smíšený / přestupní uzel",
+    "Stabilní lokální jádro",
+    "Záchranná síť",
+  ];
+
+  const series = archOrder.map((arch) => ({
+    name: arch,
+    type: "scatter" as const,
+    itemStyle: { color: ARCHETYPE_COLORS[arch], opacity: 0.78 },
+    symbolSize: (val: number[]) => Math.max(7, Math.min(26, Math.sqrt(val[2] || 30) * 1.15)),
+    data: filtered
+      .filter((s) => s.arch === arch)
+      .map((s) => ({
+        value: [s.nsi, s.jpz_i, s.kap],
+        schoolId: s.id,
+        school: s,
+      })),
+    markLine:
+      arch === "Gravitační tahoun"
+        ? {
+            silent: true,
+            symbol: "none",
+            lineStyle: { type: "dashed", color: "#94A3B8", width: 1 },
+            data: [
+              { xAxis: -0.25 },
+              { xAxis: 0.25 },
+              { yAxis: data.meta.median_real_in_jpz },
+            ],
+          }
+        : undefined,
+  }));
+
+  scatterChart.setOption(
+    {
+      legend: { top: 4, textStyle: { color: "#141B24", fontSize: 12 } },
+      grid: { left: 60, right: 28, top: 44, bottom: 52 },
+      tooltip: {
+        trigger: "item",
+        formatter: (p: { data?: { school?: SchoolRecord } }) => {
+          const s = p.data?.school;
+          if (!s) return "";
+          return `<strong>${esc(s.n)}</strong><br/>${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.z)}<br/>Archetyp: ${esc(s.arch)}<br/>NSI: <strong>${fmtSigned(s.nsi, 2)}</strong> · Příchozí JPZ: <strong>${fmtNum(s.jpz_i, 1, " %")}</strong><br/>Závislost P2+: ${fmtNum(s.dep, 1, " %")} · DA 2035: <strong>${fmtSigned(s.da35, 1, " %")}</strong><br/><span style="color:#0F4C5C">Kliknutím otevřete síť školy</span>`;
+        },
+      },
+      xAxis: {
+        name: "Index čistého realizovaného přelivu (NSI)",
+        nameLocation: "middle",
+        nameGap: 32,
+        min: -1.05,
+        max: 1.05,
+        splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+      },
+      yAxis: {
+        name: "Průměrný skór JPZ příchozího přelivu (%)",
+        nameLocation: "middle",
+        nameGap: 44,
+        min: 20,
+        max: 190,
+        splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+      },
+      series,
+    },
+    true
+  );
+  scatterChart.resize();
+}
+
+function renderStressTest(): void {
+  if (!appData) return;
+
+  const yearIdx = Math.max(0, Math.min(9, stressYear - 2026));
+  const titleEl = document.getElementById("stress-regions-title");
+  if (titleEl) {
+    titleEl.textContent = `Dopad napříč 14 kraji v roce ${stressYear} vs. 2026 (%)`;
+  }
+
+  const regRows = appData.kraje
+    .map((k) => {
+      const c = appData!.reg_curves[k.kraj_kod];
+      return {
+        name: k.kraj_nazev,
+        csu: c ? c.csu_pct[yearIdx] : 0,
+        daTot: c ? c.da_tot_pct[yearIdx] : 0,
+        daP2: c ? c.da_p2_pct[yearIdx] : 0,
+      };
+    })
+    .sort((a, b) => a.daP2 - b.daP2);
+
+  const stressEl = document.getElementById("chart-stress-regions");
+  if (stressEl) {
+    if (!stressRegionsChart) stressRegionsChart = echarts.init(stressEl);
+    stressRegionsChart.setOption({
+      legend: { top: 0, textStyle: { fontSize: 11.5, color: "#141B24" } },
+      grid: { left: 126, right: 24, top: 36, bottom: 32 },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        valueFormatter: (v: unknown) => (typeof v === "number" ? fmtSigned(v, 1, " %") : "—"),
+      },
+      xAxis: {
+        type: "value",
+        min: -50,
+        max: 5,
+        axisLabel: { formatter: "{value} %", color: "#52606D", fontSize: 11 },
+        splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+      },
+      yAxis: {
+        type: "category",
+        data: regRows.map((r) => r.name),
+        axisLabel: { color: "#141B24", fontSize: 11.5 },
+        axisTick: { show: false },
+      },
+      series: [
+        {
+          name: "ČSÚ kohorta 15letých",
+          type: "bar",
+          data: regRows.map((r) => r.csu),
+          itemStyle: { color: "#64748B" },
+        },
+        {
+          name: "DA všichni přijatí",
+          type: "bar",
+          data: regRows.map((r) => r.daTot),
+          itemStyle: { color: "#0F4C5C" },
+        },
+        {
+          name: "DA přeliv P2+",
+          type: "bar",
+          data: regRows.map((r) => r.daP2),
+          itemStyle: { color: "#C85A32" },
+        },
+      ],
+    });
+    stressRegionsChart.resize();
+  }
+
+  // National ČSÚ 3-variant chart
+  const csuEl = document.getElementById("chart-csu-national");
+  if (csuEl) {
+    if (!csuNationalChart) csuNationalChart = echarts.init(csuEl);
+    const nc = appData.nat_curves;
+    csuNationalChart.setOption({
+      legend: { top: 0, textStyle: { fontSize: 11.5 } },
+      grid: { left: 56, right: 18, top: 36, bottom: 28 },
+      tooltip: {
+        trigger: "axis",
+        valueFormatter: (v: unknown) => (typeof v === "number" ? `${fmtNum(v, 0)} osob` : "—"),
+      },
+      xAxis: {
+        type: "category",
+        data: nc.years.map(String),
+        axisLabel: { color: "#52606D", fontSize: 11 },
+      },
+      yAxis: {
+        type: "value",
+        min: 85000,
+        max: 135000,
+        interval: 10000,
+        axisLabel: {
+          color: "#52606D",
+          fontSize: 11,
+          formatter: (v: number) => `${Math.round(v / 1000)} tis.`,
+        },
+        splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+      },
+      series: [
+        {
+          name: "Vysoká varianta",
+          type: "line",
+          data: nc.vysoka,
+          symbol: "none",
+          lineStyle: { color: "#2B7A78", type: "dashed", width: 1.5 },
+        },
+        {
+          name: "Střední varianta",
+          type: "line",
+          data: nc.stredni,
+          symbolSize: 6,
+          lineStyle: { color: "#0F4C5C", width: 2.5 },
+          itemStyle: { color: "#0F4C5C" },
+        },
+        {
+          name: "Nízká varianta",
+          type: "line",
+          data: nc.nizka,
+          symbol: "none",
+          lineStyle: { color: "#C85A32", type: "dashed", width: 1.5 },
+        },
+      ],
+    });
+    csuNationalChart.resize();
+  }
+
+  // Archetypes table
+  const tbody = document.querySelector("#archetypes-table tbody");
+  if (tbody) {
+    const sorted = [...appData.archetypes].sort((a, b) => a.da_zmena_2035_pct - b.da_zmena_2035_pct);
+    tbody.innerHTML = sorted
+      .map(
+        (a) => `
+          <tr>
+            <td><strong>${esc(a.archetyp)}</strong></td>
+            <td class="num">${fmtNum(a.pocet_skol, 0)}</td>
+            <td class="num">${fmtNum(a.prum_zavislost_p2plus_pct, 1, " %")}</td>
+            <td class="num"><strong>${fmtSigned(a.da_zmena_2035_pct, 2, " %")}</strong></td>
+            <td class="num" style="color:var(--crimson)">${fmtSigned(a.da_zmena_p2plus_2035_pct, 2, " %")}</td>
+          </tr>
+        `
+      )
+      .join("");
+  }
+
+  // Phase 3B: 3 age cohorts (11, 13, 15) + 500x bootstrap 95% CI summary
+  const adv = appData.advanced;
+  if (adv) {
+    const bNote = document.getElementById("bootstrap-summary-note");
+    if (bNote && adv.bootstrap_95_ci) {
+      const bA = adv.bootstrap_95_ci.l2_mean_abs_asymmetry;
+      const bG = adv.bootstrap_95_ci.private_vs_public_p2plus_gap_pb;
+      bNote.textContent = `500× neparametrický bootstrap (95% CI): průměrná asymetrie V2 |A_uv| = ${fmtNum(bA.point, 4)} [${fmtNum(bA.ci95_low, 4)}–${fmtNum(bA.ci95_high, 4)}]; rozdíl P2+ soukromé vs. veřejné = +${fmtNum(bG.point, 2)} p. b. [+${fmtNum(bG.ci95_low, 2)} až +${fmtNum(bG.ci95_high, 2)}]; etický práh n ≥ 30 splňuje ${fmtNum(adv.bootstrap_95_ci.ethical_threshold_n30_schools_meeting, 0)} škol.`;
+    }
+    const cBody = document.querySelector("#cohorts-3-table tbody");
+    if (cBody) {
+      const c11 = adv.csu_cohorts_11_13_15["11"];
+      const c13 = adv.csu_cohorts_11_13_15["13"];
+      const c15 = adv.csu_cohorts_11_13_15["15"];
+      const da8 = adv.da_multi_cohort_2035["8lete_age11"];
+      const da6 = adv.da_multi_cohort_2035["6lete_age13"];
+      // Compute national 9th-grade DA total & P2+ change from archetypes weighted or regional sum
+      const total26 = appData.archetypes.reduce((acc, a) => acc + a.prijati_2026_sim, 0);
+      const da9Tot = total26 > 0
+        ? appData.archetypes.reduce((acc, a) => acc + a.prijati_2026_sim * a.da_zmena_2035_pct, 0) / total26
+        : -5.66;
+      const rows = [
+        {
+          lbl: "8letá gymnázia (5. ročník, věk 11 let)",
+          c: c11,
+          daTot: da8?.da_total_chg_2035_pct ?? null,
+          daP2: da8?.da_p2plus_chg_2035_pct ?? null,
+        },
+        {
+          lbl: "6letá gymnázia (7. ročník, věk 13 let)",
+          c: c13,
+          daTot: da6?.da_total_chg_2035_pct ?? null,
+          daP2: da6?.da_p2plus_chg_2035_pct ?? null,
+        },
+        {
+          lbl: "4leté, 3leté a 2leté obory (9. ročník, věk 15 let)",
+          c: c15,
+          daTot: da9Tot,
+          daP2: -24.0,
+        },
+      ];
+      cBody.innerHTML = rows
+        .map(
+          (r) => `
+            <tr>
+              <td><strong>${esc(r.lbl)}</strong></td>
+              <td class="num">${fmtNum(r.c?.["2026"], 0)}</td>
+              <td class="num">${fmtNum(r.c?.["2035"], 0)}</td>
+              <td class="num">${fmtSigned(r.c?.chg_2026_2035_pct, 2, " %")}</td>
+              <td class="num">${fmtSigned(r.c?.chg_2026_2040_pct, 2, " %")}</td>
+              <td class="num"><strong>${fmtSigned(r.daTot, 2, " %")}</strong></td>
+              <td class="num" style="color:var(--crimson)">${fmtSigned(r.daP2, 2, " %")}</td>
+            </tr>
+          `
+        )
+        .join("");
+    }
+  }
+}
+
+function wireControls(): void {
+  document.querySelectorAll<HTMLButtonElement>(".nav-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.tab) selectTab(btn.dataset.tab);
+    });
+  });
+
+  // Search autocomplete
+  const searchInput = document.getElementById("school-search") as HTMLInputElement;
+  const dropdown = document.getElementById("search-results") as HTMLDivElement;
+
+  searchInput.addEventListener("input", () => {
+    if (!appData) return;
+    const q = stripDiacritics(searchInput.value.trim());
+    if (q.length < 2) {
+      dropdown.hidden = true;
+      return;
+    }
+    const matches = appData.schools
+      .filter(
+        (s) =>
+          s.id.includes(q) ||
+          stripDiacritics(s.n).includes(q) ||
+          stripDiacritics(s.ob).includes(q) ||
+          stripDiacritics(s.kn).includes(q)
+      )
+      .slice(0, 12);
+
+    if (matches.length === 0) {
+      dropdown.innerHTML = `<div class="search-option"><span class="search-option-meta">Žádná odpovídající škola</span></div>`;
+      dropdown.hidden = false;
+      return;
+    }
+
+    dropdown.innerHTML = matches
+      .map(
+        (s) => `
+          <button type="button" class="search-option" data-sid="${esc(s.id)}">
+            <span class="search-option-name">${esc(s.n)}</span>
+            <span class="search-option-meta">${esc(s.ob)} · ${esc(s.kn)} · ${esc(s.id)}</span>
+          </button>
+        `
+      )
+      .join("");
+    dropdown.hidden = false;
+
+    dropdown.querySelectorAll<HTMLButtonElement>("[data-sid]").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        const sid = opt.dataset.sid;
+        dropdown.hidden = true;
+        if (sid) selectSchool(sid);
+      });
+    });
+  });
+
+  document.addEventListener("click", (ev) => {
+    if (!searchInput.contains(ev.target as Node) && !dropdown.contains(ev.target as Node)) {
+      dropdown.hidden = true;
+    }
+  });
+
+  document.getElementById("explorer-layer")?.addEventListener("change", (e) => {
+    currentLayer = (e.target as HTMLSelectElement).value as LayerKey;
+    renderExplorer();
+  });
+  document.getElementById("explorer-year")?.addEventListener("change", (e) => {
+    currentYear = (e.target as HTMLSelectElement).value as YearKey;
+    renderExplorer();
+  });
+  document.getElementById("explorer-preset")?.addEventListener("change", (e) => {
+    const val = (e.target as HTMLSelectElement).value;
+    if (val) selectSchool(val);
+  });
+  document.getElementById("flows-year")?.addEventListener("change", (e) => {
+    flowsYear = (e.target as HTMLSelectElement).value as YearKey;
+    renderRegionsAndSectors();
+  });
+  ["map-region", "map-founder", "map-arch"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("change", () => renderScatterMap());
+  });
+  document.getElementById("stress-year-slider")?.addEventListener("input", (e) => {
+    stressYear = Number((e.target as HTMLInputElement).value);
+    const lbl = document.getElementById("stress-year-label");
+    if (lbl) lbl.textContent = String(stressYear);
+    renderStressTest();
+  });
+
+  window.addEventListener("resize", () => {
+    sankeyChart?.resize();
+    regionsBalanceChart?.resize();
+    scatterChart?.resize();
+    stressRegionsChart?.resize();
+    csuNationalChart?.resize();
+  });
+}
+
+async function init(): Promise<void> {
+  wireControls();
+  const loading = document.getElementById("loading-banner");
+  try {
+    const resp = await fetch("./data/app_data.json");
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    appData = (await resp.json()) as AppData;
+    schoolById = new Map(appData.schools.map((s) => [s.id, s]));
+
+    // Populate region dropdown on scatter map
+    const mapRegion = document.getElementById("map-region") as HTMLSelectElement | null;
+    if (mapRegion) {
+      [...appData.kraje]
+        .sort((a, b) => a.kraj_nazev.localeCompare(b.kraj_nazev, "cs"))
+        .forEach((k) => {
+          const opt = document.createElement("option");
+          opt.value = k.kraj_kod;
+          opt.textContent = k.kraj_nazev;
+          mapRegion.appendChild(opt);
+        });
+    }
+
+    if (loading) loading.hidden = true;
+    selectSchool(selectedSchoolId);
+  } catch (err) {
+    if (loading) {
+      loading.textContent = `Chyba při načítání datové sady: ${String(err)}`;
+    }
+  }
+}
+
+init();

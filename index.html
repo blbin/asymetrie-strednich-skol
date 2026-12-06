@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Konkurenční asymetrie středních škol ČR (2024–2035)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <header class="site-header">
+        <div class="header-inner">
+          <div class="brand-block">
+            <h1 class="site-title">Konkurenční asymetrie středních škol v ČR</h1>
+            <p class="site-subtitle">
+              Síťová analýza 511 557 uchazečů (CERMAT DiPSy 2024–2026), Neo4j GDS a demografický stres-test ČSÚ do roku 2035
+            </p>
+          </div>
+          <nav class="primary-nav" role="tablist" aria-label="Sekce aplikace">
+            <button class="nav-tab is-active" data-tab="explorer" role="tab" aria-selected="true">
+              Průzkumník školy
+            </button>
+            <button class="nav-tab" data-tab="regions" role="tab" aria-selected="false">
+              Kraje a obory
+            </button>
+            <button class="nav-tab" data-tab="map" role="tab" aria-selected="false">
+              Mapa pozic škol
+            </button>
+            <button class="nav-tab" data-tab="stresstest" role="tab" aria-selected="false">
+              Stres-test 2026–2035 &amp; Data
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      <main class="main-shell">
+        <div id="loading-banner" class="loading-banner">Načítání celorepublikové sítě 1 361 škol…</div>
+
+        <!-- TAB 1: SCHOOL EGO-NETWORK EXPLORER (SIGMA.JS) -->
+        <section id="view-explorer" class="view-section is-visible" aria-label="Průzkumník školy">
+          <div class="controls-strip">
+            <div class="search-wrap">
+              <label for="school-search" class="field-label">Vyhledat školu (název, obec nebo REDIZO)</label>
+              <div class="search-box">
+                <input
+                  id="school-search"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="Např. Gymnázium Jana Keplera, Smíchovská, Brno, 600004775…"
+                />
+                <div id="search-results" class="search-dropdown" hidden></div>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label for="explorer-layer" class="field-label">Vrstva multiplexního grafu</label>
+              <select id="explorer-layer">
+                <option value="PRELIV_REALIZOVANY" selected>Vrstva 2: Realizovaný kapacitní přeliv</option>
+                <option value="PRELIV_PREFERENCE">Vrstva 1: Deklarované preference</option>
+                <option value="PRELIV_VYSAVANI">Vrstva 3: Konkurenční vysávání</option>
+              </select>
+            </div>
+
+            <div class="control-group control-narrow">
+              <label for="explorer-year" class="field-label">Ročník (1. kolo)</label>
+              <select id="explorer-year">
+                <option value="2026" selected>2026</option>
+                <option value="2025">2025</option>
+                <option value="2024">2024</option>
+              </select>
+            </div>
+
+            <div class="control-group">
+              <label for="explorer-preset" class="field-label">Případové studie z reportu</label>
+              <select id="explorer-preset">
+                <option value="">— Vybrat příklad —</option>
+                <option value="600005542">Smíchovská SPŠ (Praha, most #1)</option>
+                <option value="600005691">Gymnázium Jana Keplera (Praha, tahoun)</option>
+                <option value="600013626">Gymnázium Matyáše Lercha (Brno, pull #1)</option>
+                <option value="600004775">OA Vinohradská (Praha, elitní sběrač)</option>
+                <option value="600006565">SPŠ a G Na Třebešíně (Praha, −15,2 %)</option>
+                <option value="600005267">Klasické g. Modřany (soukr., P2+ 70 %)</option>
+                <option value="600011429">SŠ obchodu a řemesel (Ústí n. L., záchr. síť)</option>
+                <option value="600009301">SŠ logistická Dalovice (KV, −22,3 %)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="explorer-grid">
+            <div class="graph-stage">
+              <div class="stage-bar">
+                <div class="stage-legend">
+                  <span class="legend-item"><i class="dot dot-in"></i> Příchozí zdroje (odkud uchazeči přicházejí)</span>
+                  <span class="legend-item"><i class="dot dot-center"></i> Vybraná škola</span>
+                  <span class="legend-item"><i class="dot dot-out"></i> Odchozí cíle (kam uchazeči přetékají)</span>
+                </div>
+                <span id="graph-meta" class="meta-mono"></span>
+              </div>
+              <div id="sigma-container" class="sigma-canvas" role="img" aria-label="Interaktivní síťový graf vybrané školy"></div>
+              <p class="stage-hint">
+                Kliknutím na libovolný sousední uzel v grafu se přepnete na jeho síť. Kolečkem myši lze graf přibližovat.
+              </p>
+            </div>
+
+            <aside class="inspector-panel" id="school-inspector">
+              <!-- Populated dynamically -->
+            </aside>
+          </div>
+        </section>
+
+        <!-- TAB 2: REGIONS & KKOV SECTORS -->
+        <section id="view-regions" class="view-section" aria-label="Kraje a obory">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-heading">Mezioborová kaskáda (KKOV) a mezikrajské koridory</h2>
+              <p class="section-desc">
+                Přepínáním ročníku 2024–2026 lze sledovat stabilitu směrů realizovaného kapacitního přelivu (Vrstva 2) napříč ČR.
+              </p>
+            </div>
+            <div class="control-group control-narrow">
+              <label for="flows-year" class="field-label">Ročník toků</label>
+              <select id="flows-year">
+                <option value="2026" selected>2026</option>
+                <option value="2025">2025</option>
+                <option value="2024">2024</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="panel-block">
+            <h3 class="block-title">Mezioborový Sankey diagram realizovaného přelivu (Top 22 toků, Vrstva 2)</h3>
+            <div id="chart-sankey" class="chart-tall"></div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="panel-block">
+              <h3 class="block-title">Čistá mezikrajská bilance všech 14 krajů (2026, 1. kolo)</h3>
+              <div id="chart-regions-balance" class="chart-medium"></div>
+            </div>
+            <div class="panel-block">
+              <h3 class="block-title">Nejsilnější mezikrajské koridory (Vrstva 2)</h3>
+              <div class="table-scroll">
+                <table class="data-table" id="corridors-table">
+                  <thead>
+                    <tr>
+                      <th>Zdrojový kraj</th>
+                      <th>Cílový kraj</th>
+                      <th class="num">Uchazeči</th>
+                      <th class="num">Prům. JPZ</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="panel-block">
+              <h3 class="block-title">Směrová hierarchie a trofická koherence 14 krajů (1 − F₀)</h3>
+              <p class="section-desc" id="trophic-summary-note"></p>
+              <div class="table-scroll mt-sm">
+                <table class="data-table" id="trophic-table">
+                  <thead>
+                    <tr>
+                      <th>Kraj</th>
+                      <th class="num">Koherence (1−F₀)</th>
+                      <th class="num">Inkoherence F₀</th>
+                      <th class="num">Reciprocita</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="panel-block">
+              <h3 class="block-title">Top 15 gravitačních odchylek (Excess Spillover Lift nad GPS)</h3>
+              <p class="section-desc" id="gravity-summary-note"></p>
+              <div class="table-scroll mt-sm">
+                <table class="data-table" id="gravity-lift-table">
+                  <thead>
+                    <tr>
+                      <th>Zdrojová → cílová škola</th>
+                      <th class="num">Skut.</th>
+                      <th class="num">Lift</th>
+                      <th class="num">GPS km</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: SCHOOL POSITIONING SCATTER MAP -->
+        <section id="view-map" class="view-section" aria-label="Mapa pozic škol">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-heading">Empirická typologie všech škol ČR (NSI × kvalita přelivu JPZ)</h2>
+              <p class="section-desc">
+                Kliknutím na libovolnou školu v grafu se okamžitě otevře její detailní síť v Průzkumníku školy.
+              </p>
+            </div>
+            <div class="filter-inline">
+              <div class="control-group">
+                <label for="map-region" class="field-label">Kraj</label>
+                <select id="map-region">
+                  <option value="ALL">Všech 14 krajů ČR</option>
+                </select>
+              </div>
+              <div class="control-group">
+                <label for="map-founder" class="field-label">Zřizovatel</label>
+                <select id="map-founder">
+                  <option value="ALL">Všichni zřizovatelé</option>
+                  <option value="Veřejný">Veřejný</option>
+                  <option value="Soukromý">Soukromý</option>
+                  <option value="Církevní">Církevní</option>
+                </select>
+              </div>
+              <div class="control-group">
+                <label for="map-arch" class="field-label">Archetyp</label>
+                <select id="map-arch">
+                  <option value="ALL">Všech 5 archetypů</option>
+                  <option value="Gravitační tahoun">Gravitační tahoun</option>
+                  <option value="Elitní sběrač přelivu">Elitní sběrač přelivu</option>
+                  <option value="Smíšený / přestupní uzel">Smíšený / přestupní uzel</option>
+                  <option value="Stabilní lokální jádro">Stabilní lokální jádro</option>
+                  <option value="Záchranná síť">Záchranná síť</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-block">
+            <div id="chart-scatter" class="chart-xl"></div>
+          </div>
+        </section>
+
+        <!-- TAB 4: DEMOGRAPHIC STRESS-TEST 2026-2035 & OPEN DATA DOWNLOADS -->
+        <section id="view-stresstest" class="view-section" aria-label="Stres-test a otevřená data">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-heading">Nelineární demografický stres-test 2026–2035 (simulace DA × ČSÚ)</h2>
+              <p class="section-desc">
+                Posuvníkem vyberte cílový rok projekce a porovnejte lineární pokles kohorty 15letých ČSÚ se skutečným vysycháním přelivu z P2+.
+              </p>
+            </div>
+            <div class="slider-wrap">
+              <label for="stress-year-slider" class="field-label">
+                Cílový rok simulace: <strong id="stress-year-label" class="mono-accent">2035</strong>
+              </label>
+              <input id="stress-year-slider" type="range" min="2026" max="2035" step="1" value="2035" />
+              <div class="slider-ticks">
+                <span>2026</span><span>2028</span><span>2030</span><span>2032</span><span>2035</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="panel-block">
+              <h3 class="block-title" id="stress-regions-title">Dopad napříč 14 kraji v roce 2035 vs. 2026 (%)</h3>
+              <div id="chart-stress-regions" class="chart-tall"></div>
+            </div>
+            <div class="panel-block">
+              <h3 class="block-title">Národní demografická projekce ČSÚ 2024–2040 (kohorta 15letých)</h3>
+              <div id="chart-csu-national" class="chart-medium"></div>
+              <h3 class="block-title mt-lg">Dopad na 5 archetypů škol (2026 → 2035)</h3>
+              <table class="data-table" id="archetypes-table">
+                <thead>
+                  <tr>
+                    <th>Archetyp</th>
+                    <th class="num">Škol</th>
+                    <th class="num">P2+ podíl</th>
+                    <th class="num">DA celkem</th>
+                    <th class="num">DA přeliv P2+</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-block mt-lg">
+            <h3 class="block-title">Srovnání 3 věkových kohort ČSÚ (11 / 13 / 15 let) a 95% bootstrap intervaly spolehlivosti</h3>
+            <p class="section-desc" id="bootstrap-summary-note"></p>
+            <div class="table-scroll mt-sm">
+              <table class="data-table" id="cohorts-3-table">
+                <thead>
+                  <tr>
+                    <th>Vzdělávací proud (kohorta)</th>
+                    <th class="num">ČSÚ 2026</th>
+                    <th class="num">ČSÚ 2035</th>
+                    <th class="num">ČSÚ 2026→35</th>
+                    <th class="num">ČSÚ 2026→40</th>
+                    <th class="num">DA celkem 2035</th>
+                    <th class="num">DA P2+ 2035</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-block mt-lg">
+            <h3 class="block-title">Otevřené exporty pro datovou žurnalistiku a vlastní analýzu (Varianta C)</h3>
+            <p class="section-desc">
+              Všechny níže uvedené soubory pocházejí ze stejného ověřeného datového zdroje jako report a grafy (CERMAT 2024–2026, ČSÚ 130052-24, Neo4j GDS).
+            </p>
+            <div class="downloads-grid">
+              <a class="download-row" href="./exports/skoly_preliv_2026.gexf" download>
+                <span class="dl-name">skoly_preliv_2026.gexf</span>
+                <span class="dl-desc">Gephi Lite síť (1 042 škol, 3 666 hran V2 s GDS metrikami)</span>
+                <span class="dl-badge">GEXF</span>
+              </a>
+              <a class="download-row" href="./exports/dw_kraje_14_bilance_a_strestest.csv" download>
+                <span class="dl-name">dw_kraje_14_bilance_a_strestest.csv</span>
+                <span class="dl-desc">Bilance všech 14 krajů + ČSÚ &amp; DA stres-test 2035 (Datawrapper)</span>
+                <span class="dl-badge">CSV</span>
+              </a>
+              <a class="download-row" href="./exports/dw_top_koridory_kraje_2026.csv" download>
+                <span class="dl-name">dw_top_koridory_kraje_2026.csv</span>
+                <span class="dl-desc">Top 20 mezikrajských koridorů a průměrné JPZ skóre</span>
+                <span class="dl-badge">CSV</span>
+              </a>
+              <a class="download-row" href="./exports/dw_kkov_sankey_preliv_2026.csv" download>
+                <span class="dl-name">dw_kkov_sankey_preliv_2026.csv</span>
+                <span class="dl-desc">Mezioborové toky KKOV pro Sankey diagram (Flourish / Datawrapper)</span>
+                <span class="dl-badge">CSV</span>
+              </a>
+              <a class="download-row" href="./exports/dw_archetypy_strestest_2026_2035.csv" download>
+                <span class="dl-name">dw_archetypy_strestest_2026_2035.csv</span>
+                <span class="dl-desc">5 archetypů škol – celkový propad vs. propad přelivu P2+</span>
+                <span class="dl-badge">CSV</span>
+              </a>
+              <a class="download-row" href="./exports/dw_zrizovatele_asymetrie_2026_2035.csv" download>
+                <span class="dl-name">dw_zrizovatele_asymetrie_2026_2035.csv</span>
+                <span class="dl-desc">Asymetrie veřejných, soukromých a církevních škol (2026–2035)</span>
+                <span class="dl-badge">CSV</span>
+              </a>
+              <a class="download-row" href="./exports/dw_csu_demografie_cr_2024_2040.csv" download>
+                <span class="dl-name">dw_csu_demografie_cr_2024_2040.csv</span>
+                <span class="dl-desc">Národní 3variantní projekce 15letých ČSÚ (2024–2040)</span>
+                <span class="dl-badge">CSV</span>
+              </a>
+              <a class="download-row" href="./exports/dw_csu_kohorty_11_13_15_2024_2040.csv" download>
+                <span class="dl-name">dw_csu_kohorty_11_13_15_2024_2040.csv</span>
+                <span class="dl-desc">Tři věkové kohorty ČSÚ 130052-24: 11, 13 a 15 let (2024–2040)</span>
+                <span class="dl-badge">CSV</span>
+              </a>
+              <a class="download-row" href="./exports/dw_kraje_hierarchie_trophic_2026.csv" download>
+                <span class="dl-name">dw_kraje_hierarchie_trophic_2026.csv</span>
+                <span class="dl-desc">Trofická koherence (1−F₀) a reciprocita napříč 14 kraji</span>
+                <span class="dl-badge">CSV</span>
+              </a>
+              <a class="download-row" href="./exports/dw_gravitacni_excess_lift_2026.csv" download>
+                <span class="dl-name">dw_gravitacni_excess_lift_2026.csv</span>
+                <span class="dl-desc">Top 40 gravitačních odchylek (Excess Lift nad GPS vzdáleností)</span>
+                <span class="dl-badge">CSV</span>
+              </a>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="footer-inner">
+          <span>Patrik Trejtnar · FIS VŠE v Praze · 4IT550 Competitive Intelligence (ZS 2026/2027)</span>
+          <span>Zdroje: Otevřená data CERMAT (2017–2026), ČSÚ DataStat &amp; 130052-24, Neo4j GDS 2026.10.2</span>
+        </div>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

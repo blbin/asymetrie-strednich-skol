@@ -1,0 +1,20 @@
+{
+  "name": "konkurencni-asymetrie-ss-webapp",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173"
+  },
+  "dependencies": {
+    "echarts": "^5.6.0",
+    "graphology": "^0.26.0",
+    "sigma": "^3.0.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0"
+  }
+}
