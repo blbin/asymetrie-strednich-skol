@@ -4,6 +4,10 @@ import Sigma from "sigma";
 import * as echarts from "echarts";
 import type {
   AppData,
+  CityEdgeTuple,
+  CityFlowsBucket,
+  CityFlowsData,
+  CityMetaTuple,
   EdgeTuple,
   ExtendedEdgesData,
   FieldFlowBucket,
@@ -89,18 +93,29 @@ let validRegionCodes = new Set<string>();
 let kkovByCode = new Map<string, KkovCatalogItem>();
 let validSectors = new Set<string>();
 let validKkovCodes = new Set<string>();
+let validCityNames = new Set<string>();
 let extendedEdges: ExtendedEdgesData | null = null;
 let extendedEdgesPromise: Promise<ExtendedEdgesData | null> | null = null;
 let extendedEdgesFailed = false;
 const fieldEdgesCache: Partial<Record<LayerKey, FieldLayerData>> = {};
 const fieldEdgesPromises: Partial<Record<LayerKey, Promise<FieldLayerData | null>>> = {};
 const fieldEdgesFailed: Partial<Record<LayerKey, boolean>> = {};
+let cityFlows: CityFlowsData | null = null;
+let cityFlowsPromise: Promise<CityFlowsData | null> | null = null;
+let geoJsonLoaded = false;
+let geoJsonPromise: Promise<boolean> | null = null;
+let geoDataFailed = false;
 
 const defaultInspectorOpen = typeof window === "undefined" || window.innerWidth > 1024;
 const inspectorOpenState: Record<"fields" | "flows" | "rivals", boolean> = {
   fields: defaultInspectorOpen,
   flows: defaultInspectorOpen,
   rivals: defaultInspectorOpen,
+};
+const geoInspectorOpenState: Record<"out" | "in" | "schools", boolean> = {
+  out: defaultInspectorOpen,
+  in: defaultInspectorOpen,
+  schools: defaultInspectorOpen,
 };
 
 let currentTab: TabId = DEFAULT_STATE.tab;
@@ -111,6 +126,12 @@ let currentYear: YearKey = DEFAULT_STATE.year;
 let currentRound: RoundKey = DEFAULT_STATE.round;
 let flowsYear: YearKey = DEFAULT_STATE.flowsYear;
 let flowsRound: RoundKey = DEFAULT_STATE.flowsRound;
+let geoYear: YearKey = DEFAULT_STATE.geoYear;
+let geoRound: RoundKey = DEFAULT_STATE.geoRound;
+let geoLayer: LayerKey = DEFAULT_STATE.geoLayer;
+let geoCity: string = DEFAULT_STATE.geoCity;
+type GeoCorridorsMode = "top25" | "none";
+let geoCorridorsMode: GeoCorridorsMode = "top25";
 let mapYear: YearKey = DEFAULT_STATE.mapYear;
 let mapRegion: string = DEFAULT_STATE.mapRegion;
 let mapFounder: string = DEFAULT_STATE.mapFounder;
@@ -131,6 +152,10 @@ let trajectoryBgCacheKey = "";
 let trajectoryBgCache: [number, number][] = [];
 let sankeyChart: echarts.ECharts | null = null;
 let regionsBalanceChart: echarts.ECharts | null = null;
+let geoChart: echarts.ECharts | null = null;
+let geoInitialized = false;
+let geoHoverCityIdx: number | null = null;
+let geoHoverRaf: number | null = null;
 let scatterChart: echarts.ECharts | null = null;
 let stressRegionsChart: echarts.ECharts | null = null;
 let csuNationalChart: echarts.ECharts | null = null;
@@ -248,6 +273,47 @@ async function ensureFieldEdgesForLayer(layer: LayerKey): Promise<FieldLayerData
   return fieldEdgesPromises[layer]!;
 }
 
+async function ensureGeoData(): Promise<boolean> {
+  if (geoJsonLoaded && cityFlows) return true;
+  if (!geoJsonPromise) {
+    geoJsonPromise = fetch(`./data/cz_kraje.geojson?v=${__CZ_GEOJSON_HASH__}`)
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.json();
+      })
+      .then((gj) => {
+        echarts.registerMap("cz_kraje", gj as Parameters<typeof echarts.registerMap>[1]);
+        geoJsonLoaded = true;
+        return true;
+      })
+      .catch(() => {
+        geoDataFailed = true;
+        return false;
+      });
+  }
+  if (!cityFlowsPromise) {
+    cityFlowsPromise = fetch(`./data/city_flows.json?v=${__CITY_FLOWS_HASH__}`)
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.json() as Promise<CityFlowsData>;
+      })
+      .then((cf) => {
+        cityFlows = cf;
+        return cf;
+      })
+      .catch(() => {
+        geoDataFailed = true;
+        return null;
+      });
+  }
+  const [gjOk, cfOk] = await Promise.all([geoJsonPromise, cityFlowsPromise]);
+  if (gjOk && cfOk) {
+    geoDataFailed = false;
+    return true;
+  }
+  return false;
+}
+
 function findSchoolMatches(
   rawQuery: string,
   limit: number,
@@ -298,6 +364,10 @@ function getCurrentUrlState(): AppUrlState {
     round: currentRound,
     flowsYear,
     flowsRound,
+    geoYear,
+    geoRound,
+    geoLayer,
+    geoCity,
     mapYear,
     mapRegion,
     mapFounder,
@@ -318,9 +388,12 @@ function syncDocumentTitle(): void {
       : BASE_TITLE;
   } else if (currentTab === "regions") {
     document.title = `Kraje a obory (${formatPeriodLabel(flowsYear, flowsRound)}) · ${BASE_TITLE}`;
+  } else if (currentTab === "geomap") {
+    const cityPrefix = geoCity ? `${geoCity} · ` : "";
+    document.title = `${cityPrefix}Mapa ČR (${formatPeriodLabel(geoYear, geoRound)}) · ${BASE_TITLE}`;
   } else if (currentTab === "map") {
     const myLbl = mapYear === "ALL" ? "2024–2026" : mapYear;
-    document.title = `Mapa pozic škol (${myLbl}) · ${BASE_TITLE}`;
+    document.title = `Mapa pozic (NSI×JPZ · ${myLbl}) · ${BASE_TITLE}`;
   } else if (currentTab === "stresstest") {
     document.title = `Stres-test 2026–${stressYear} · ${BASE_TITLE}`;
   } else {
@@ -364,17 +437,28 @@ function syncControlsFromState(): void {
     populateExplorerFieldSelect(s);
   }
 
-  const presetEl = document.getElementById("explorer-preset") as HTMLSelectElement | null;
-  if (presetEl) {
-    const hasPreset = [...presetEl.options].some((o) => o.value === selectedSchoolId);
-    presetEl.value = hasPreset ? selectedSchoolId : "";
-  }
-
   const flowsYearEl = document.getElementById("flows-year") as HTMLSelectElement | null;
   if (flowsYearEl) flowsYearEl.value = flowsYear;
 
   const flowsRoundEl = document.getElementById("flows-round") as HTMLSelectElement | null;
   if (flowsRoundEl) flowsRoundEl.value = flowsRound;
+
+  const geoLayerEl = document.getElementById("geo-layer") as HTMLSelectElement | null;
+  if (geoLayerEl) geoLayerEl.value = geoLayer;
+
+  const geoYearEl = document.getElementById("geo-year") as HTMLSelectElement | null;
+  if (geoYearEl) geoYearEl.value = geoYear;
+
+  const geoRoundEl = document.getElementById("geo-round") as HTMLSelectElement | null;
+  if (geoRoundEl) geoRoundEl.value = geoRound;
+
+  const geoCorrEl = document.getElementById("geo-corridors-mode") as HTMLSelectElement | null;
+  if (geoCorrEl) geoCorrEl.value = geoCorridorsMode;
+
+  const geoSearchEl = document.getElementById("geo-city-search") as HTMLInputElement | null;
+  if (geoSearchEl && document.activeElement !== geoSearchEl) {
+    geoSearchEl.value = geoCity;
+  }
 
   const mapYearEl = document.getElementById("map-year") as HTMLSelectElement | null;
   if (mapYearEl) mapYearEl.value = mapYear;
@@ -1318,6 +1402,10 @@ function applyUrlState(state: AppUrlState): void {
   currentRound = state.round;
   flowsYear = state.flowsYear;
   flowsRound = state.flowsRound;
+  geoYear = state.geoYear;
+  geoRound = state.geoRound;
+  geoLayer = state.geoLayer;
+  geoCity = state.geoCity;
   mapYear = state.mapYear;
   mapRegion = state.mapRegion;
   mapFounder = state.mapFounder;
@@ -1352,6 +1440,8 @@ function selectTab(tabId: TabId, historyMode: HistoryMode = "push"): void {
     renderExplorer();
   } else if (tabId === "regions") {
     renderRegionsAndSectors();
+  } else if (tabId === "geomap") {
+    renderGeoMap();
   } else if (tabId === "map") {
     renderScatterMap();
   } else if (tabId === "stresstest") {
@@ -1385,16 +1475,26 @@ function getSchoolFieldsForYear(school: SchoolRecord, yr: YearKey): SchoolFieldT
 }
 
 function populateExplorerFieldSelect(school: SchoolRecord): void {
-  const barEl = document.getElementById("stage-field-bar");
   const selEl = document.getElementById("explorer-field") as HTMLSelectElement | null;
   const clearEl = document.getElementById("explorer-field-clear") as HTMLButtonElement | null;
-  if (!barEl || !selEl) return;
+  if (!selEl) return;
 
   const fields = getSchoolFieldsForYear(school, currentYear);
-  const showBar = fields.length >= 2 || currentField !== "ALL";
-  barEl.hidden = !showBar;
-  if (!showBar) {
-    selEl.innerHTML = `<option value="ALL">Všechny obory školy</option>`;
+  const canFilter = fields.length >= 2 || currentField !== "ALL";
+  selEl.disabled = !canFilter;
+
+  if (!canFilter) {
+    selEl.innerHTML = "";
+    const singleOpt = document.createElement("option");
+    singleOpt.value = "ALL";
+    if (fields.length === 1) {
+      const [code] = fields[0];
+      singleOpt.textContent = `1 obor: ${code} · ${shortLabel(getKkovName(code), 34)}`;
+    } else {
+      singleOpt.textContent = "Všechny obory školy";
+    }
+    selEl.appendChild(singleOpt);
+    selEl.value = "ALL";
     if (clearEl) clearEl.hidden = true;
     return;
   }
@@ -2297,6 +2397,754 @@ function renderRegionsAndSectors(): void {
   }
 }
 
+const GEO_CAPITALS = new Set([
+  "Praha",
+  "Brno",
+  "Ostrava",
+  "Plzeň",
+  "Liberec",
+  "Olomouc",
+  "České Budějovice",
+  "Hradec Králové",
+  "Pardubice",
+  "Ústí nad Labem",
+  "Zlín",
+  "Jihlava",
+  "Karlovy Vary",
+  "Kladno",
+]);
+
+interface CityAggStats {
+  outSum: number[];
+  inSum: number[];
+  outCnt: number[];
+  inCnt: number[];
+  intra: number[];
+  nsi: number[];
+  avgJpzOut: (number | null)[];
+  avgCjOut: (number | null)[];
+  avgMaOut: (number | null)[];
+  avgJpzIn: (number | null)[];
+  avgCjIn: (number | null)[];
+  avgMaIn: (number | null)[];
+  outByCity: CityEdgeTuple[][];
+  inByCity: CityEdgeTuple[][];
+  totalInterWeight: number;
+  totalIntraWeight: number;
+}
+
+function buildCityStats(cities: CityMetaTuple[], bucket: CityFlowsBucket | undefined): CityAggStats {
+  const n = cities.length;
+  const outSum = new Array<number>(n).fill(0);
+  const inSum = new Array<number>(n).fill(0);
+  const outCnt = new Array<number>(n).fill(0);
+  const inCnt = new Array<number>(n).fill(0);
+  const intra = new Array<number>(n).fill(0);
+  const outJw = new Array<number>(n).fill(0);
+  const outJn = new Array<number>(n).fill(0);
+  const outCw = new Array<number>(n).fill(0);
+  const outMw = new Array<number>(n).fill(0);
+  const outCn = new Array<number>(n).fill(0);
+  const inJw = new Array<number>(n).fill(0);
+  const inJn = new Array<number>(n).fill(0);
+  const inCw = new Array<number>(n).fill(0);
+  const inMw = new Array<number>(n).fill(0);
+  const inCn = new Array<number>(n).fill(0);
+  const outByCity: CityEdgeTuple[][] = Array.from({ length: n }, () => []);
+  const inByCity: CityEdgeTuple[][] = Array.from({ length: n }, () => []);
+
+  let totalInterWeight = 0;
+  let totalIntraWeight = 0;
+
+  if (bucket) {
+    for (const [idxStr, val] of Object.entries(bucket.intra)) {
+      const idx = Number(idxStr);
+      if (idx >= 0 && idx < n) {
+        intra[idx] = val;
+        totalIntraWeight += val;
+      }
+    }
+    for (const e of bucket.e) {
+      const [s, d, w, j, c, m] = e;
+      if (s < 0 || s >= n || d < 0 || d >= n) continue;
+      totalInterWeight += w;
+      outSum[s] += w;
+      outCnt[s] += 1;
+      inSum[d] += w;
+      inCnt[d] += 1;
+      outByCity[s].push(e);
+      inByCity[d].push(e);
+      if (j !== null && j !== undefined) {
+        outJw[s] += j * w;
+        outJn[s] += w;
+        inJw[d] += j * w;
+        inJn[d] += w;
+      }
+      if (c !== null && c !== undefined && m !== null && m !== undefined) {
+        outCw[s] += c * w;
+        outMw[s] += m * w;
+        outCn[s] += w;
+        inCw[d] += c * w;
+        inMw[d] += m * w;
+        inCn[d] += w;
+      }
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    outByCity[i].sort((a, b) => b[2] - a[2]);
+    inByCity[i].sort((a, b) => b[2] - a[2]);
+  }
+
+  const nsi = new Array<number>(n).fill(0);
+  const avgJpzOut = new Array<number | null>(n).fill(null);
+  const avgCjOut = new Array<number | null>(n).fill(null);
+  const avgMaOut = new Array<number | null>(n).fill(null);
+  const avgJpzIn = new Array<number | null>(n).fill(null);
+  const avgCjIn = new Array<number | null>(n).fill(null);
+  const avgMaIn = new Array<number | null>(n).fill(null);
+  for (let i = 0; i < n; i++) {
+    const tot = outSum[i] + inSum[i];
+    nsi[i] = tot > 0 ? (outSum[i] - inSum[i]) / tot : 0;
+    if (outJn[i] > 0) avgJpzOut[i] = +(outJw[i] / outJn[i]).toFixed(1);
+    if (outCn[i] > 0) {
+      avgCjOut[i] = +(outCw[i] / outCn[i]).toFixed(1);
+      avgMaOut[i] = +(outMw[i] / outCn[i]).toFixed(1);
+    }
+    if (inJn[i] > 0) avgJpzIn[i] = +(inJw[i] / inJn[i]).toFixed(1);
+    if (inCn[i] > 0) {
+      avgCjIn[i] = +(inCw[i] / inCn[i]).toFixed(1);
+      avgMaIn[i] = +(inMw[i] / inCn[i]).toFixed(1);
+    }
+  }
+
+  return {
+    outSum,
+    inSum,
+    outCnt,
+    inCnt,
+    intra,
+    nsi,
+    avgJpzOut,
+    avgCjOut,
+    avgMaOut,
+    avgJpzIn,
+    avgCjIn,
+    avgMaIn,
+    outByCity,
+    inByCity,
+    totalInterWeight,
+    totalIntraWeight,
+  };
+}
+
+let cachedGeoStatsKey = "";
+let cachedGeoStats: CityAggStats | null = null;
+let cachedCityIdxByName = new Map<string, number>();
+
+function getGeoStats(): { cities: CityMetaTuple[]; bucket: CityFlowsBucket | undefined; stats: CityAggStats } | null {
+  if (!cityFlows) return null;
+  const key = `${geoRound}|${geoYear}|${geoLayer}`;
+  const bucket = cityFlows.flows[geoRound]?.[geoYear]?.[geoLayer];
+  if (cachedGeoStatsKey !== key || !cachedGeoStats) {
+    cachedGeoStats = buildCityStats(cityFlows.cities, bucket);
+    cachedGeoStatsKey = key;
+    if (cachedCityIdxByName.size !== cityFlows.cities.length) {
+      cachedCityIdxByName = new Map(cityFlows.cities.map((c, idx) => [c[0], idx]));
+    }
+  }
+  return { cities: cityFlows.cities, bucket, stats: cachedGeoStats };
+}
+
+function cityColorByNsi(nsiVal: number, total: number): string {
+  if (total === 0) return "#CBD5E1";
+  if (nsiVal >= 0.2) return "#0F4C5C";
+  if (nsiVal <= -0.2) return "#C85A32";
+  return "#D98E2B";
+}
+
+function stepGeoZoom(action: "in" | "out" | "reset"): void {
+  if (!geoChart) return;
+  if (action === "reset") {
+    geoChart.setOption({ geo: { center: [15.47, 49.82], zoom: 1.16 } });
+    return;
+  }
+  const opt = geoChart.getOption() as { geo?: Array<{ zoom?: number }> };
+  const curZoom = typeof opt.geo?.[0]?.zoom === "number" ? opt.geo[0].zoom : 1.16;
+  const nextZoom =
+    action === "in"
+      ? Math.min(14, +(curZoom * 1.55).toFixed(3))
+      : Math.max(0.9, +(curZoom / 1.55).toFixed(3));
+  geoChart.setOption({ geo: { zoom: nextZoom } });
+}
+
+function renderGeoMap(): void {
+  if (!appData) return;
+  const metaEl = document.getElementById("geo-meta");
+  const clearEl = document.getElementById("geo-city-clear") as HTMLButtonElement | null;
+  if (clearEl) clearEl.hidden = geoCity === "";
+
+  if (!geoJsonLoaded || !cityFlows) {
+    if (metaEl) {
+      metaEl.textContent = geoDataFailed
+        ? "Nepodařilo se načíst mapová data ČR."
+        : "Načítání mapy ČR a meziměstských přelivů…";
+    }
+    if (!geoDataFailed) {
+      ensureGeoData().then((ok) => {
+        if (ok && currentTab === "geomap") renderGeoMap();
+      });
+    }
+    return;
+  }
+
+  const resolved = getGeoStats();
+  if (!resolved) return;
+  const { cities, bucket, stats } = resolved;
+
+  const chartEl = document.getElementById("chart-geomap");
+  if (!chartEl) return;
+
+  if (!geoChart) {
+    geoChart = echarts.init(chartEl);
+    geoChart.on("click", (params) => {
+      const pData = params.data as { cityIdx?: number; srcIdx?: number } | null | undefined;
+      if (params.seriesType === "scatter" && typeof pData?.cityIdx === "number") {
+        const name = cityFlows?.cities[pData.cityIdx]?.[0];
+        if (!name) return;
+        geoCity = geoCity === name ? "" : name;
+        geoHoverCityIdx = null;
+        syncControlsFromState();
+        updateGeoMapSeries();
+        renderGeoInspector();
+        syncUrl("push");
+      } else if (params.seriesType === "lines" && typeof pData?.srcIdx === "number") {
+        const name = cityFlows?.cities[pData.srcIdx]?.[0];
+        if (!name) return;
+        geoCity = name;
+        geoHoverCityIdx = null;
+        syncControlsFromState();
+        updateGeoMapSeries();
+        renderGeoInspector();
+        syncUrl("push");
+      }
+    });
+
+    geoChart.on("mouseover", (params) => {
+      if (geoCity !== "") return;
+      if (params.seriesType === "scatter") {
+        const pData = params.data as { cityIdx?: number } | null | undefined;
+        if (typeof pData?.cityIdx === "number" && pData.cityIdx !== geoHoverCityIdx) {
+          geoHoverCityIdx = pData.cityIdx;
+          if (geoHoverRaf !== null) cancelAnimationFrame(geoHoverRaf);
+          geoHoverRaf = requestAnimationFrame(() => {
+            geoHoverRaf = null;
+            if (currentTab === "geomap" && geoCity === "") updateGeoMapSeries();
+          });
+        }
+      }
+    });
+
+    geoChart.on("mouseout", (params) => {
+      if (geoCity !== "") return;
+      if (params.seriesType === "scatter" && geoHoverCityIdx !== null) {
+        geoHoverCityIdx = null;
+        if (geoHoverRaf !== null) cancelAnimationFrame(geoHoverRaf);
+        geoHoverRaf = requestAnimationFrame(() => {
+          geoHoverRaf = null;
+          if (currentTab === "geomap" && geoCity === "") updateGeoMapSeries();
+        });
+      }
+    });
+
+    const zr = geoChart.getZr();
+    let downPt: [number, number] | null = null;
+    zr.on("mousedown", (ev) => {
+      downPt = [ev.offsetX, ev.offsetY];
+    });
+    zr.on("click", (ev) => {
+      if (ev.target || geoCity === "") return;
+      if (downPt && Math.hypot(ev.offsetX - downPt[0], ev.offsetY - downPt[1]) > 5) return;
+      geoCity = "";
+      geoHoverCityIdx = null;
+      syncControlsFromState();
+      updateGeoMapSeries();
+      renderGeoInspector();
+      syncUrl("push");
+    });
+  }
+
+  if (!geoInitialized) {
+    geoInitialized = true;
+    geoChart.setOption({
+      geo: {
+        map: "cz_kraje",
+        roam: true,
+        aspectScale: 0.65,
+        scaleLimit: { min: 0.9, max: 14 },
+        center: [15.47, 49.82],
+        zoom: 1.16,
+        selectedMode: false,
+        itemStyle: {
+          areaColor: "#FBFBF9",
+          borderColor: "#CBD5E1",
+          borderWidth: 1,
+        },
+        emphasis: { disabled: true },
+      },
+    });
+  }
+
+  if (metaEl) {
+    const periodLbl = formatPeriodLabel(geoYear, geoRound);
+    const layerShort =
+      geoLayer === "PRELIV_REALIZOVANY" ? "V2" : geoLayer === "PRELIV_PREFERENCE" ? "V1" : "V3";
+    const lockIdx = geoCity ? (cachedCityIdxByName.get(geoCity) ?? null) : null;
+    if (lockIdx !== null) {
+      const bal = stats.outSum[lockIdx] - stats.inSum[lockIdx];
+      metaEl.textContent = `${periodLbl} · ${layerShort} · ${geoCity}: výtok ${fmtNum(stats.outSum[lockIdx], 0)} · přítok ${fmtNum(stats.inSum[lockIdx], 0)} (bilance ${fmtSigned(bal, 0)})`;
+    } else {
+      const nPairs = bucket?.e.length ?? 0;
+      metaEl.textContent = `${periodLbl} · ${layerShort} · ${fmtNum(stats.totalInterWeight, 0)} meziměstských přesunů (${fmtNum(nPairs, 0)} párů)`;
+    }
+  }
+
+  updateGeoMapSeries();
+  geoChart.resize();
+  renderGeoInspector();
+}
+
+function updateGeoMapSeries(): void {
+  if (!geoChart || !geoInitialized) return;
+  const resolved = getGeoStats();
+  if (!resolved) return;
+  const { cities, bucket, stats } = resolved;
+
+  const lockedIdx = geoCity ? (cachedCityIdxByName.get(geoCity) ?? null) : null;
+  const activeIdx = lockedIdx ?? geoHoverCityIdx;
+
+  let activeOutEdges: CityEdgeTuple[] = [];
+  let activeInEdges: CityEdgeTuple[] = [];
+  const connectedPeerSet = new Set<number>();
+  const labeledPeerSet = new Set<number>();
+
+  if (activeIdx !== null) {
+    activeOutEdges = stats.outByCity[activeIdx].slice(0, 18);
+    activeInEdges = stats.inByCity[activeIdx].slice(0, 18);
+    for (const e of activeOutEdges) connectedPeerSet.add(e[1]);
+    for (const e of activeInEdges) connectedPeerSet.add(e[0]);
+    const peerWeights = new Map<number, number>();
+    for (const e of [...activeOutEdges, ...activeInEdges]) {
+      const peer = e[0] === activeIdx ? e[1] : e[0];
+      peerWeights.set(peer, (peerWeights.get(peer) ?? 0) + e[2]);
+    }
+    [...peerWeights.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .forEach(([peer]) => labeledPeerSet.add(peer));
+  }
+
+  let maxTot = 1;
+  for (let i = 0; i < cities.length; i++) {
+    const t = stats.outSum[i] + stats.inSum[i];
+    if (t > maxTot) maxTot = t;
+  }
+
+  const scatterData = cities.map((c, idx) => {
+    const tot = stats.outSum[idx] + stats.inSum[idx];
+    const baseSize = tot === 0 ? 4.5 : 6 + Math.sqrt(tot / maxTot) * 18;
+    const isActive = activeIdx === idx;
+    const isConnected = connectedPeerSet.has(idx);
+    const dimmed = activeIdx !== null && !isActive && !isConnected;
+    const showLabel =
+      activeIdx === null
+        ? GEO_CAPITALS.has(c[0])
+        : isActive || labeledPeerSet.has(idx);
+
+    return {
+      name: c[0],
+      cityIdx: idx,
+      value: [c[3], c[2], tot],
+      symbolSize: isActive ? Math.max(15, baseSize + 3) : baseSize,
+      itemStyle: {
+        color: cityColorByNsi(stats.nsi[idx], tot),
+        opacity: dimmed ? 0.22 : tot === 0 ? 0.45 : 0.9,
+        borderColor: isActive ? "#141B24" : "#FFFFFF",
+        borderWidth: isActive ? 2.5 : 1.1,
+      },
+      label: {
+        show: showLabel,
+        formatter: c[0],
+        position: "top" as const,
+        distance: 4,
+        fontSize: isActive ? 11.5 : 10,
+        fontWeight: isActive ? 700 : 500,
+        color: isActive ? "#141B24" : "#334155",
+        backgroundColor: isActive ? "rgba(255, 255, 255, 0.94)" : "rgba(255, 255, 255, 0.78)",
+        borderColor: isActive ? "#141B24" : "transparent",
+        borderWidth: isActive ? 1 : 0,
+        borderRadius: 3,
+        padding: isActive ? [2, 5] : [1, 3],
+      },
+    };
+  });
+
+  const makeLineItem = (e: CityEdgeTuple, maxW: number, color: string, opacity: number, dir: "out" | "in" | "corridor") => {
+    const [sc, dc, w, j, cj, ma] = e;
+    const sCity = cities[sc];
+    const dCity = cities[dc];
+    const wNorm = w / Math.max(1, maxW);
+    return {
+      coords: [
+        [sCity[3], sCity[2]],
+        [dCity[3], dCity[2]],
+      ],
+      srcIdx: sc,
+      dstIdx: dc,
+      weight: w,
+      jpz: j ?? null,
+      cj: cj ?? null,
+      ma: ma ?? null,
+      dir,
+      lineStyle: {
+        color,
+        width: 1.3 + wNorm * 4.2,
+        opacity,
+      },
+      symbolSize: [4, 7 + Math.round(wNorm * 5)],
+    };
+  };
+
+  let outLinesData: ReturnType<typeof makeLineItem>[] = [];
+  let inLinesData: ReturnType<typeof makeLineItem>[] = [];
+
+  if (activeIdx !== null) {
+    const maxPairW = Math.max(
+      1,
+      ...activeOutEdges.map((e) => e[2]),
+      ...activeInEdges.map((e) => e[2])
+    );
+    outLinesData = activeOutEdges.map((e) => makeLineItem(e, maxPairW, "#C85A32", 0.78, "out"));
+    inLinesData = activeInEdges.map((e) => makeLineItem(e, maxPairW, "#0F4C5C", 0.78, "in"));
+  } else if (geoCorridorsMode === "top25" && bucket) {
+    const top25 = bucket.e.slice(0, 25);
+    const maxCorrW = top25.length > 0 ? top25[0][2] : 1;
+    outLinesData = top25.map((e) => makeLineItem(e, maxCorrW, "#0F4C5C", 0.36, "corridor"));
+  }
+
+  geoChart.setOption({
+    tooltip: {
+      trigger: "item",
+      formatter: (p: {
+        seriesType?: string;
+        data?: {
+          cityIdx?: number;
+          srcIdx?: number;
+          dstIdx?: number;
+          weight?: number;
+          jpz?: number | null;
+          cj?: number | null;
+          ma?: number | null;
+          dir?: string;
+        };
+      }) => {
+        if (p.seriesType === "lines" && p.data && typeof p.data.srcIdx === "number" && typeof p.data.dstIdx === "number") {
+          const sName = cities[p.data.srcIdx][0];
+          const dName = cities[p.data.dstIdx][0];
+          const splitLine = jpzBreakdownHtml(p.data.cj, p.data.ma);
+          const jpzLine =
+            p.data.jpz !== null && p.data.jpz !== undefined
+              ? `<br/>Průměrné JPZ: <strong>${fmtNum(p.data.jpz, 1, " b.")}</strong>${splitLine}`
+              : "";
+          return `<strong>${esc(sName)} → ${esc(dName)}</strong><br/>Přelito uchazečů: <strong>${fmtNum(p.data.weight, 0)}</strong>${jpzLine}<br/><span style="color:#0F4C5C">Kliknutím vyberete zdrojové město</span>`;
+        }
+        const idx = p.data?.cityIdx;
+        if (typeof idx !== "number") return "";
+        const [name, kk, , , nSch] = cities[idx];
+        const krName = KRAJ_NAMES[kk] ?? kk;
+        const o = stats.outSum[idx];
+        const iVal = stats.inSum[idx];
+        const bal = o - iVal;
+        const inSplit = jpzBreakdownHtml(stats.avgCjIn[idx], stats.avgMaIn[idx]);
+        const jpzStr =
+          stats.avgJpzIn[idx] !== null
+            ? `<br/>JPZ přítoku: <strong>${fmtNum(stats.avgJpzIn[idx], 1, " b.")}</strong>${inSplit}`
+            : "";
+        return `<strong>${esc(name)}</strong> (${esc(krName)})<br/>Středních škol: ${fmtNum(nSch, 0)} · NSI města: <strong>${fmtSigned(stats.nsi[idx], 2)}</strong><br/>Meziměstský výtok: <strong>${fmtNum(o, 0)}</strong> · přítok: <strong>${fmtNum(iVal, 0)}</strong> (bilance ${fmtSigned(bal, 0)})<br/>Vnitroměstský přeliv: ${fmtNum(stats.intra[idx], 0)}${jpzStr}<br/><span style="color:#0F4C5C">Kliknutím zamknete výběr města</span>`;
+      },
+    },
+    series: [
+      {
+        id: "geo-lines-out",
+        type: "lines",
+        coordinateSystem: "geo",
+        z: 5,
+        effect: { show: false },
+        symbol: ["none", "arrow"],
+        lineStyle: { curveness: 0.22 },
+        data: outLinesData,
+      },
+      {
+        id: "geo-lines-in",
+        type: "lines",
+        coordinateSystem: "geo",
+        z: 5,
+        effect: { show: false },
+        symbol: ["none", "arrow"],
+        lineStyle: { curveness: 0.22 },
+        data: inLinesData,
+      },
+      {
+        id: "geo-cities",
+        type: "scatter",
+        coordinateSystem: "geo",
+        z: 10,
+        cursor: "pointer",
+        data: scatterData,
+      },
+    ],
+  });
+}
+
+function renderGeoInspector(): void {
+  const panel = document.getElementById("geo-inspector");
+  if (!panel) return;
+  const resolved = getGeoStats();
+  if (!resolved) {
+    panel.innerHTML = `<p class="section-desc">Načítání dat obcí…</p>`;
+    return;
+  }
+  const { cities, bucket, stats } = resolved;
+  const periodLbl = formatPeriodLabel(geoYear, geoRound);
+  const lockedIdx = geoCity ? (cachedCityIdxByName.get(geoCity) ?? null) : null;
+
+  if (lockedIdx === null) {
+    const topCorridors = (bucket?.e ?? []).slice(0, 12);
+    const rankedByBal = cities
+      .map((c, idx) => ({ idx, name: c[0], kk: c[1], bal: stats.outSum[idx] - stats.inSum[idx], out: stats.outSum[idx], inVal: stats.inSum[idx] }))
+      .filter((r) => r.out + r.inVal > 0);
+    const topExporters = [...rankedByBal].sort((a, b) => b.bal - a.bal).slice(0, 6);
+    const topReceivers = [...rankedByBal].sort((a, b) => a.bal - b.bal).slice(0, 6);
+
+    const corrHtml =
+      topCorridors.length > 0
+        ? topCorridors
+            .map(([sc, dc, w, j, cj, ma]) => `
+              <tr>
+                <td><button type="button" class="flow-link" data-geo-city="${esc(cities[sc][0])}">${esc(cities[sc][0])}</button> → <button type="button" class="flow-link" data-geo-city="${esc(cities[dc][0])}">${esc(cities[dc][0])}</button></td>
+                <td class="num" style="text-align:right"><strong>${fmtNum(w, 0)}</strong></td>
+                <td class="num" style="text-align:right;color:var(--ink-muted)">${renderJpzBadge(j, cj, ma, 1)}</td>
+              </tr>
+            `)
+            .join("")
+        : `<tr><td colspan="3" style="color:var(--ink-muted)">Žádné meziměstské toky pro vybrané období.</td></tr>`;
+
+    panel.innerHTML = `
+      <h2 class="inspector-title">Meziměstské přelivy ČR</h2>
+      <p class="inspector-sub">${esc(periodLbl)} · 329 obcí se středními školami</p>
+      <div class="kpi-grid">
+        <div class="kpi-item">
+          <div class="kpi-label">Meziměstský přeliv</div>
+          <div class="kpi-val">${fmtNum(stats.totalInterWeight, 0)}</div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-label">Vnitroměstský přeliv</div>
+          <div class="kpi-val">${fmtNum(stats.totalIntraWeight, 0)}</div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-label">Aktivní páry měst</div>
+          <div class="kpi-val">${fmtNum(bucket?.e.length ?? 0, 0)}</div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-label">Podíl meziměstských</div>
+          <div class="kpi-val">${
+            stats.totalInterWeight + stats.totalIntraWeight > 0
+              ? fmtNum((stats.totalInterWeight / (stats.totalInterWeight + stats.totalIntraWeight)) * 100, 1, " %")
+              : "—"
+          }</div>
+        </div>
+      </div>
+
+      <p class="section-desc">Kliknutím na město v mapě nebo v tabulkách níže zobrazíte jeho detailní příchozí a odchozí šipky.</p>
+
+      <h3 class="sub-heading">Nejsilnější meziměstské koridory</h3>
+      <table class="flow-mini-table">
+        <tbody>${corrHtml}</tbody>
+      </table>
+
+      <h3 class="sub-heading">Největší čistí exportéři / příjemci</h3>
+      <div class="rival-list">
+        ${topExporters
+          .slice(0, 3)
+          .map((r) => `
+            <button type="button" class="rival-btn" data-geo-city="${esc(r.name)}">
+              <span><span class="rival-name">${esc(r.name)}</span><span class="rival-meta">Výtok ${fmtNum(r.out, 0)} · Přítok ${fmtNum(r.inVal, 0)}</span></span>
+              <span class="rival-score">${fmtSigned(r.bal, 0)}</span>
+            </button>
+          `)
+          .join("")}
+        ${topReceivers
+          .slice(0, 3)
+          .map((r) => `
+            <button type="button" class="rival-btn" data-geo-city="${esc(r.name)}">
+              <span><span class="rival-name">${esc(r.name)}</span><span class="rival-meta">Přítok ${fmtNum(r.inVal, 0)} · Výtok ${fmtNum(r.out, 0)}</span></span>
+              <span class="rival-score" style="color:var(--terracotta)">${fmtSigned(r.bal, 0)}</span>
+            </button>
+          `)
+          .join("")}
+      </div>
+    `;
+  } else {
+    const [cName, kk, , , nSch] = cities[lockedIdx];
+    const krName = KRAJ_NAMES[kk] ?? kk;
+    const outV = stats.outSum[lockedIdx];
+    const inV = stats.inSum[lockedIdx];
+    const balV = outV - inV;
+    const nsiV = stats.nsi[lockedIdx];
+    const intraV = stats.intra[lockedIdx];
+    const nsiCls = nsiV >= 0.2 ? "pos" : nsiV <= -0.2 ? "neg" : "";
+    const outList = stats.outByCity[lockedIdx];
+    const inList = stats.inByCity[lockedIdx];
+    const schoolsInCity = (appData?.schools ?? [])
+      .filter((s) => s.ob === cName)
+      .sort((a, b) => b.ro + b.ri - (a.ro + a.ri));
+
+    const renderCityFlowRows = (items: CityEdgeTuple[], isIn: boolean): string => {
+      if (items.length === 0) {
+        return `<tr><td colspan="3" style="color:var(--ink-muted)">Žádné meziměstské toky pro vybranou vrstvu.</td></tr>`;
+      }
+      return items
+        .slice(0, 10)
+        .map((e) => {
+          const peerIdx = isIn ? e[0] : e[1];
+          const peerName = cities[peerIdx][0];
+          return `
+            <tr>
+              <td><button type="button" class="flow-link" data-geo-city="${esc(peerName)}">${esc(peerName)}</button></td>
+              <td class="num" style="text-align:right"><strong>${fmtNum(e[2], 0)}</strong></td>
+              <td class="num" style="text-align:right;color:var(--ink-muted)">${renderJpzBadge(e[3], e[4], e[5], 1)}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    };
+
+    const schoolsHtml = schoolsInCity
+      .slice(0, 12)
+      .map((s) => `
+        <button type="button" class="rival-btn" data-open-school="${esc(s.id)}">
+          <span>
+            <span class="rival-name">${esc(shortLabel(s.n, 34))}</span>
+            <span class="rival-meta">${esc(s.arch)} · NSI ${fmtSigned(s.nsi, 2)}</span>
+          </span>
+          <span class="rival-score">${fmtNum(s.ro + s.ri, 0)}</span>
+        </button>
+      `)
+      .join("");
+
+    panel.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+        <span class="tag-pill">${esc(krName)}</span>
+        <button type="button" class="geo-back-btn" id="geo-inspector-reset">← Celá ČR</button>
+      </div>
+      <h2 class="inspector-title">${esc(cName)}</h2>
+      <p class="inspector-sub">${esc(periodLbl)} · ${fmtNum(nSch, 0)} středních škol ve městě</p>
+      <div class="kpi-grid">
+        <div class="kpi-item">
+          <div class="kpi-label">Meziměstský výtok</div>
+          <div class="kpi-val">${fmtNum(outV, 0)}</div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-label">Meziměstský přítok</div>
+          <div class="kpi-val">${fmtNum(inV, 0)}</div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-label">Čistá bilance / NSI</div>
+          <div class="kpi-val ${nsiCls}">${fmtSigned(balV, 0)} (${fmtSigned(nsiV, 2)})</div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-label">Vnitroměstský přeliv</div>
+          <div class="kpi-val">${fmtNum(intraV, 0)}</div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-label">Prům. JPZ výtoku</div>
+          <div class="kpi-val">${renderJpzBadge(stats.avgJpzOut[lockedIdx], stats.avgCjOut[lockedIdx], stats.avgMaOut[lockedIdx], 1)}</div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-label">Prům. JPZ přítoku</div>
+          <div class="kpi-val">${renderJpzBadge(stats.avgJpzIn[lockedIdx], stats.avgCjIn[lockedIdx], stats.avgMaIn[lockedIdx], 1)}</div>
+        </div>
+      </div>
+
+      <details class="inspector-section" data-geo-section="out"${geoInspectorOpenState.out ? " open" : ""}>
+        <summary class="inspector-summary">
+          <span class="inspector-summary-left"><span>Kam žáci z města přetékají</span></span>
+          <span class="inspector-count-pill">${fmtNum(outList.length, 0)} měst</span>
+        </summary>
+        <div class="inspector-section-body">
+          <table class="flow-mini-table"><tbody>${renderCityFlowRows(outList, false)}</tbody></table>
+        </div>
+      </details>
+
+      <details class="inspector-section" data-geo-section="in"${geoInspectorOpenState.in ? " open" : ""}>
+        <summary class="inspector-summary">
+          <span class="inspector-summary-left"><span>Odkud žáci do města přicházejí</span></span>
+          <span class="inspector-count-pill">${fmtNum(inList.length, 0)} měst</span>
+        </summary>
+        <div class="inspector-section-body">
+          <table class="flow-mini-table"><tbody>${renderCityFlowRows(inList, true)}</tbody></table>
+        </div>
+      </details>
+
+      <details class="inspector-section" data-geo-section="schools"${geoInspectorOpenState.schools ? " open" : ""}>
+        <summary class="inspector-summary">
+          <span class="inspector-summary-left"><span>Střední školy ve městě</span></span>
+          <span class="inspector-count-pill">${fmtNum(schoolsInCity.length, 0)}</span>
+        </summary>
+        <div class="inspector-section-body">
+          <div class="rival-list mt-sm">${schoolsHtml}</div>
+        </div>
+      </details>
+    `;
+  }
+
+  panel.querySelectorAll<HTMLDetailsElement>("[data-geo-section]").forEach((det) => {
+    det.addEventListener("toggle", () => {
+      const k = det.dataset.geoSection as keyof typeof geoInspectorOpenState | undefined;
+      if (k && k in geoInspectorOpenState) {
+        geoInspectorOpenState[k] = det.open;
+      }
+    });
+  });
+
+  panel.querySelectorAll<HTMLButtonElement>("[data-geo-city]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetCity = btn.dataset.geoCity;
+      if (!targetCity) return;
+      geoCity = targetCity;
+      geoHoverCityIdx = null;
+      syncControlsFromState();
+      renderGeoMap();
+      syncUrl("push");
+    });
+  });
+
+  panel.querySelectorAll<HTMLButtonElement>("[data-open-school]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sid = btn.dataset.openSchool;
+      if (sid) selectSchool(sid, { switchToExplorer: true, historyMode: "push" });
+    });
+  });
+
+  panel.querySelector<HTMLButtonElement>("#geo-inspector-reset")?.addEventListener("click", () => {
+    geoCity = "";
+    geoHoverCityIdx = null;
+    syncControlsFromState();
+    renderGeoMap();
+    syncUrl("push");
+  });
+}
+
 function renderScatterMap(): void {
   const data = appData;
   if (!data) return;
@@ -3051,6 +3899,88 @@ function wireControls(): void {
     }
   });
 
+  const geoSearchInput = document.getElementById("geo-city-search") as HTMLInputElement | null;
+  const geoDropdown = document.getElementById("geo-city-results") as HTMLDivElement | null;
+
+  geoSearchInput?.addEventListener("input", () => {
+    if (!appData || !geoDropdown) return;
+    const raw = geoSearchInput.value.trim();
+    if (raw.length === 0 && geoCity !== "") {
+      geoCity = "";
+      geoHoverCityIdx = null;
+      geoDropdown.hidden = true;
+      renderGeoMap();
+      syncUrl("push");
+      return;
+    }
+    if (raw.length < 2) {
+      geoDropdown.hidden = true;
+      return;
+    }
+    const q = stripDiacritics(raw);
+    const cityMap = new Map<string, { ob: string; kn: string; count: number }>();
+    for (const s of appData.schools) {
+      if (stripDiacritics(s.ob).includes(q) || stripDiacritics(s.kn).includes(q)) {
+        const cur = cityMap.get(s.ob);
+        if (cur) {
+          cur.count += 1;
+        } else {
+          cityMap.set(s.ob, { ob: s.ob, kn: s.kn, count: 1 });
+        }
+      }
+    }
+    const matches = [...cityMap.values()]
+      .sort((a, b) => {
+        const aStarts = stripDiacritics(a.ob).startsWith(q) ? 0 : 1;
+        const bStarts = stripDiacritics(b.ob).startsWith(q) ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
+        return b.count - a.count;
+      })
+      .slice(0, 12);
+
+    if (matches.length === 0) {
+      geoDropdown.innerHTML = `<div class="search-option"><span class="search-option-meta">Žádná odpovídající obec</span></div>`;
+      geoDropdown.hidden = false;
+      return;
+    }
+    geoDropdown.innerHTML = matches
+      .map(
+        (m) => `
+          <button type="button" class="search-option" data-geo-opt="${esc(m.ob)}">
+            <span class="search-option-name">${esc(m.ob)}</span>
+            <span class="search-option-meta">${esc(m.kn)} · ${fmtNum(m.count, 0)} šk.</span>
+          </button>
+        `
+      )
+      .join("");
+    geoDropdown.hidden = false;
+
+    geoDropdown.querySelectorAll<HTMLButtonElement>("[data-geo-opt]").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        const cname = opt.dataset.geoOpt;
+        geoDropdown.hidden = true;
+        if (cname) {
+          geoCity = cname;
+          geoHoverCityIdx = null;
+          geoSearchInput.value = cname;
+          syncControlsFromState();
+          renderGeoMap();
+          syncUrl("push");
+        }
+      });
+    });
+  });
+
+  geoSearchInput?.addEventListener("search", () => {
+    if (geoSearchInput.value.trim() === "" && geoCity !== "") {
+      geoCity = "";
+      geoHoverCityIdx = null;
+      if (geoDropdown) geoDropdown.hidden = true;
+      renderGeoMap();
+      syncUrl("push");
+    }
+  });
+
   document.addEventListener("click", (ev) => {
     const target = ev.target as Node;
     if (!searchInput.contains(target) && !dropdown.contains(target)) {
@@ -3058,6 +3988,9 @@ function wireControls(): void {
     }
     if (mapSearchInput && mapDropdown && !mapSearchInput.contains(target) && !mapDropdown.contains(target)) {
       mapDropdown.hidden = true;
+    }
+    if (geoSearchInput && geoDropdown && !geoSearchInput.contains(target) && !geoDropdown.contains(target)) {
+      geoDropdown.hidden = true;
     }
   });
 
@@ -3076,10 +4009,6 @@ function wireControls(): void {
     renderExplorer();
     syncUrl("push");
   });
-  document.getElementById("explorer-preset")?.addEventListener("change", (e) => {
-    const val = (e.target as HTMLSelectElement).value;
-    if (val) selectSchool(val);
-  });
   document.getElementById("explorer-field")?.addEventListener("change", (e) => {
     currentField = (e.target as HTMLSelectElement).value || "ALL";
     syncControlsFromState();
@@ -3092,6 +4021,40 @@ function wireControls(): void {
     syncControlsFromState();
     renderExplorer();
     syncUrl("push");
+  });
+
+  document.getElementById("geo-layer")?.addEventListener("change", (e) => {
+    geoLayer = (e.target as HTMLSelectElement).value as LayerKey;
+    renderGeoMap();
+    syncUrl("push");
+  });
+  document.getElementById("geo-year")?.addEventListener("change", (e) => {
+    geoYear = (e.target as HTMLSelectElement).value as YearKey;
+    renderGeoMap();
+    syncUrl("push");
+  });
+  document.getElementById("geo-round")?.addEventListener("change", (e) => {
+    geoRound = (e.target as HTMLSelectElement).value as RoundKey;
+    renderGeoMap();
+    syncUrl("push");
+  });
+  document.getElementById("geo-corridors-mode")?.addEventListener("change", (e) => {
+    geoCorridorsMode = (e.target as HTMLSelectElement).value as GeoCorridorsMode;
+    renderGeoMap();
+  });
+  document.getElementById("geo-city-clear")?.addEventListener("click", () => {
+    if (geoCity === "") return;
+    geoCity = "";
+    geoHoverCityIdx = null;
+    syncControlsFromState();
+    renderGeoMap();
+    syncUrl("push");
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-geo-zoom]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const act = btn.dataset.geoZoom as "in" | "out" | "reset" | undefined;
+      if (act) stepGeoZoom(act);
+    });
   });
 
   document.querySelectorAll<HTMLButtonElement>(".traj-mode-btn[data-traj-scope]").forEach((btn) => {
@@ -3228,7 +4191,8 @@ function wireControls(): void {
       validSchoolIds,
       validRegionCodes,
       validSectors,
-      validKkovCodes
+      validKkovCodes,
+      validCityNames
     );
     applyUrlState(nextState);
     selectTab(currentTab, "none");
@@ -3239,6 +4203,7 @@ function wireControls(): void {
     trajectoryChart?.resize();
     sankeyChart?.resize();
     regionsBalanceChart?.resize();
+    geoChart?.resize();
     scatterChart?.resize();
     stressRegionsChart?.resize();
     csuNationalChart?.resize();
@@ -3255,6 +4220,7 @@ async function init(): Promise<void> {
     schoolById = new Map(appData.schools.map((s) => [s.id, s]));
     validSchoolIds = new Set(schoolById.keys());
     validRegionCodes = new Set(appData.kraje.map((k) => k.kraj_kod));
+    validCityNames = new Set(appData.schools.map((s) => s.ob));
 
     const catalog = appData.kkov_catalog ?? [];
     kkovByCode = new Map(catalog.map((item) => [item.k, item]));
@@ -3292,7 +4258,8 @@ async function init(): Promise<void> {
       validSchoolIds,
       validRegionCodes,
       validSectors,
-      validKkovCodes
+      validKkovCodes,
+      validCityNames
     );
     applyUrlState(initialState);
 

@@ -168,6 +168,13 @@ select {
   font-size: 13.5px;
 }
 
+select:disabled {
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+
 .search-dropdown {
   position: absolute;
   top: 40px;
@@ -464,50 +471,60 @@ select {
   font-size: 11px;
 }
 
-.stage-field-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 8px 10px;
-  margin-bottom: 8px;
-  border-radius: 5px;
-  background: var(--bg-page);
-  border: 1px solid var(--border);
-}
-
-.stage-field-bar[hidden] {
-  display: none;
-}
-
-.stage-field-left {
-  display: flex;
+.stage-meta-right {
+  display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  flex: 1 1 280px;
-  min-width: 0;
-}
-
-.stage-field-label {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink);
-  white-space: nowrap;
-}
-
-.stage-field-select {
-  flex: 1 1 240px;
-  min-width: 0;
-  max-width: 520px;
-  padding: 5px 8px;
-  font-size: 12.5px;
 }
 
 .stage-field-clear {
   font-size: 11.5px;
   white-space: nowrap;
+  margin-left: 0;
+}
+
+.stage-field-clear[hidden] {
+  display: none;
+}
+
+.dot-amber {
+  background: var(--amber);
+}
+
+.chart-geomap {
+  width: 100%;
+  max-width: 100%;
+  height: 560px;
+  background: #fcfcfb;
+  border: 1px solid var(--bg-subtle);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.geo-reset-btn {
+  width: auto;
+  padding: 0 8px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.geo-back-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-page);
+  color: var(--teal);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.geo-back-btn:hover {
+  border-color: var(--teal);
+  background: #e6f2f4;
 }
 
 .field-filter-link {
@@ -1616,7 +1633,7 @@ tr.is-field-active .field-filter-link {
   .downloads-grid {
     grid-template-columns: 1fr;
   }
-  .inspector-panel {
+  #view-explorer .inspector-panel {
     order: -1;
   }
 }
@@ -1654,7 +1671,8 @@ tr.is-field-active .field-filter-link {
   .controls-strip .control-group:not(.control-narrow) {
     grid-column: 1 / -1;
   }
-  .sigma-canvas {
+  .sigma-canvas,
+  .chart-geomap {
     height: 360px;
   }
   .chart-trajectory {

@@ -28,8 +28,11 @@
             <button class="nav-tab" data-tab="regions" role="tab" aria-selected="false">
               Kraje a obory
             </button>
+            <button class="nav-tab" data-tab="geomap" role="tab" aria-selected="false">
+              Mapa ČR
+            </button>
             <button class="nav-tab" data-tab="map" role="tab" aria-selected="false">
-              Mapa pozic škol
+              Mapa pozic (NSI×JPZ)
             </button>
             <button class="nav-tab" data-tab="stresstest" role="tab" aria-selected="false">
               Stres-test 2026–2035 &amp; Data
@@ -112,17 +115,17 @@
             </div>
 
             <div class="control-group">
-              <label for="explorer-preset" class="field-label">Případové studie z reportu</label>
-              <select id="explorer-preset">
-                <option value="">— Vybrat příklad —</option>
-                <option value="600005542">Smíchovská SPŠ (Praha, most #1)</option>
-                <option value="600005691">Gymnázium Jana Keplera (Praha, tahoun)</option>
-                <option value="600013626">Gymnázium Matyáše Lercha (Brno, pull #1)</option>
-                <option value="600004775">OA Vinohradská (Praha, elitní sběrač)</option>
-                <option value="600006565">SPŠ a G Na Třebešíně (Praha, −15,2 %)</option>
-                <option value="600005267">Klasické g. Modřany (soukr., P2+ 70 %)</option>
-                <option value="600011429">SŠ obchodu a řemesel (Ústí n. L., záchr. síť)</option>
-                <option value="600009301">SŠ logistická Dalovice (KV, −22,3 %)</option>
+              <div class="label-with-tip">
+                <label for="explorer-field" class="field-label">Obor školy (KKOV)</label>
+                <button
+                  type="button"
+                  class="tip-btn"
+                  data-tip="U víceoborových škol vyfiltruje přeliv pouze pro zvolený studijní obor (KKOV). U realizovaného přelivu (Vrstva 2) ukáže v inspektoru také přesuny mezi obory téže školy."
+                  aria-label="Vysvětlení filtru oboru školy"
+                >?</button>
+              </div>
+              <select id="explorer-field">
+                <option value="ALL">Všechny obory školy</option>
               </select>
             </div>
           </div>
@@ -136,18 +139,12 @@
                     <span class="legend-item"><i class="dot dot-center"></i> Vybraná škola</span>
                     <span class="legend-item"><i class="dot dot-out"></i> Odchozí cíle (kam uchazeči přetékají)</span>
                   </div>
-                  <span id="graph-meta" class="meta-mono"></span>
-                </div>
-                <div id="stage-field-bar" class="stage-field-bar" hidden>
-                  <div class="stage-field-left">
-                    <label for="explorer-field" class="stage-field-label">Obor školy:</label>
-                    <select id="explorer-field" class="stage-field-select">
-                      <option value="ALL">Všechny obory školy</option>
-                    </select>
+                  <div class="stage-meta-right">
+                    <span id="graph-meta" class="meta-mono"></span>
+                    <button type="button" id="explorer-field-clear" class="inline-guide-link stage-field-clear" hidden>
+                      Zrušit filtr oboru ×
+                    </button>
                   </div>
-                  <button type="button" id="explorer-field-clear" class="inline-guide-link stage-field-clear" hidden>
-                    Zobrazit všechny obory ×
-                  </button>
                 </div>
                 <div id="sigma-container" class="sigma-canvas" role="img" aria-label="Interaktivní síťový graf vybrané školy"></div>
                 <p class="stage-hint">
@@ -382,7 +379,122 @@
           </div>
         </section>
 
-        <!-- TAB 3: SCHOOL POSITIONING SCATTER MAP -->
+        <!-- TAB 3: GEOGRAPHIC INTER-CITY SPILLOVER MAP (CZECHIA) -->
+        <section id="view-geomap" class="view-section" aria-label="Mapa ČR – přelivy mezi městy">
+          <div class="controls-strip">
+            <div class="search-wrap">
+              <label for="geo-city-search" class="field-label">Vyhledat město (obec nebo kraj)</label>
+              <div class="search-box">
+                <input
+                  id="geo-city-search"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="Např. Olomouc, Kladno, Pardubice..."
+                />
+                <div id="geo-city-results" class="search-dropdown" hidden></div>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="label-with-tip">
+                <label for="geo-layer" class="field-label">Vrstva přelivů</label>
+                <button
+                  type="button"
+                  class="tip-btn"
+                  data-tip="Vrstva 2 zobrazuje skutečné přesuny uchazečů mezi městy po kapacitním odmítnutí (všech 329 obcí se středními školami, práh ≥ 1 uchazeč)."
+                  aria-label="Vysvětlení vrstev meziměstské mapy"
+                >?</button>
+              </div>
+              <select id="geo-layer">
+                <option value="PRELIV_REALIZOVANY" selected>Vrstva 2: Realizovaný kapacitní přeliv</option>
+                <option value="PRELIV_PREFERENCE">Vrstva 1: Deklarované preference</option>
+                <option value="PRELIV_VYSAVANI">Vrstva 3: Konkurenční vysávání</option>
+              </select>
+            </div>
+
+            <div class="control-group control-narrow">
+              <div class="label-with-tip">
+                <label for="geo-year" class="field-label">Ročník</label>
+                <button
+                  type="button"
+                  class="tip-btn"
+                  data-tip="Přepíná jednotlivé ročníky 2024–2026 nebo souhrn 2024–2026 pro meziměstské toky na mapě ČR."
+                  aria-label="Vysvětlení výběru ročníků na mapě ČR"
+                >?</button>
+              </div>
+              <select id="geo-year">
+                <option value="2026" selected>2026</option>
+                <option value="2025">2025</option>
+                <option value="2024">2024</option>
+                <option value="ALL">2024–2026 (souhrn)</option>
+              </select>
+            </div>
+
+            <div class="control-group control-narrow">
+              <div class="label-with-tip">
+                <label for="geo-round" class="field-label">Kolo</label>
+                <button
+                  type="button"
+                  class="tip-btn"
+                  data-tip="1. kolo vs. 2. kolo přijímacího řízení. 3. a další kola neprobíhají centrálně přes DiPSy."
+                  aria-label="Vysvětlení kola na mapě ČR"
+                >?</button>
+              </div>
+              <select id="geo-round">
+                <option value="1" selected>1. kolo</option>
+                <option value="2">2. kolo</option>
+              </select>
+            </div>
+
+            <div class="control-group">
+              <label for="geo-corridors-mode" class="field-label">Zobrazení koridorů</label>
+              <select id="geo-corridors-mode">
+                <option value="top25" selected>Top 25 koridorů ČR na pozadí</option>
+                <option value="none">Pouze body měst (toky po výběru)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="explorer-grid">
+            <div class="explorer-main">
+              <div class="graph-stage">
+                <div class="stage-bar">
+                  <div class="stage-legend">
+                    <span class="legend-item"><i class="dot dot-in"></i> Exportér (odtok převažuje / příchozí toky)</span>
+                    <span class="legend-item"><i class="dot dot-amber"></i> Vyvážený uzel</span>
+                    <span class="legend-item"><i class="dot dot-out"></i> Příjemce (přítok převažuje / odchozí toky)</span>
+                  </div>
+                  <div class="stage-meta-right">
+                    <span id="geo-meta" class="meta-mono"></span>
+                    <div class="traj-zoom-btns" role="group" aria-label="Přiblížení mapy ČR">
+                      <button type="button" class="traj-zoom-btn" data-geo-zoom="in" title="Přiblížit mapu" aria-label="Přiblížit mapu">+</button>
+                      <button type="button" class="traj-zoom-btn" data-geo-zoom="out" title="Oddálit mapu" aria-label="Oddálit mapu">−</button>
+                      <button type="button" class="traj-zoom-btn geo-reset-btn" data-geo-zoom="reset" title="Zobrazit celou ČR">Celá ČR</button>
+                    </div>
+                    <button type="button" id="geo-city-clear" class="inline-guide-link stage-field-clear" hidden>
+                      Zrušit výběr ×
+                    </button>
+                  </div>
+                </div>
+                <div
+                  id="chart-geomap"
+                  class="chart-geomap"
+                  role="img"
+                  aria-label="Interaktivní mapa přelivů mezi městy v ČR"
+                ></div>
+                <p class="stage-hint">
+                  Najeďte na město pro náhled jeho přelivů, kliknutím město zamknete. Kolečkem myši nebo tlačítky +/− lze mapu přibližovat a tažením posouvat.
+                </p>
+              </div>
+            </div>
+
+            <aside class="inspector-panel" id="geo-inspector">
+              <!-- Populated dynamically -->
+            </aside>
+          </div>
+        </section>
+
+        <!-- TAB 4: SCHOOL POSITIONING SCATTER MAP -->
         <section id="view-map" class="view-section" aria-label="Mapa pozic škol">
           <div class="section-toolbar">
             <div>

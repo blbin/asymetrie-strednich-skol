@@ -235,6 +235,29 @@ export interface FieldFlowBucket {
 
 export type FieldLayerData = Partial<Record<RoundKey, Partial<Record<YearKey, Record<string, Record<string, FieldFlowBucket>>>>>>;
 
+/** [city_name, kraj_kod, lat, lon, n_schools] */
+export type CityMetaTuple = [string, string, number, number, number];
+
+/** [src_city_idx, dst_city_idx, weight, (avg_jpz)?, (avg_cj)?, (avg_ma)?] */
+export type CityEdgeTuple = [
+  number,
+  number,
+  number,
+  (number | null)?,
+  (number | null)?,
+  (number | null)?,
+];
+
+export interface CityFlowsBucket {
+  e: CityEdgeTuple[];
+  intra: Record<string, number>;
+}
+
+export interface CityFlowsData {
+  cities: CityMetaTuple[];
+  flows: Partial<Record<RoundKey, Partial<Record<YearKey, Partial<Record<LayerKey, CityFlowsBucket>>>>>>;
+}
+
 export interface AppData {
   meta: {
     generated_at: string;

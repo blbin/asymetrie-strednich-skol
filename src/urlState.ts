@@ -1,6 +1,6 @@
 import type { LayerKey, RoundKey, YearKey } from "./types.ts";
 
-export type TabId = "explorer" | "regions" | "map" | "stresstest" | "guide";
+export type TabId = "explorer" | "regions" | "geomap" | "map" | "stresstest" | "guide";
 export type HistoryMode = "push" | "replace" | "none";
 
 export interface AppUrlState {
@@ -12,6 +12,10 @@ export interface AppUrlState {
   round: RoundKey;
   flowsYear: YearKey;
   flowsRound: RoundKey;
+  geoYear: YearKey;
+  geoRound: RoundKey;
+  geoLayer: LayerKey;
+  geoCity: string;
   mapYear: YearKey;
   mapRegion: string;
   mapFounder: string;
@@ -31,6 +35,10 @@ export const DEFAULT_STATE: AppUrlState = {
   round: "1",
   flowsYear: "2026",
   flowsRound: "1",
+  geoYear: "2026",
+  geoRound: "1",
+  geoLayer: "PRELIV_REALIZOVANY",
+  geoCity: "",
   mapYear: "2026",
   mapRegion: "ALL",
   mapFounder: "ALL",
@@ -41,7 +49,7 @@ export const DEFAULT_STATE: AppUrlState = {
   stressYear: 2035,
 };
 
-const VALID_TABS = new Set<TabId>(["explorer", "regions", "map", "stresstest", "guide"]);
+const VALID_TABS = new Set<TabId>(["explorer", "regions", "geomap", "map", "stresstest", "guide"]);
 const VALID_YEARS = new Set<YearKey>(["2024", "2025", "2026", "ALL"]);
 const VALID_ROUNDS = new Set<RoundKey>(["1", "2"]);
 
@@ -124,7 +132,8 @@ export function parseUrlState(
   validSchoolIds: ReadonlySet<string>,
   validRegionCodes: ReadonlySet<string>,
   validSectors: ReadonlySet<string> = new Set(),
-  validKkovCodes: ReadonlySet<string> = new Set()
+  validKkovCodes: ReadonlySet<string> = new Set(),
+  validCityNames: ReadonlySet<string> = new Set()
 ): AppUrlState {
   const params = new URLSearchParams(search);
 
@@ -146,7 +155,9 @@ export function parseUrlState(
 
   const rawLayer = params.get("layer");
   const layer: LayerKey =
-    rawLayer && SLUG_TO_LAYER[rawLayer] ? SLUG_TO_LAYER[rawLayer] : DEFAULT_STATE.layer;
+    tab === "explorer" && rawLayer && SLUG_TO_LAYER[rawLayer]
+      ? SLUG_TO_LAYER[rawLayer]
+      : DEFAULT_STATE.layer;
 
   const rawYear = params.get("year");
   const rawRound = params.get("round");
@@ -160,6 +171,23 @@ export function parseUrlState(
     tab === "regions"
       ? parseRoundKey(rawRound ?? params.get("flowsRound"), DEFAULT_STATE.flowsRound)
       : parseRoundKey(params.get("flowsRound"), DEFAULT_STATE.flowsRound);
+  const geoYear =
+    tab === "geomap"
+      ? parseYearKey(rawYear ?? params.get("geoYear"), DEFAULT_STATE.geoYear)
+      : parseYearKey(params.get("geoYear"), DEFAULT_STATE.geoYear);
+  const geoRound =
+    tab === "geomap"
+      ? parseRoundKey(rawRound ?? params.get("geoRound"), DEFAULT_STATE.geoRound)
+      : parseRoundKey(params.get("geoRound"), DEFAULT_STATE.geoRound);
+  const geoLayer: LayerKey =
+    tab === "geomap" && rawLayer && SLUG_TO_LAYER[rawLayer]
+      ? SLUG_TO_LAYER[rawLayer]
+      : DEFAULT_STATE.geoLayer;
+  const rawCity = params.get("city");
+  const geoCity =
+    tab === "geomap" && rawCity && (validCityNames.size === 0 || validCityNames.has(rawCity))
+      ? rawCity
+      : DEFAULT_STATE.geoCity;
   const mapYear =
     tab === "map"
       ? parseYearKey(rawYear ?? params.get("mapYear"), DEFAULT_STATE.mapYear)
@@ -204,6 +232,10 @@ export function parseUrlState(
     round,
     flowsYear,
     flowsRound,
+    geoYear,
+    geoRound,
+    geoLayer,
+    geoCity,
     mapYear,
     mapRegion,
     mapFounder,
@@ -241,6 +273,20 @@ export function serializeUrlState(state: AppUrlState): string {
     }
     if (state.flowsRound !== DEFAULT_STATE.flowsRound) {
       params.set("round", state.flowsRound);
+    }
+  } else if (state.tab === "geomap") {
+    params.set("tab", "geomap");
+    if (state.geoCity !== DEFAULT_STATE.geoCity) {
+      params.set("city", state.geoCity);
+    }
+    if (state.geoLayer !== DEFAULT_STATE.geoLayer) {
+      params.set("layer", LAYER_TO_SLUG[state.geoLayer] ?? state.geoLayer);
+    }
+    if (state.geoYear !== DEFAULT_STATE.geoYear) {
+      params.set("year", state.geoYear === "ALL" ? "all" : state.geoYear);
+    }
+    if (state.geoRound !== DEFAULT_STATE.geoRound) {
+      params.set("round", state.geoRound);
     }
   } else if (state.tab === "map") {
     params.set("tab", "map");
