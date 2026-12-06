@@ -2453,6 +2453,12 @@ function renderInspector(
   const curveKeys = ["2026", "2028", "2030", "2032", "2035"];
   const curveVals = curveKeys.map((yr) => s.curve?.[yr] ?? null);
   if (curveEl && curveVals.some((v) => v !== null)) {
+    const numericVals = curveVals.filter((v): v is number => v !== null);
+    const minVal = Math.min(0, ...numericVals);
+    const maxVal = Math.max(0, ...numericVals);
+    const yMin = Math.min(-10, Math.floor(minVal / 5) * 5 - 5);
+    const yMax = Math.max(2, Math.ceil(maxVal / 5) * 5);
+
     inspectorCurveChart = echarts.init(curveEl);
     inspectorCurveChart.setOption({
       tooltip: {
@@ -2460,7 +2466,7 @@ function renderInspector(
         valueFormatter: (val: unknown) =>
           typeof val === "number" ? fmtSigned(val, 1, " %") : "—",
       },
-      grid: { left: 44, right: 16, top: 14, bottom: 26 },
+      grid: { left: 50, right: 16, top: 14, bottom: 26 },
       xAxis: {
         type: "category",
         data: curveKeys,
@@ -2468,10 +2474,12 @@ function renderInspector(
       },
       yAxis: {
         type: "value",
+        min: yMin,
+        max: yMax,
         axisLabel: {
           color: "#475569",
           fontSize: 11,
-          formatter: (val: number) => `${val > 0 ? "+" : ""}${val}%`,
+          formatter: (val: number) => fmtSigned(val, 0, " %"),
         },
         splitLine: { lineStyle: { color: "#E2E8F0", type: "dashed" } },
       },
@@ -2485,6 +2493,13 @@ function renderInspector(
           itemStyle: { color: (s.da35 ?? 0) < -10 ? "#C85A32" : "#0F4C5C" },
           areaStyle: {
             color: (s.da35 ?? 0) < -10 ? "rgba(200, 90, 50, 0.14)" : "rgba(15, 76, 92, 0.12)",
+          },
+          markLine: {
+            silent: true,
+            symbol: "none",
+            lineStyle: { type: "dashed", color: "#94A3B8", width: 1 },
+            label: { show: false },
+            data: [{ yAxis: 0 }],
           },
           data: curveVals,
         },

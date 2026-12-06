@@ -86,14 +86,39 @@ function renderCompareCurvesChart(schools: SchoolRecord[]): void {
   }
   compareCurvesChart = echarts.init(chartEl);
 
+  const allVals = schools.flatMap((s) => CURVE_YEARS.map((yr) => s.curve?.[yr] ?? 0));
+  const minVal = Math.min(0, ...allVals);
+  const maxVal = Math.max(0, ...allVals);
+  const yMin = Math.min(-10, Math.floor(minVal / 5) * 5 - 5);
+  const yMax = Math.max(2, Math.ceil(maxVal / 5) * 5);
+  const symbols = ["circle", "diamond", "triangle"];
+  const symbolSizes = [9, 8, 7];
+  const lineTypes: Array<"solid" | "dashed" | "dotted"> = ["solid", "dashed", "dotted"];
+
   const series = schools.map((s, idx) => ({
     name: formatSchoolLabel(s, 30),
-    type: "line",
+    type: "line" as const,
     smooth: 0.25,
-    symbolSize: 8,
-    lineStyle: { width: 3, color: COMPARE_LINE_COLORS[idx % COMPARE_LINE_COLORS.length] },
+    symbol: symbols[idx % symbols.length],
+    symbolSize: symbolSizes[idx % symbolSizes.length],
+    lineStyle: {
+      width: 2.8,
+      type: lineTypes[idx % lineTypes.length],
+      color: COMPARE_LINE_COLORS[idx % COMPARE_LINE_COLORS.length],
+    },
     itemStyle: { color: COMPARE_LINE_COLORS[idx % COMPARE_LINE_COLORS.length] },
     data: CURVE_YEARS.map((yr) => s.curve?.[yr] ?? 0),
+    ...(idx === 0
+      ? {
+          markLine: {
+            silent: true,
+            symbol: "none",
+            lineStyle: { type: "dashed" as const, color: "#94A3B8", width: 1 },
+            label: { show: false },
+            data: [{ yAxis: 0 }],
+          },
+        }
+      : {}),
   }));
 
   compareCurvesChart.setOption(
@@ -104,10 +129,12 @@ function renderCompareCurvesChart(schools: SchoolRecord[]): void {
           typeof val === "number" ? fmtSigned(val, 1, " %") : "—",
       },
       legend: {
-        top: 4,
-        textStyle: { fontSize: 12, color: "#334155" },
+        bottom: 0,
+        type: "plain",
+        itemGap: 14,
+        textStyle: { fontSize: 11.5, color: "#334155" },
       },
-      grid: { left: 54, right: 24, top: 44, bottom: 34 },
+      grid: { left: 62, right: 20, top: 18, bottom: 68 },
       xAxis: {
         type: "category",
         data: CURVE_YEARS,
@@ -115,11 +142,15 @@ function renderCompareCurvesChart(schools: SchoolRecord[]): void {
       },
       yAxis: {
         type: "value",
-        name: "Změna přijatých vs. 2026 (%)",
+        min: yMin,
+        max: yMax,
+        name: "Změna vs. 2026 (%)",
+        nameLocation: "middle",
+        nameGap: 44,
         nameTextStyle: { color: "#64748B", fontSize: 11 },
         axisLabel: {
           color: "#475569",
-          formatter: (val: number) => `${val > 0 ? "+" : ""}${val} %`,
+          formatter: (val: number) => fmtSigned(val, 0, " %"),
         },
         splitLine: { lineStyle: { color: "#E2E8F0", type: "dashed" } },
       },
@@ -171,7 +202,7 @@ function renderSchoolsComparison(host: CompareHost): void {
         <h4>Vyberte 2 nebo 3 školy pro popisné srovnání</h4>
         <p>Přidejte školy pomocí vyhledávání výše, tlačítkem <strong>+ Porovnat</strong> u libovolné školy v Průzkumníkovi, nebo zvolte jednu z ukázkových trojic:</p>
         <div class="cmp-presets">
-          <button type="button" class="btn-secondary btn-sm" data-cmp-preset="600005542,600005691,600004775">Praha: Smíchovská SPŠ · Kepler · OA Vinohradská</button>
+          <button type="button" class="btn-secondary btn-sm" data-cmp-preset="600005542,600005691,600005267">Praha: Smíchovská SPŠ · Kepler · KG Modřany</button>
           <button type="button" class="btn-secondary btn-sm" data-cmp-preset="600013626,600013481,600013421">Brno: Matyáše Lercha · tř. Kpt. Jaroše · Gymnázium Elgartova</button>
         </div>
       </div>
@@ -362,6 +393,11 @@ function renderSchoolsComparison(host: CompareHost): void {
           <button type="button" class="btn-export-png" id="cmp-export-curves-png" title="Stáhnout PNG">Stáhnout PNG</button>
         </div>
         <div id="compare-curves-chart" class="chart-box-sm"></div>
+        ${
+          selected.every((s) => CURVE_YEARS.every((yr) => (s.curve?.[yr] ?? 0) === 0))
+            ? `<p class="fg-muted mt-sm">Všechny vybrané školy si v simulaci DA do roku 2035 udrží plnou naplněnost (0 % změna celkového počtu přijatých); demografický pokles u nich tlumí převis poptávky.</p>`
+            : ""
+        }
       </div>
 
       <div class="cmp-card cmp-card-wide">

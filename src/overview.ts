@@ -233,7 +233,7 @@ export function renderOverviewView(
     actions.openTab("explorer");
   });
   root.querySelector("#ov-go-compare")?.addEventListener("click", () => {
-    actions.openCompare(["600005542", "600005691", "600004775"]);
+    actions.openCompare(["600005542", "600005691", "600005267"]);
   });
 
   root.querySelectorAll<HTMLButtonElement>("[data-ov-school]").forEach((btn) => {
