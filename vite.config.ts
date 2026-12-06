@@ -19,6 +19,7 @@ export default defineConfig({
     __FIELD_EDGES_V3_HASH__: JSON.stringify(fileHash("./public/data/edges_by_field_v3.json")),
     __CITY_FLOWS_HASH__: JSON.stringify(fileHash("./public/data/city_flows.json")),
     __CZ_GEOJSON_HASH__: JSON.stringify(fileHash("./public/data/cz_kraje.geojson")),
+    __FULLGRAPH_LAYOUT_HASH__: JSON.stringify(fileHash("./public/data/fullgraph_layout.json")),
   },
   build: {
     outDir: "dist",

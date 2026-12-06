@@ -1,6 +1,18 @@
 import type { LayerKey, RoundKey, YearKey } from "./types.ts";
 
-export type TabId = "explorer" | "regions" | "geomap" | "map" | "stresstest" | "guide";
+export type TabId =
+  | "overview"
+  | "explorer"
+  | "regions"
+  | "geomap"
+  | "map"
+  | "fullgraph"
+  | "compare"
+  | "stresstest"
+  | "guide";
+export type FullGraphLayout = "fa2" | "gps" | "hier";
+export type FullGraphColor = "leiden" | "arch" | "kraj" | "founder" | "da35";
+export type CompareSubTab = "schools" | "score";
 export type HistoryMode = "push" | "replace" | "none";
 
 export interface AppUrlState {
@@ -23,6 +35,26 @@ export interface AppUrlState {
   mapSector: string;
   mapKkov: string;
   mapFocus: string;
+  fgLayout: FullGraphLayout;
+  fgColor: FullGraphColor;
+  fgLayer: LayerKey;
+  fgYear: YearKey;
+  fgRound: RoundKey;
+  fgMinWeight: number;
+  fgRegion: string;
+  fgComm: string;
+  fgFounder: string;
+  fgSector: string;
+  fgFocus: string;
+  compareSub: CompareSubTab;
+  compareSchools: string[];
+  scoreCj: number;
+  scoreMa: number;
+  scoreRegion: string;
+  scoreFounder: string;
+  scoreLength: string;
+  scoreSector: string;
+  scoreKkov: string;
   stressYear: number;
 }
 
@@ -46,12 +78,45 @@ export const DEFAULT_STATE: AppUrlState = {
   mapSector: "ALL",
   mapKkov: "ALL",
   mapFocus: "",
+  fgLayout: "fa2",
+  fgColor: "leiden",
+  fgLayer: "PRELIV_REALIZOVANY",
+  fgYear: "2026",
+  fgRound: "1",
+  fgMinWeight: 3,
+  fgRegion: "ALL",
+  fgComm: "ALL",
+  fgFounder: "ALL",
+  fgSector: "ALL",
+  fgFocus: "",
+  compareSub: "schools",
+  compareSchools: [],
+  scoreCj: 32,
+  scoreMa: 30,
+  scoreRegion: "ALL",
+  scoreFounder: "ALL",
+  scoreLength: "ALL",
+  scoreSector: "ALL",
+  scoreKkov: "ALL",
   stressYear: 2035,
 };
 
-const VALID_TABS = new Set<TabId>(["explorer", "regions", "geomap", "map", "stresstest", "guide"]);
+const VALID_TABS = new Set<TabId>([
+  "overview",
+  "explorer",
+  "regions",
+  "geomap",
+  "map",
+  "fullgraph",
+  "compare",
+  "stresstest",
+  "guide",
+]);
 const VALID_YEARS = new Set<YearKey>(["2024", "2025", "2026", "ALL"]);
 const VALID_ROUNDS = new Set<RoundKey>(["1", "2"]);
+const VALID_FG_LAYOUTS = new Set<FullGraphLayout>(["fa2", "gps", "hier"]);
+const VALID_FG_COLORS = new Set<FullGraphColor>(["leiden", "arch", "kraj", "founder", "da35"]);
+const VALID_COMPARE_SUBS = new Set<CompareSubTab>(["schools", "score"]);
 
 const LAYER_TO_SLUG: Record<LayerKey, string> = {
   PRELIV_REALIZOVANY: "realizovany",
@@ -121,6 +186,13 @@ function parseStressYear(raw: string | null, fallback: number): number {
   if (!raw || !/^\d{4}$/.test(raw)) return fallback;
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 2026 || n > 2035) return fallback;
+  return n;
+}
+
+function parseIntClamped(raw: string | null, fallback: number, min: number, max: number): number {
+  if (!raw || !/^\d+$/.test(raw)) return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) return fallback;
   return n;
 }
 
@@ -218,7 +290,93 @@ export function parseUrlState(
 
   const rawFocus = params.get("focus");
   const mapFocus =
-    rawFocus && validSchoolIds.has(rawFocus) ? rawFocus : DEFAULT_STATE.mapFocus;
+    tab === "map" && rawFocus && validSchoolIds.has(rawFocus) ? rawFocus : DEFAULT_STATE.mapFocus;
+
+  const rawFgLayout = params.get("layout");
+  const fgLayout: FullGraphLayout =
+    tab === "fullgraph" && rawFgLayout && VALID_FG_LAYOUTS.has(rawFgLayout as FullGraphLayout)
+      ? (rawFgLayout as FullGraphLayout)
+      : DEFAULT_STATE.fgLayout;
+  const rawFgColor = params.get("color");
+  const fgColor: FullGraphColor =
+    tab === "fullgraph" && rawFgColor && VALID_FG_COLORS.has(rawFgColor as FullGraphColor)
+      ? (rawFgColor as FullGraphColor)
+      : DEFAULT_STATE.fgColor;
+  const fgLayer: LayerKey =
+    tab === "fullgraph" && rawLayer && SLUG_TO_LAYER[rawLayer]
+      ? SLUG_TO_LAYER[rawLayer]
+      : DEFAULT_STATE.fgLayer;
+  const fgYear =
+    tab === "fullgraph"
+      ? parseYearKey(rawYear ?? params.get("fgYear"), DEFAULT_STATE.fgYear)
+      : parseYearKey(params.get("fgYear"), DEFAULT_STATE.fgYear);
+  const fgRound =
+    tab === "fullgraph"
+      ? parseRoundKey(rawRound ?? params.get("fgRound"), DEFAULT_STATE.fgRound)
+      : parseRoundKey(params.get("fgRound"), DEFAULT_STATE.fgRound);
+  const fgMinWeight =
+    tab === "fullgraph"
+      ? parseIntClamped(params.get("minw"), DEFAULT_STATE.fgMinWeight, 2, 20)
+      : DEFAULT_STATE.fgMinWeight;
+  const fgRegion =
+    tab === "fullgraph" && rawRegion && validRegionCodes.has(rawRegion)
+      ? rawRegion
+      : DEFAULT_STATE.fgRegion;
+  const rawComm = params.get("comm");
+  const fgComm =
+    tab === "fullgraph" && rawComm && /^-?\d+$/.test(rawComm) ? rawComm : DEFAULT_STATE.fgComm;
+  const fgFounder =
+    tab === "fullgraph" && rawFounder && SLUG_TO_FOUNDER[rawFounder]
+      ? SLUG_TO_FOUNDER[rawFounder]
+      : DEFAULT_STATE.fgFounder;
+  const fgSector =
+    tab === "fullgraph" && rawSector && validSectors.has(rawSector)
+      ? rawSector
+      : DEFAULT_STATE.fgSector;
+  const fgFocus =
+    tab === "fullgraph" && rawFocus && validSchoolIds.has(rawFocus)
+      ? rawFocus
+      : DEFAULT_STATE.fgFocus;
+
+  const rawSub = params.get("sub");
+  const compareSub: CompareSubTab =
+    tab === "compare" && rawSub && VALID_COMPARE_SUBS.has(rawSub as CompareSubTab)
+      ? (rawSub as CompareSubTab)
+      : DEFAULT_STATE.compareSub;
+  const rawSchools = params.get("schools");
+  const compareSchools: string[] = [];
+  if (rawSchools) {
+    for (const candidate of rawSchools.split(",").map((s) => s.trim())) {
+      if (candidate && validSchoolIds.has(candidate) && !compareSchools.includes(candidate)) {
+        compareSchools.push(candidate);
+        if (compareSchools.length >= 3) break;
+      }
+    }
+  }
+
+  const scoreCj = parseIntClamped(params.get("cj"), DEFAULT_STATE.scoreCj, 0, 50);
+  const scoreMa = parseIntClamped(params.get("ma"), DEFAULT_STATE.scoreMa, 0, 50);
+  const scoreRegion =
+    tab === "compare" && rawRegion && validRegionCodes.has(rawRegion)
+      ? rawRegion
+      : DEFAULT_STATE.scoreRegion;
+  const scoreFounder =
+    tab === "compare" && rawFounder && SLUG_TO_FOUNDER[rawFounder]
+      ? SLUG_TO_FOUNDER[rawFounder]
+      : DEFAULT_STATE.scoreFounder;
+  const rawLength = params.get("len");
+  const scoreLength =
+    tab === "compare" && rawLength && ["4", "6", "8"].includes(rawLength)
+      ? rawLength
+      : DEFAULT_STATE.scoreLength;
+  const scoreSector =
+    tab === "compare" && rawSector && validSectors.has(rawSector)
+      ? rawSector
+      : DEFAULT_STATE.scoreSector;
+  const scoreKkov =
+    tab === "compare" && rawKkov && validKkovCodes.has(rawKkov)
+      ? rawKkov
+      : DEFAULT_STATE.scoreKkov;
 
   return {
     tab,
@@ -240,6 +398,26 @@ export function parseUrlState(
     mapSector,
     mapKkov,
     mapFocus,
+    fgLayout,
+    fgColor,
+    fgLayer,
+    fgYear,
+    fgRound,
+    fgMinWeight,
+    fgRegion,
+    fgComm,
+    fgFounder,
+    fgSector,
+    fgFocus,
+    compareSub,
+    compareSchools,
+    scoreCj,
+    scoreMa,
+    scoreRegion,
+    scoreFounder,
+    scoreLength,
+    scoreSector,
+    scoreKkov,
     stressYear,
   };
 }
@@ -247,7 +425,9 @@ export function parseUrlState(
 export function serializeUrlState(state: AppUrlState): string {
   const params = new URLSearchParams();
 
-  if (state.tab === "explorer") {
+  if (state.tab === "overview") {
+    params.set("tab", "overview");
+  } else if (state.tab === "explorer") {
     if (state.school !== DEFAULT_STATE.school) {
       params.set("school", state.school);
     }
@@ -307,6 +487,72 @@ export function serializeUrlState(state: AppUrlState): string {
     }
     if (state.mapFocus !== DEFAULT_STATE.mapFocus) {
       params.set("focus", state.mapFocus);
+    }
+  } else if (state.tab === "fullgraph") {
+    params.set("tab", "fullgraph");
+    if (state.fgLayout !== DEFAULT_STATE.fgLayout) {
+      params.set("layout", state.fgLayout);
+    }
+    if (state.fgColor !== DEFAULT_STATE.fgColor) {
+      params.set("color", state.fgColor);
+    }
+    if (state.fgLayer !== DEFAULT_STATE.fgLayer) {
+      params.set("layer", LAYER_TO_SLUG[state.fgLayer] ?? state.fgLayer);
+    }
+    if (state.fgYear !== DEFAULT_STATE.fgYear) {
+      params.set("year", state.fgYear === "ALL" ? "all" : state.fgYear);
+    }
+    if (state.fgRound !== DEFAULT_STATE.fgRound) {
+      params.set("round", state.fgRound);
+    }
+    if (state.fgMinWeight !== DEFAULT_STATE.fgMinWeight) {
+      params.set("minw", String(state.fgMinWeight));
+    }
+    if (state.fgRegion !== DEFAULT_STATE.fgRegion) {
+      params.set("region", state.fgRegion);
+    }
+    if (state.fgComm !== DEFAULT_STATE.fgComm) {
+      params.set("comm", state.fgComm);
+    }
+    if (state.fgFounder !== DEFAULT_STATE.fgFounder) {
+      params.set("founder", FOUNDER_TO_SLUG[state.fgFounder] ?? state.fgFounder);
+    }
+    if (state.fgSector !== DEFAULT_STATE.fgSector) {
+      params.set("sector", state.fgSector);
+    }
+    if (state.fgFocus !== DEFAULT_STATE.fgFocus) {
+      params.set("focus", state.fgFocus);
+    }
+  } else if (state.tab === "compare") {
+    params.set("tab", "compare");
+    if (state.compareSub !== DEFAULT_STATE.compareSub) {
+      params.set("sub", state.compareSub);
+    }
+    if (state.compareSchools.length > 0) {
+      params.set("schools", state.compareSchools.join(","));
+    }
+    if (state.compareSub === "score") {
+      if (state.scoreCj !== DEFAULT_STATE.scoreCj) {
+        params.set("cj", String(state.scoreCj));
+      }
+      if (state.scoreMa !== DEFAULT_STATE.scoreMa) {
+        params.set("ma", String(state.scoreMa));
+      }
+      if (state.scoreRegion !== DEFAULT_STATE.scoreRegion) {
+        params.set("region", state.scoreRegion);
+      }
+      if (state.scoreFounder !== DEFAULT_STATE.scoreFounder) {
+        params.set("founder", FOUNDER_TO_SLUG[state.scoreFounder] ?? state.scoreFounder);
+      }
+      if (state.scoreLength !== DEFAULT_STATE.scoreLength) {
+        params.set("len", state.scoreLength);
+      }
+      if (state.scoreSector !== DEFAULT_STATE.scoreSector) {
+        params.set("sector", state.scoreSector);
+      }
+      if (state.scoreKkov !== DEFAULT_STATE.scoreKkov) {
+        params.set("kkov", state.scoreKkov);
+      }
     }
   } else if (state.tab === "stresstest") {
     params.set("tab", "stresstest");

@@ -15,15 +15,29 @@
     <div id="app">
       <header class="site-header">
         <div class="header-inner">
-          <div class="brand-block">
-            <h1 class="site-title">Konkurenční asymetrie středních škol v ČR</h1>
-            <p class="site-subtitle">
-              Síťová analýza 511 557 uchazečů (CERMAT DiPSy 2024–2026), Neo4j GDS a demografický stres-test ČSÚ do roku 2035
-            </p>
+          <div class="header-top-row">
+            <div class="brand-block">
+              <h1 class="site-title">Konkurenční asymetrie středních škol v ČR</h1>
+              <p class="site-subtitle">
+                Síťová analýza 511 557 uchazečů (CERMAT DiPSy 2024–2026), Neo4j GDS a demografický stres-test ČSÚ do roku 2035
+              </p>
+            </div>
+            <button type="button" id="btn-share-url" class="share-url-btn" title="Zkopírovat odkaz s aktuálními filtry">
+              Sdílet odkaz
+            </button>
           </div>
           <nav class="primary-nav" role="tablist" aria-label="Sekce aplikace">
+            <button class="nav-tab" data-tab="overview" role="tab" aria-selected="false">
+              Přehled
+            </button>
             <button class="nav-tab is-active" data-tab="explorer" role="tab" aria-selected="true">
               Průzkumník školy
+            </button>
+            <button class="nav-tab" data-tab="fullgraph" role="tab" aria-selected="false">
+              Kompletní graf
+            </button>
+            <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false">
+              Porovnávač &amp; JPZ
             </button>
             <button class="nav-tab" data-tab="regions" role="tab" aria-selected="false">
               Kraje a obory
@@ -46,6 +60,11 @@
 
       <main class="main-shell">
         <div id="loading-banner" class="loading-banner">Načítání celorepublikové sítě 1 361 škol…</div>
+
+        <!-- TAB 0: OVERVIEW / EXECUTIVE SUMMARY -->
+        <section id="view-overview" class="view-section" aria-label="Přehled a hlavní zjištění">
+          <div id="overview-root"></div>
+        </section>
 
         <!-- TAB 1: SCHOOL EGO-NETWORK EXPLORER (SIGMA.JS) -->
         <section id="view-explorer" class="view-section is-visible" aria-label="Průzkumník školy">
@@ -144,6 +163,9 @@
                     <button type="button" id="explorer-field-clear" class="inline-guide-link stage-field-clear" hidden>
                       Zrušit filtr oboru ×
                     </button>
+                    <button type="button" id="btn-export-ego-png" class="btn-export-png" title="Exportovat síťový graf školy s citací do PNG">
+                      Stáhnout PNG
+                    </button>
                   </div>
                 </div>
                 <div id="sigma-container" class="sigma-canvas" role="img" aria-label="Interaktivní síťový graf vybrané školy"></div>
@@ -195,6 +217,9 @@
                         <button type="button" class="traj-zoom-btn" data-traj-zoom="in" title="Přiblížit výřez" aria-label="Přiblížit graf trajektorie">+</button>
                         <button type="button" class="traj-zoom-btn" data-traj-zoom="out" title="Oddálit výřez" aria-label="Oddálit graf trajektorie">−</button>
                       </div>
+                      <button type="button" id="btn-export-trajectory-png" class="btn-export-png" title="Exportovat trajektorii školy do PNG">
+                        Stáhnout PNG
+                      </button>
                     </div>
                   </div>
                   <div id="trajectory-strip" class="trajectory-strip" aria-label="Roční body trajektorie 2024 až 2026"></div>
@@ -217,6 +242,238 @@
             <aside class="inspector-panel" id="school-inspector">
               <!-- Populated dynamically -->
             </aside>
+          </div>
+        </section>
+
+        <!-- TAB 1B: FULL CZECHIA NETWORK GRAPH (SIGMA.JS WEBGL) -->
+        <section id="view-fullgraph" class="view-section" aria-label="Kompletní celorepubliková síť přelivů">
+          <div class="controls-strip fg-controls-strip">
+            <div class="search-wrap">
+              <label for="fg-search-input" class="field-label">Najít a přiblížit školu v síti ČR</label>
+              <div class="search-box">
+                <input id="fg-search-input" type="search" autocomplete="off" placeholder="Název školy, město nebo REDIZO..." />
+                <div id="fg-search-results" class="search-dropdown" hidden></div>
+              </div>
+            </div>
+            <div class="control-group">
+              <label for="fg-layout" class="field-label">Rozvržení uzlů</label>
+              <select id="fg-layout">
+                <option value="fa2" selected>Komunitní shluky (FA2)</option>
+                <option value="gps">Zeměpisná mapa ČR (GPS)</option>
+                <option value="hier">Trofická hierarchie × region</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label for="fg-color" class="field-label">Barva uzlů</label>
+              <select id="fg-color">
+                <option value="leiden" selected>Leiden komunity (13 klastrů)</option>
+                <option value="arch">Archetyp poptávky</option>
+                <option value="kraj">Kraj ČR</option>
+                <option value="founder">Zřizovatel</option>
+                <option value="da35">Dopad demografie 2035</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label for="fg-layer" class="field-label">Vrstva hran</label>
+              <select id="fg-layer">
+                <option value="PRELIV_REALIZOVANY" selected>V2: Realizovaný přeliv</option>
+                <option value="PRELIV_PREFERENCE">V1: Deklarované preference</option>
+                <option value="PRELIV_VYSAVANI">V3: Konkurenční vysávání</option>
+              </select>
+            </div>
+            <div class="control-group control-narrow">
+              <label for="fg-year" class="field-label">Ročník</label>
+              <select id="fg-year">
+                <option value="2026" selected>2026</option>
+                <option value="2025">2025</option>
+                <option value="2024">2024</option>
+                <option value="ALL">2024–2026</option>
+              </select>
+            </div>
+            <div class="control-group control-narrow">
+              <label for="fg-round" class="field-label">Kolo</label>
+              <select id="fg-round">
+                <option value="1" selected>1. kolo</option>
+                <option value="2">2. kolo</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="fg-secondary-bar">
+            <div class="fg-filter-item">
+              <label for="fg-min-weight" class="field-label">Min. váha hrany: <strong id="fg-min-weight-val" class="mono-accent">≥ 3</strong></label>
+              <input id="fg-min-weight" type="range" min="2" max="20" step="1" value="3" />
+            </div>
+            <div class="fg-filter-item">
+              <label for="fg-region" class="field-label">Kraj</label>
+              <select id="fg-region"><option value="ALL">Všech 14 krajů</option></select>
+            </div>
+            <div class="fg-filter-item">
+              <label for="fg-comm" class="field-label">Komunita (Leiden)</label>
+              <select id="fg-comm"><option value="ALL">Všechny komunity</option></select>
+            </div>
+            <div class="fg-filter-item">
+              <label for="fg-founder" class="field-label">Zřizovatel</label>
+              <select id="fg-founder">
+                <option value="ALL">Všichni</option>
+                <option value="Veřejný">Veřejný</option>
+                <option value="Soukromý">Soukromý</option>
+                <option value="Církevní">Církevní</option>
+              </select>
+            </div>
+            <div class="fg-filter-item">
+              <label for="fg-sector" class="field-label">Skupina oborů</label>
+              <select id="fg-sector"><option value="ALL">Všechny sektory</option></select>
+            </div>
+            <button type="button" id="fg-reset-filters" class="btn-secondary btn-sm">Resetovat</button>
+          </div>
+
+          <div class="explorer-grid">
+            <div class="explorer-main">
+              <div class="graph-stage">
+                <div class="stage-bar">
+                  <div id="fg-legend" class="stage-legend"></div>
+                  <div class="stage-meta-right">
+                    <span id="fg-stats-badge" class="meta-mono"></span>
+                    <div class="traj-zoom-btns">
+                      <button type="button" id="fg-zoom-in" class="traj-zoom-btn" title="Přiblížit">+</button>
+                      <button type="button" id="fg-zoom-out" class="traj-zoom-btn" title="Oddálit">−</button>
+                      <button type="button" id="fg-zoom-reset" class="traj-zoom-btn geo-reset-btn" title="Celá síť">Reset</button>
+                    </div>
+                    <button type="button" id="fg-export-png" class="btn-export-png">Stáhnout PNG</button>
+                  </div>
+                </div>
+                <div id="fg-sigma-container" class="sigma-canvas fg-sigma-canvas" role="img" aria-label="Kompletní celorepubliková síť přelivů středních škol ČR"></div>
+                <p class="stage-hint">
+                  Najetím zvýrazníte 1-hop sousedství, kliknutím uzel zamknete (červená = odchozí přeliv, modrozelená = příchozí přítok).
+                </p>
+              </div>
+            </div>
+            <aside class="inspector-panel" id="fg-inspector"></aside>
+          </div>
+        </section>
+
+        <!-- TAB 1C: SCHOOL COMPARATOR & JPZ SCORE ORIENTATOR -->
+        <section id="view-compare" class="view-section" aria-label="Porovnávač škol a orientátor JPZ">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-heading">Porovnávač škol a orientátor podle bodů JPZ</h2>
+              <p class="section-desc">
+                Popisné nástroje bez hodnotících žebříčků: srovnání struktury poptávky vybraných škol a orientace v průměrných výsledcích přijatých uchazečů.
+              </p>
+            </div>
+            <div class="subtab-toggle" role="tablist" aria-label="Režim nástroje">
+              <button type="button" class="subtab-btn active" data-compare-sub="schools">Porovnávač 2–3 škol</button>
+              <button type="button" class="subtab-btn" data-compare-sub="score">Orientátor podle bodů JPZ</button>
+            </div>
+          </div>
+
+          <div id="compare-pane-schools">
+            <div class="disclaimer-banner">
+              <strong>Metodická poznámka:</strong> Porovnávač nezobrazuje žádný žebříček ani „vítěze“. Uvádí pouze popisné ukazatele poptávky, selektivity (průměr JPZ přijatých) a přímé přelivové vazby z dat CERMAT DiPSy (2024–2026) — nejde o měřítko kvality výuky.
+            </div>
+            <div class="panel-block mt-sm">
+              <div class="cmp-toolbar">
+                <div class="search-wrap">
+                  <label for="cmp-search-input" class="field-label">Přidat školu k porovnání (max. 3)</label>
+                  <div class="search-box">
+                    <input id="cmp-search-input" type="search" autocomplete="off" placeholder="Vyhledejte školu podle názvu, města nebo REDIZO..." />
+                    <div id="cmp-search-results" class="search-dropdown" hidden></div>
+                  </div>
+                </div>
+                <div id="compare-chips" class="cmp-chips-row"></div>
+              </div>
+            </div>
+            <div id="compare-content" class="mt-sm"></div>
+          </div>
+
+          <div id="compare-pane-score" hidden>
+            <div class="disclaimer-banner">
+              <strong>Jak číst orientátor JPZ:</strong> Tabulka porovnává váš součet bodů s <strong>průměrným skóre přijatých uchazečů</strong> v 1. kole 2026 (CERMAT nezveřejňuje garantované bodové hranice posledního přijatého). Učební obory (H/E) JPZ neskládají a v přehledu se nezobrazují.
+            </div>
+            <div class="panel-block mt-sm">
+              <div class="score-inputs-grid">
+                <div class="score-slider-card">
+                  <label for="score-cj" class="field-label">Český jazyk a literatura (0–50 b.)</label>
+                  <div class="score-pair">
+                    <input id="score-cj" type="range" min="0" max="50" value="32" />
+                    <input id="score-cj-num" type="number" min="0" max="50" value="32" />
+                  </div>
+                </div>
+                <div class="score-slider-card">
+                  <label for="score-ma" class="field-label">Matematika a její aplikace (0–50 b.)</label>
+                  <div class="score-pair">
+                    <input id="score-ma" type="range" min="0" max="50" value="30" />
+                    <input id="score-ma-num" type="number" min="0" max="50" value="30" />
+                  </div>
+                </div>
+                <div class="score-total-card">
+                  <span>Celkem JPZ</span>
+                  <strong id="score-total-badge">62 / 100 b.</strong>
+                </div>
+              </div>
+
+              <div class="fg-secondary-bar mt-sm">
+                <div class="fg-filter-item">
+                  <label for="score-region" class="field-label">Kraj</label>
+                  <select id="score-region"><option value="ALL">Všech 14 krajů</option></select>
+                </div>
+                <div class="fg-filter-item">
+                  <label for="score-founder" class="field-label">Zřizovatel</label>
+                  <select id="score-founder">
+                    <option value="ALL">Všichni</option>
+                    <option value="Veřejný">Veřejný</option>
+                    <option value="Soukromý">Soukromý</option>
+                    <option value="Církevní">Církevní</option>
+                  </select>
+                </div>
+                <div class="fg-filter-item">
+                  <label for="score-length" class="field-label">Délka studia</label>
+                  <select id="score-length">
+                    <option value="ALL">Všechny délky</option>
+                    <option value="4">4leté (z 9. tř.)</option>
+                    <option value="6">6leté (ze 7. tř.)</option>
+                    <option value="8">8leté (z 5. tř.)</option>
+                  </select>
+                </div>
+                <div class="fg-filter-item">
+                  <label for="score-sector" class="field-label">Skupina oborů</label>
+                  <select id="score-sector"><option value="ALL">Všechny sektory</option></select>
+                </div>
+                <div class="fg-filter-item">
+                  <label for="score-kkov" class="field-label">Konkrétní obor KKOV</label>
+                  <select id="score-kkov"><option value="ALL">Všechny obory</option></select>
+                </div>
+                <div class="fg-filter-item">
+                  <label for="score-band" class="field-label">Vzdálenost k průměru</label>
+                  <select id="score-band">
+                    <option value="ALL">Všechna pásma</option>
+                    <option value="nad">Nad průměrem (+6 b. a více)</option>
+                    <option value="hrana">Okolo průměru (±6 b.)</option>
+                    <option value="pod">Pod průměrem (−6 b. a méně)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="score-summary" class="score-summary-bar mt-sm"></div>
+              <div class="table-wrap mt-sm">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Škola</th>
+                      <th>Obor KKOV &amp; délka</th>
+                      <th>Přij. / kap.</th>
+                      <th>Průměr JPZ 2026</th>
+                      <th>Rozdíl</th>
+                      <th>Pásmo</th>
+                      <th>P2+</th>
+                      <th>Akce</th>
+                    </tr>
+                  </thead>
+                  <tbody id="score-results-body"></tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -266,21 +523,27 @@
           </div>
 
           <div class="panel-block">
-            <h3 class="block-title">
-              <span id="sankey-title">Mezioborový Sankey diagram realizovaného přelivu (Top 22 toků, Vrstva 2)</span>
-              <button
-                type="button"
-                class="tip-btn"
-                data-tip="Vlevo jsou zdrojové skupiny oborů (kde byli uchazeči kapacitně odmítnuti), vpravo cílové skupiny (kam byli skutečně přijati na nižší prioritu). Šířka pruhu odpovídá počtu uchazečů."
-                aria-label="Vysvětlení Sankey diagramu"
-              >?</button>
-            </h3>
+            <div class="block-title-row">
+              <h3 class="block-title">
+                <span id="sankey-title">Mezioborový Sankey diagram realizovaného přelivu (Top 22 toků, Vrstva 2)</span>
+                <button
+                  type="button"
+                  class="tip-btn"
+                  data-tip="Vlevo jsou zdrojové skupiny oborů (kde byli uchazeči kapacitně odmítnuti), vpravo cílové skupiny (kam byli skutečně přijati na nižší prioritu). Šířka pruhu odpovídá počtu uchazečů."
+                  aria-label="Vysvětlení Sankey diagramu"
+                >?</button>
+              </h3>
+              <button type="button" id="btn-export-sankey-png" class="btn-export-png">Stáhnout PNG</button>
+            </div>
             <div id="chart-sankey" class="chart-tall"></div>
           </div>
 
           <div class="two-col-grid">
             <div class="panel-block">
-              <h3 class="block-title" id="regions-balance-title">Čistá mezikrajská bilance všech 14 krajů (2026, 1. kolo)</h3>
+              <div class="block-title-row">
+                <h3 class="block-title" id="regions-balance-title">Čistá mezikrajská bilance všech 14 krajů (2026, 1. kolo)</h3>
+                <button type="button" id="btn-export-balance-png" class="btn-export-png">Stáhnout PNG</button>
+              </div>
               <div id="chart-regions-balance" class="chart-medium"></div>
             </div>
             <div class="panel-block">
@@ -474,6 +737,7 @@
                     <button type="button" id="geo-city-clear" class="inline-guide-link stage-field-clear" hidden>
                       Zrušit výběr ×
                     </button>
+                    <button type="button" id="btn-export-geomap-png" class="btn-export-png">Stáhnout PNG</button>
                   </div>
                 </div>
                 <div
@@ -602,7 +866,10 @@
             <div id="map-focus-status" class="map-focus-status is-warning" hidden></div>
             <div class="map-status-bar">
               <span id="map-filter-summary" class="map-filter-summary"></span>
-              <button type="button" id="map-reset-filters" class="reset-filter-btn" hidden>Zrušit filtry</button>
+              <div class="map-status-actions">
+                <button type="button" id="map-reset-filters" class="reset-filter-btn" hidden>Zrušit filtry</button>
+                <button type="button" id="btn-export-scatter-png" class="btn-export-png">Stáhnout PNG</button>
+              </div>
             </div>
             <div id="chart-scatter" class="chart-xl"></div>
             <p class="stage-hint">
@@ -633,11 +900,17 @@
 
           <div class="two-col-grid">
             <div class="panel-block">
-              <h3 class="block-title" id="stress-regions-title">Dopad napříč 14 kraji v roce 2035 vs. 2026 (%)</h3>
+              <div class="block-title-row">
+                <h3 class="block-title" id="stress-regions-title">Dopad napříč 14 kraji v roce 2035 vs. 2026 (%)</h3>
+                <button type="button" id="btn-export-stress-regions-png" class="btn-export-png">Stáhnout PNG</button>
+              </div>
               <div id="chart-stress-regions" class="chart-tall"></div>
             </div>
             <div class="panel-block">
-              <h3 class="block-title">Národní demografická projekce ČSÚ 2024–2040 (kohorta 15letých)</h3>
+              <div class="block-title-row">
+                <h3 class="block-title">Národní demografická projekce ČSÚ 2024–2040 (kohorta 15letých)</h3>
+                <button type="button" id="btn-export-csu-national-png" class="btn-export-png">Stáhnout PNG</button>
+              </div>
               <div id="chart-csu-national" class="chart-medium"></div>
               <h3 class="block-title mt-lg">Dopad na 5 archetypů škol (2026 → 2035)</h3>
               <table class="data-table" id="archetypes-table">
@@ -705,6 +978,38 @@
                 </thead>
                 <tbody></tbody>
               </table>
+            </div>
+          </div>
+
+          <div class="panel-block mt-lg" id="founders-comparison-block">
+            <div class="block-title-row">
+              <div>
+                <h3 class="block-title">Srovnání podle zřizovatele (Veřejný / Soukromý / Církevní · 2026 → 2035)</h3>
+                <p class="section-desc">
+                  Veřejné a církevní školy vykazují v agregátu kladné NSI i vyšší průměrné JPZ, zatímco soukromí zřizovatelé nesou vyšší závislost na uchazečích z 2.+ priorit (P2+ 29,5 %).
+                </p>
+              </div>
+              <button type="button" id="btn-export-founders-png" class="btn-export-png">Stáhnout PNG</button>
+            </div>
+            <div class="two-col-grid mt-sm">
+              <div id="chart-founders" class="chart-medium"></div>
+              <div class="table-scroll">
+                <table class="data-table" id="founders-table">
+                  <thead>
+                    <tr>
+                      <th>Zřizovatel</th>
+                      <th class="num">Škol</th>
+                      <th class="num">Přijatí</th>
+                      <th class="num">P2+ podíl</th>
+                      <th class="num">NSI</th>
+                      <th class="num">JPZ</th>
+                      <th class="num">DA 2035</th>
+                      <th class="num">DA P2+ 2035</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
             </div>
           </div>
 
@@ -791,11 +1096,32 @@
             <h3 class="block-title">1. Co najdete v jednotlivých záložkách</h3>
             <div class="archetype-grid mt-sm">
               <div class="guide-card">
+                <div class="guide-card-title">Přehled</div>
+                <p class="guide-card-body">
+                  Souhrnná stránka hlavních čísel studie, 5 empirických zjištění, ukázkových případových škol a rychlého rozcestníku do všech interaktivních modulů aplikace.
+                </p>
+                <button type="button" class="guide-jump-btn" data-goto-tab="overview">Otevřít záložku →</button>
+              </div>
+              <div class="guide-card">
                 <div class="guide-card-title">Průzkumník školy</div>
                 <p class="guide-card-body">
-                  Ego-síť libovolné z 1 361 škol ČR podle názvu, města, REDIZO i kódu oboru KKOV s přepínáním vrstvy V1–V3, ročníku 2024–2026 / souhrnu, 1./2. kola i konkrétního oboru školy (včetně vnitroškolních přelivů). Pod grafem je rozbalitelná trajektorie školy v čase (2024 → 2026), vpravo obory, skrytí rivalové a toky.
+                  Ego-síť libovolné z 1 361 škol ČR podle názvu, města, REDIZO i kódu oboru KKOV s přepínáním vrstvy V1–V3, ročníku 2024–2026 / souhrnu, 1./2. kola i konkrétního oboru školy. Obsahuje trajektorii 2024 → 2026 i individuální demografickou křivku školy do roku 2035.
                 </p>
                 <button type="button" class="guide-jump-btn" data-goto-tab="explorer">Otevřít záložku →</button>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Kompletní graf</div>
+                <p class="guide-card-body">
+                  Celorepublikový WebGL graf všech 1 361 škol ČR a jejich přelivových hran ve 3 rozvrženích (komunitní shluky FA2, geografická mapa GPS, trofická hierarchie) a 5 barevných režimech včetně Leiden komunit, archetypů a prahového filtru hran.
+                </p>
+                <button type="button" class="guide-jump-btn" data-goto-tab="fullgraph">Otevřít záložku →</button>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Porovnávač &amp; JPZ</div>
+                <p class="guide-card-body">
+                  Souběžné popisné porovnání 2–3 škol (ukazatele poptávky, vzájemné toky V1–V3, Jaccardův překryv sousedů, obory a křivky 2026–2035) a orientátor podle bodů ČJ + MA bez vytváření hodnotících žebříčků škol.
+                </p>
+                <button type="button" class="guide-jump-btn" data-goto-tab="compare">Otevřít záložku →</button>
               </div>
               <div class="guide-card">
                 <div class="guide-card-title">Kraje a obory</div>
@@ -1250,6 +1576,12 @@
                 </p>
               </div>
               <div class="guide-card">
+                <div class="guide-card-title">Otevřené exporty, PNG citace a sdílení URL</div>
+                <p class="guide-card-body">
+                  Veškerý stav aplikace (vybraná škola, filtry, porovnávané školy i body JPZ) se ukládá do URL adresy pro přímé sdílení. Každý graf lze stáhnout ve vysokém rozlišení do PNG s automatickým přehledem filtrů a citací autora a datových zdrojů.
+                </p>
+              </div>
+              <div class="guide-card">
                 <div class="guide-card-title">Otevřená data a soukromí</div>
                 <p class="guide-card-body">
                   Aplikace pracuje výhradně s veřejnými anonymizovanými mikrodaty CERMAT a demografickými projekcemi ČSÚ – neobsahuje žádné osobní údaje žáků. Návštěvnost měří bezcookiesová analytika Matomo bez ukládání sledovacích cookies.
@@ -1268,6 +1600,7 @@
       </footer>
     </div>
     <div id="app-tooltip" class="app-tooltip" role="tooltip" hidden></div>
+    <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

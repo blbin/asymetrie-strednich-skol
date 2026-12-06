@@ -24,18 +24,50 @@ import {
   parseUrlState,
   serializeUrlState,
   type AppUrlState,
+  type CompareSubTab,
+  type FullGraphColor,
+  type FullGraphLayout,
   type HistoryMode,
   type TabId,
 } from "./urlState";
 import { trackPageView } from "./analytics";
-
-const ARCH_ORDER = [
-  "Gravitační tahoun",
-  "Elitní sběrač přelivu",
-  "Smíšený / přestupní uzel",
-  "Stabilní lokální jádro",
-  "Záchranná síť",
-] as const;
+import { copyShareUrl, exportEChartsPng, exportSigmaPng, showToast } from "./exportUtils";
+import { renderOverviewView } from "./overview";
+import {
+  renderFullGraph,
+  resizeFullGraph,
+  syncFullGraphControls,
+  wireFullGraphControls,
+  type FullGraphControlState,
+  type FullGraphHost,
+} from "./fullGraph";
+import {
+  renderCompareAndScore,
+  resizeCompareCharts,
+  syncCompareControls,
+  wireCompareControls,
+  type CompareHost,
+  type CompareScoreState,
+} from "./compareAndScore";
+import {
+  ARCH_ORDER,
+  ARCHETYPE_COLORS,
+  FOUNDER_COLORS,
+  FORMA_LABELS,
+  KRAJ_NAMES,
+  LAYER_LABELS,
+  esc,
+  fmtNum,
+  fmtSigned,
+  formatPeriodLabel,
+  formatSchoolLabel,
+  jpzBreakdownHtml,
+  jpzBreakdownText,
+  renderJpzBadge,
+  shortLabel,
+  stripDiacritics,
+  tipIcon,
+} from "./shared";
 
 const MAP_ARCH_ORDER = [
   "Gravitační tahoun",
@@ -43,14 +75,6 @@ const MAP_ARCH_ORDER = [
   "Smíšený / přestupní uzel",
   "Záchranná síť",
 ] as const;
-
-const ARCHETYPE_COLORS: Record<string, string> = {
-  "Gravitační tahoun": "#0F4C5C",
-  "Elitní sběrač přelivu": "#2B7A78",
-  "Smíšený / přestupní uzel": "#D98E2B",
-  "Stabilní lokální jádro": "#64748B",
-  "Záchranná síť": "#C85A32",
-};
 
 const ARCHETYPE_TIPS: Record<string, string> = {
   "Gravitační tahoun":
@@ -65,33 +89,7 @@ const ARCHETYPE_TIPS: Record<string, string> = {
     "Čistý příjemce přelivu (NSI ≤ −0,25) s podmediánovým příchozím JPZ (< 44,73 b.); nejzranitelnější při poklesu ročníků.",
 };
 
-const KRAJ_NAMES: Record<string, string> = {
-  CZ010: "Hl. m. Praha",
-  CZ020: "Středočeský",
-  CZ031: "Jihočeský",
-  CZ032: "Plzeňský",
-  CZ041: "Karlovarský",
-  CZ042: "Ústecký",
-  CZ051: "Liberecký",
-  CZ052: "Královéhradecký",
-  CZ053: "Pardubický",
-  CZ063: "Vysočina",
-  CZ064: "Jihomoravský",
-  CZ071: "Olomoucký",
-  CZ072: "Zlínský",
-  CZ080: "Moravskoslezský",
-};
-
 const BASE_TITLE = "Konkurenční asymetrie středních škol ČR (2024–2035)";
-
-const FORMA_LABELS: Record<string, string> = {
-  den: "denní",
-  dal: "dálková",
-  komb: "kombinovaná",
-  dist: "distanční",
-  vec: "večerní",
-  den2: "denní zkr.",
-};
 
 let appData: AppData | null = null;
 let schoolById = new Map<string, SchoolRecord>();
@@ -114,10 +112,11 @@ let geoJsonPromise: Promise<boolean> | null = null;
 let geoDataFailed = false;
 
 const defaultInspectorOpen = typeof window === "undefined" || window.innerWidth > 1024;
-const inspectorOpenState: Record<"fields" | "flows" | "rivals", boolean> = {
+const inspectorOpenState: Record<"fields" | "flows" | "rivals" | "curve", boolean> = {
   fields: defaultInspectorOpen,
   flows: defaultInspectorOpen,
   rivals: defaultInspectorOpen,
+  curve: defaultInspectorOpen,
 };
 const geoInspectorOpenState: Record<"out" | "in" | "schools", boolean> = {
   out: defaultInspectorOpen,
@@ -146,6 +145,26 @@ let mapArch: string = DEFAULT_STATE.mapArch;
 let mapSector: string = DEFAULT_STATE.mapSector;
 let mapKkov: string = DEFAULT_STATE.mapKkov;
 let mapFocus: string = DEFAULT_STATE.mapFocus;
+let fgLayout: FullGraphLayout = DEFAULT_STATE.fgLayout;
+let fgColor: FullGraphColor = DEFAULT_STATE.fgColor;
+let fgLayer: LayerKey = DEFAULT_STATE.fgLayer;
+let fgYear: YearKey = DEFAULT_STATE.fgYear;
+let fgRound: RoundKey = DEFAULT_STATE.fgRound;
+let fgMinWeight = DEFAULT_STATE.fgMinWeight;
+let fgRegion: string = DEFAULT_STATE.fgRegion;
+let fgComm: string = DEFAULT_STATE.fgComm;
+let fgFounder: string = DEFAULT_STATE.fgFounder;
+let fgSector: string = DEFAULT_STATE.fgSector;
+let fgFocus: string = DEFAULT_STATE.fgFocus;
+let compareSub: CompareSubTab = DEFAULT_STATE.compareSub;
+let compareSchools: string[] = [...DEFAULT_STATE.compareSchools];
+let scoreCj = DEFAULT_STATE.scoreCj;
+let scoreMa = DEFAULT_STATE.scoreMa;
+let scoreRegion: string = DEFAULT_STATE.scoreRegion;
+let scoreFounder: string = DEFAULT_STATE.scoreFounder;
+let scoreLength: string = DEFAULT_STATE.scoreLength;
+let scoreSector: string = DEFAULT_STATE.scoreSector;
+let scoreKkov: string = DEFAULT_STATE.scoreKkov;
 let stressYear = DEFAULT_STATE.stressYear;
 
 type TrajectoryMode = "delta" | "raw";
@@ -153,6 +172,7 @@ type TrajectoryScope = "detail" | "all";
 
 let sigmaInstance: Sigma | null = null;
 let trajectoryChart: echarts.ECharts | null = null;
+let inspectorCurveChart: echarts.ECharts | null = null;
 let trajectoryMode: TrajectoryMode = "delta";
 let trajectoryScope: TrajectoryScope = "detail";
 let trajectoryBgCacheKey = "";
@@ -166,71 +186,7 @@ let geoHoverRaf: number | null = null;
 let scatterChart: echarts.ECharts | null = null;
 let stressRegionsChart: echarts.ECharts | null = null;
 let csuNationalChart: echarts.ECharts | null = null;
-
-function esc(str: unknown): string {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function fmtNum(val: number | null | undefined, decimals = 1, suffix = ""): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "—";
-  const sign = val < 0 ? "−" : "";
-  const abs = Math.abs(val);
-  const fixed = abs.toFixed(decimals);
-  const [intPart, decPart] = fixed.split(".");
-  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
-  return `${sign}${grouped}${decPart ? `,${decPart}` : ""}${suffix}`;
-}
-
-function fmtSigned(val: number | null | undefined, decimals = 1, suffix = ""): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "—";
-  const prefix = val > 0 ? "+" : "";
-  return `${prefix}${fmtNum(val, decimals, suffix)}`;
-}
-
-function stripDiacritics(s: string): string {
-  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
-
-function tipIcon(text: string, label: string): string {
-  return `<button type="button" class="tip-btn" data-tip="${esc(text)}" aria-label="${esc(label)}">?</button>`;
-}
-
-function jpzBreakdownText(
-  cj: number | null | undefined,
-  ma: number | null | undefined
-): string {
-  if (cj === null || cj === undefined || ma === null || ma === undefined) return "";
-  return `ČJ: ${fmtNum(cj, 1, " b.")} (${fmtNum(cj * 2, 0, " %")}) · MA: ${fmtNum(ma, 1, " b.")} (${fmtNum(ma * 2, 0, " %")})`;
-}
-
-function jpzBreakdownHtml(
-  cj: number | null | undefined,
-  ma: number | null | undefined
-): string {
-  const txt = jpzBreakdownText(cj, ma);
-  return txt ? `<br/><span style="color:#52606D">${esc(txt)}</span>` : "";
-}
-
-function renderJpzBadge(
-  val: number | null | undefined,
-  cj: number | null | undefined,
-  ma: number | null | undefined,
-  decimals = 1
-): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "—";
-  const label = fmtNum(val, decimals, " b.");
-  const tip = jpzBreakdownText(cj, ma);
-  if (!tip) return label;
-  return `<span class="jpz-hover" data-tip="${esc(tip)}" tabindex="0">${label}</span>`;
-}
-
-function formatPeriodLabel(year: YearKey, round: RoundKey): string {
-  return `${year === "ALL" ? "2024–2026" : year} · ${round}. kolo`;
-}
+let foundersChart: echarts.ECharts | null = null;
 
 async function ensureExtendedEdges(): Promise<ExtendedEdgesData | null> {
   if (extendedEdges) return extendedEdges;
@@ -382,17 +338,49 @@ function getCurrentUrlState(): AppUrlState {
     mapSector,
     mapKkov,
     mapFocus,
+    fgLayout,
+    fgColor,
+    fgLayer,
+    fgYear,
+    fgRound,
+    fgMinWeight,
+    fgRegion,
+    fgComm,
+    fgFounder,
+    fgSector,
+    fgFocus,
+    compareSub,
+    compareSchools,
+    scoreCj,
+    scoreMa,
+    scoreRegion,
+    scoreFounder,
+    scoreLength,
+    scoreSector,
+    scoreKkov,
     stressYear,
   };
 }
 
 function syncDocumentTitle(): void {
-  if (currentTab === "explorer") {
+  if (currentTab === "overview") {
+    document.title = `Přehled studie · ${BASE_TITLE}`;
+  } else if (currentTab === "explorer") {
     const s = schoolById.get(selectedSchoolId);
     const fieldSuffix = currentField !== "ALL" ? ` · ${currentField}` : "";
     document.title = s
       ? `${s.n}${fieldSuffix} (${formatPeriodLabel(currentYear, currentRound)}) · ${BASE_TITLE}`
       : BASE_TITLE;
+  } else if (currentTab === "fullgraph") {
+    const fgS = fgFocus ? schoolById.get(fgFocus) : undefined;
+    document.title = fgS
+      ? `${fgS.n} · Kompletní graf ČR · ${BASE_TITLE}`
+      : `Kompletní graf ČR · ${BASE_TITLE}`;
+  } else if (currentTab === "compare") {
+    document.title =
+      compareSub === "score"
+        ? `Orientátor JPZ (${scoreCj + scoreMa} b.) · ${BASE_TITLE}`
+        : `Porovnávač škol · ${BASE_TITLE}`;
   } else if (currentTab === "regions") {
     document.title = `Kraje a obory (${formatPeriodLabel(flowsYear, flowsRound)}) · ${BASE_TITLE}`;
   } else if (currentTab === "geomap") {
@@ -497,6 +485,31 @@ function syncControlsFromState(): void {
 
   const sliderLbl = document.getElementById("stress-year-label");
   if (sliderLbl) sliderLbl.textContent = String(stressYear);
+
+  syncFullGraphControls({
+    fgLayout,
+    fgColor,
+    fgLayer,
+    fgYear,
+    fgRound,
+    fgMinWeight,
+    fgRegion,
+    fgComm,
+    fgFounder,
+    fgSector,
+    fgFocus,
+  });
+  syncCompareControls({
+    compareSub,
+    compareSchools,
+    scoreCj,
+    scoreMa,
+    scoreRegion,
+    scoreFounder,
+    scoreLength,
+    scoreSector,
+    scoreKkov,
+  });
 }
 
 interface SchoolYearView {
@@ -1400,6 +1413,123 @@ function populateKkovSelect(sectorFilter: string): void {
   }
 }
 
+function addSchoolToCompare(schoolId: string): void {
+  if (!schoolById.has(schoolId)) return;
+  if (!compareSchools.includes(schoolId)) {
+    if (compareSchools.length >= 3) {
+      showToast("V porovnávači jsou již 3 školy — nejprve jednu odeberte.");
+    } else {
+      compareSchools = [...compareSchools, schoolId];
+    }
+  }
+  compareSub = "schools";
+  selectTab("compare", "push");
+}
+
+function getOverviewActions() {
+  return {
+    openTab: (tab: TabId, patch?: Partial<AppUrlState>) => {
+      if (patch) {
+        if (patch.fgLayout) fgLayout = patch.fgLayout;
+        if (patch.fgColor) fgColor = patch.fgColor;
+        if (patch.mapArch) mapArch = patch.mapArch;
+      }
+      selectTab(tab, "push");
+    },
+    openSchool: (schoolId: string, tab: TabId = "explorer") => {
+      if (tab === "fullgraph") {
+        fgFocus = schoolId;
+        selectTab("fullgraph", "push");
+      } else {
+        selectSchool(schoolId, { switchToExplorer: true });
+      }
+    },
+    openCompare: (schoolIds: string[]) => {
+      compareSchools = schoolIds.filter((id) => schoolById.has(id)).slice(0, 3);
+      compareSub = "schools";
+      selectTab("compare", "push");
+    },
+  };
+}
+
+const fullGraphHost: FullGraphHost = {
+  getAppData: () => appData,
+  getSchoolById: () => schoolById,
+  getExtendedEdges: () => extendedEdges,
+  ensureExtendedEdges,
+  viewMatchesSector: (s, yr, sector) => viewMatchesSector(resolveSchoolYearView(s, yr), sector),
+  getKkovName,
+  getState: () => ({
+    fgLayout,
+    fgColor,
+    fgLayer,
+    fgYear,
+    fgRound,
+    fgMinWeight,
+    fgRegion,
+    fgComm,
+    fgFounder,
+    fgSector,
+    fgFocus,
+  }),
+  updateState: (patch, pushHistory = true) => {
+    if (patch.fgLayout !== undefined) fgLayout = patch.fgLayout;
+    if (patch.fgColor !== undefined) fgColor = patch.fgColor;
+    if (patch.fgLayer !== undefined) fgLayer = patch.fgLayer;
+    if (patch.fgYear !== undefined) fgYear = patch.fgYear;
+    if (patch.fgRound !== undefined) fgRound = patch.fgRound;
+    if (patch.fgMinWeight !== undefined) fgMinWeight = patch.fgMinWeight;
+    if (patch.fgRegion !== undefined) fgRegion = patch.fgRegion;
+    if (patch.fgComm !== undefined) fgComm = patch.fgComm;
+    if (patch.fgFounder !== undefined) fgFounder = patch.fgFounder;
+    if (patch.fgSector !== undefined) fgSector = patch.fgSector;
+    if (patch.fgFocus !== undefined) fgFocus = patch.fgFocus;
+    syncUrl(pushHistory ? "push" : "replace");
+  },
+  openInExplorer: (schoolId) => {
+    selectSchool(schoolId, { switchToExplorer: true });
+  },
+  addToCompare: (schoolId) => {
+    addSchoolToCompare(schoolId);
+  },
+};
+
+const compareHost: CompareHost = {
+  getAppData: () => appData,
+  getSchoolById: () => schoolById,
+  getKkovName,
+  getKkovMacro,
+  getState: () => ({
+    compareSub,
+    compareSchools,
+    scoreCj,
+    scoreMa,
+    scoreRegion,
+    scoreFounder,
+    scoreLength,
+    scoreSector,
+    scoreKkov,
+  }),
+  updateState: (patch, pushHistory = true) => {
+    if (patch.compareSub !== undefined) compareSub = patch.compareSub;
+    if (patch.compareSchools !== undefined) compareSchools = patch.compareSchools;
+    if (patch.scoreCj !== undefined) scoreCj = patch.scoreCj;
+    if (patch.scoreMa !== undefined) scoreMa = patch.scoreMa;
+    if (patch.scoreRegion !== undefined) scoreRegion = patch.scoreRegion;
+    if (patch.scoreFounder !== undefined) scoreFounder = patch.scoreFounder;
+    if (patch.scoreLength !== undefined) scoreLength = patch.scoreLength;
+    if (patch.scoreSector !== undefined) scoreSector = patch.scoreSector;
+    if (patch.scoreKkov !== undefined) scoreKkov = patch.scoreKkov;
+    syncUrl(pushHistory ? "push" : "replace");
+  },
+  openInExplorer: (schoolId) => {
+    selectSchool(schoolId, { switchToExplorer: true });
+  },
+  addToCompare: (schoolId) => {
+    addSchoolToCompare(schoolId);
+  },
+};
+
 function applyUrlState(state: AppUrlState): void {
   currentTab = state.tab;
   selectedSchoolId = state.school;
@@ -1426,6 +1556,26 @@ function applyUrlState(state: AppUrlState): void {
       mapSector = cat.m;
     }
   }
+  fgLayout = state.fgLayout;
+  fgColor = state.fgColor;
+  fgLayer = state.fgLayer;
+  fgYear = state.fgYear;
+  fgRound = state.fgRound;
+  fgMinWeight = state.fgMinWeight;
+  fgRegion = state.fgRegion;
+  fgComm = state.fgComm;
+  fgFounder = state.fgFounder;
+  fgSector = state.fgSector;
+  fgFocus = state.fgFocus;
+  compareSub = state.compareSub;
+  compareSchools = [...state.compareSchools];
+  scoreCj = state.scoreCj;
+  scoreMa = state.scoreMa;
+  scoreRegion = state.scoreRegion;
+  scoreFounder = state.scoreFounder;
+  scoreLength = state.scoreLength;
+  scoreSector = state.scoreSector;
+  scoreKkov = state.scoreKkov;
   stressYear = state.stressYear;
   syncControlsFromState();
 }
@@ -1443,8 +1593,14 @@ function selectTab(tabId: TabId, historyMode: HistoryMode = "push"): void {
     sec.classList.toggle("is-visible", sec.id === `view-${tabId}`);
   });
 
-  if (tabId === "explorer") {
+  if (tabId === "overview" && appData) {
+    renderOverviewView(appData, schoolById, getOverviewActions());
+  } else if (tabId === "explorer") {
     renderExplorer();
+  } else if (tabId === "fullgraph") {
+    void renderFullGraph(fullGraphHost, Boolean(fgFocus));
+  } else if (tabId === "compare") {
+    renderCompareAndScore(compareHost);
   } else if (tabId === "regions") {
     renderRegionsAndSectors();
   } else if (tabId === "geomap") {
@@ -1530,18 +1686,6 @@ function populateExplorerFieldSelect(school: SchoolRecord): void {
   }
   selEl.value = currentField;
   if (clearEl) clearEl.hidden = currentField === "ALL";
-}
-
-function shortLabel(name: string, maxLen = 24): string {
-  return name.length > maxLen ? `${name.slice(0, maxLen - 1).trimEnd()}…` : name;
-}
-
-function formatSchoolLabel(s: SchoolRecord, maxLen?: number): string {
-  const base = maxLen ? shortLabel(s.n, maxLen) : s.n;
-  if (s.ob && stripDiacritics(s.n).includes(stripDiacritics(s.ob))) {
-    return base;
-  }
-  return s.ob ? `${base} (${s.ob})` : base;
 }
 
 function renderExplorer(): void {
@@ -1989,6 +2133,10 @@ function renderInspector(
       <span class="tag-pill">${esc(s.sec)}</span>
       <span class="tag-pill" data-tip="Funkční spádová komunita škol odvozená algoritmem Leiden v Neo4j GDS z preferenčních vazeb uchazečů (v ČR celkem 13 komunit)." tabindex="0">Leiden #${s.comm >= 0 ? s.comm : "—"}</span>
     </div>
+    <div class="inspector-actions-bar">
+      <button type="button" class="btn-secondary btn-xs" id="insp-add-compare">+ Porovnat školu</button>
+      <button type="button" class="btn-secondary btn-xs" id="insp-open-fullgraph">Ukázat v Kompletním grafu →</button>
+    </div>
     ${warningHtml}
 
     <div class="kpi-grid">
@@ -2089,6 +2237,23 @@ function renderInspector(
       </div>
     </details>
 
+    <details class="inspector-section" data-section="curve"${inspectorOpenState.curve ? " open" : ""}>
+      <summary class="inspector-summary">
+        <span class="inspector-summary-left">
+          <span>Demografický výhled školy (2026–2035)</span>
+          ${tipIcon("Simulovaná změna počtu přijatých žáků konkrétní školy podle modelu Deferred Acceptance nad populační projekcí ČSÚ (báze 2026 = 0 %).", "Vysvětlení demografické křivky školy")}
+        </span>
+        <span class="inspector-count-pill">${fmtSigned(s.da35, 1, " %")}</span>
+      </summary>
+      <div class="inspector-section-body">
+        <div class="inspector-curve-head">
+          <span class="fg-muted">Relativní změna přijatých (2026 = 0 %)</span>
+          <button type="button" class="btn-export-png" id="btn-export-insp-curve-png">Stáhnout PNG</button>
+        </div>
+        <div id="inspector-curve-chart" class="inspector-curve-chart"></div>
+      </div>
+    </details>
+
     <details class="inspector-section" data-section="rivals"${inspectorOpenState.rivals ? " open" : ""}>
       <summary class="inspector-summary">
         <span class="inspector-summary-left">
@@ -2102,6 +2267,68 @@ function renderInspector(
       </div>
     </details>
   `;
+
+  if (inspectorCurveChart) {
+    inspectorCurveChart.dispose();
+    inspectorCurveChart = null;
+  }
+  const curveEl = document.getElementById("inspector-curve-chart");
+  const curveKeys = ["2026", "2028", "2030", "2032", "2035"];
+  const curveVals = curveKeys.map((yr) => s.curve?.[yr] ?? null);
+  if (curveEl && curveVals.some((v) => v !== null)) {
+    inspectorCurveChart = echarts.init(curveEl);
+    inspectorCurveChart.setOption({
+      tooltip: {
+        trigger: "axis",
+        valueFormatter: (val: unknown) =>
+          typeof val === "number" ? fmtSigned(val, 1, " %") : "—",
+      },
+      grid: { left: 44, right: 16, top: 14, bottom: 26 },
+      xAxis: {
+        type: "category",
+        data: curveKeys,
+        axisLabel: { color: "#475569", fontSize: 11 },
+      },
+      yAxis: {
+        type: "value",
+        axisLabel: {
+          color: "#475569",
+          fontSize: 11,
+          formatter: (val: number) => `${val > 0 ? "+" : ""}${val}%`,
+        },
+        splitLine: { lineStyle: { color: "#E2E8F0", type: "dashed" } },
+      },
+      series: [
+        {
+          name: shortLabel(s.n, 28),
+          type: "line",
+          smooth: 0.25,
+          symbolSize: 7,
+          lineStyle: { width: 2.5, color: (s.da35 ?? 0) < -10 ? "#C85A32" : "#0F4C5C" },
+          itemStyle: { color: (s.da35 ?? 0) < -10 ? "#C85A32" : "#0F4C5C" },
+          areaStyle: {
+            color: (s.da35 ?? 0) < -10 ? "rgba(200, 90, 50, 0.14)" : "rgba(15, 76, 92, 0.12)",
+          },
+          data: curveVals,
+        },
+      ],
+    });
+  }
+
+  panel.querySelector("#insp-add-compare")?.addEventListener("click", () => {
+    addSchoolToCompare(s.id);
+  });
+  panel.querySelector("#insp-open-fullgraph")?.addEventListener("click", () => {
+    fgFocus = s.id;
+    selectTab("fullgraph", "push");
+  });
+  panel.querySelector("#btn-export-insp-curve-png")?.addEventListener("click", () => {
+    exportEChartsPng(inspectorCurveChart, {
+      filename: `demografie-${s.id}-2026-2035.png`,
+      title: `Demografický výhled školy: ${s.n}`,
+      subtitle: `${s.kn} · ${s.z} · DA 2035: ${fmtSigned(s.da35, 1, " %")} · P2+ 2026: ${fmtNum(s.dep, 1, " %")}`,
+    });
+  });
 
   panel.querySelectorAll<HTMLDetailsElement>(".inspector-section[data-section]").forEach((det) => {
     det.addEventListener("toggle", () => {
@@ -3634,6 +3861,73 @@ function renderStressTest(): void {
         .join("");
     }
   }
+
+  // Founders comparison (Veřejný / Soukromý / Církevní)
+  const founders = appData.founders ?? [];
+  const foundersBody = document.querySelector("#founders-table tbody");
+  if (foundersBody && founders.length > 0) {
+    foundersBody.innerHTML = founders
+      .map(
+        (f) => `
+          <tr>
+            <td><strong>${esc(f.zrizovatel_skupina)}</strong></td>
+            <td class="num">${fmtNum(f.pocet_skol, 0)}</td>
+            <td class="num">${fmtNum(f.prijati_2026, 0)}</td>
+            <td class="num">${fmtNum(f.podil_p2plus_2026_pct, 1, " %")}</td>
+            <td class="num ${f.nsi_agregat >= 0 ? "text-teal" : "text-coral"}">${fmtSigned(f.nsi_agregat, 3)}</td>
+            <td class="num">${fmtNum(f.prumerny_jpz_prijati, 1, " b.")}</td>
+            <td class="num"><strong>${fmtSigned(f.da_zmena_2035_pct, 2, " %")}</strong></td>
+            <td class="num" style="color:var(--crimson)">${fmtSigned(f.da_zmena_p2plus_2035_pct, 2, " %")}</td>
+          </tr>
+        `
+      )
+      .join("");
+  }
+
+  const foundersEl = document.getElementById("chart-founders");
+  if (foundersEl && founders.length > 0) {
+    if (!foundersChart) foundersChart = echarts.init(foundersEl);
+    foundersChart.setOption({
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        valueFormatter: (v: unknown) => (typeof v === "number" ? fmtNum(v, 1, " %") : "—"),
+      },
+      legend: { top: 0, textStyle: { fontSize: 11.5, color: "#141B24" } },
+      grid: { left: 48, right: 18, top: 36, bottom: 28 },
+      xAxis: {
+        type: "category",
+        data: founders.map((f) => f.zrizovatel_skupina),
+        axisLabel: { color: "#141B24", fontWeight: 600 },
+      },
+      yAxis: {
+        type: "value",
+        axisLabel: { color: "#52606D", formatter: "{value} %" },
+        splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+      },
+      series: [
+        {
+          name: "P2+ podíl 2026 (%)",
+          type: "bar",
+          data: founders.map((f) => f.podil_p2plus_2026_pct),
+          itemStyle: { color: "#4F46E5" },
+        },
+        {
+          name: "DA celkem 2035 (%)",
+          type: "bar",
+          data: founders.map((f) => f.da_zmena_2035_pct),
+          itemStyle: { color: "#0F4C5C" },
+        },
+        {
+          name: "DA přeliv P2+ 2035 (%)",
+          type: "bar",
+          data: founders.map((f) => f.da_zmena_p2plus_2035_pct),
+          itemStyle: { color: "#C85A32" },
+        },
+      ],
+    });
+    foundersChart.resize();
+  }
 }
 
 function setupTooltips(): void {
@@ -4191,6 +4485,118 @@ function wireControls(): void {
     syncUrl("push");
   });
 
+  document.getElementById("btn-share-url")?.addEventListener("click", () => {
+    void copyShareUrl();
+  });
+
+  wireFullGraphControls(fullGraphHost);
+  wireCompareControls(compareHost);
+
+  document.getElementById("btn-export-ego-png")?.addEventListener("click", () => {
+    const s = schoolById.get(selectedSchoolId);
+    exportSigmaPng(sigmaInstance, {
+      filename: `ego-sit-${selectedSchoolId}-${currentYear}.png`,
+      title: `Ego-síť školy: ${s ? formatSchoolLabel(s) : selectedSchoolId}`,
+      subtitle: `${LAYER_LABELS[currentLayer] ?? currentLayer} · ${formatPeriodLabel(currentYear, currentRound)}${currentField !== "ALL" ? ` · obor ${currentField}` : ""}`,
+      legendItems: [
+        { label: "Příchozí zdroje přelivu", color: "#0F4C5C" },
+        { label: "Vybraná škola", color: "#141B24" },
+        { label: "Odchozí cíle přelivu", color: "#C85A32" },
+      ],
+    });
+  });
+
+  document.getElementById("btn-export-trajectory-png")?.addEventListener("click", () => {
+    const s = schoolById.get(selectedSchoolId);
+    void exportEChartsPng(trajectoryChart, {
+      filename: `trajektorie-${selectedSchoolId}.png`,
+      title: `Trajektorie pozice v čase (2024–2026): ${s ? shortLabel(s.n, 48) : selectedSchoolId}`,
+      subtitle: `Mapa NSI × příchozí JPZ · režim ${trajectoryMode === "delta" ? "Δ od mediánu" : "surové body"} · rozsah ${trajectoryScope === "detail" ? "detail školy" : "celá ČR"}`,
+    });
+  });
+
+  document.getElementById("btn-export-sankey-png")?.addEventListener("click", () => {
+    void exportEChartsPng(sankeyChart, {
+      filename: `sankey-obory-${flowsYear}-k${flowsRound}.png`,
+      title: "Mezioborový Sankey diagram realizovaného přelivu (Top 22 toků)",
+      subtitle: `Období: ${formatPeriodLabel(flowsYear, flowsRound)} · Vrstva 2`,
+    });
+  });
+
+  document.getElementById("btn-export-balance-png")?.addEventListener("click", () => {
+    void exportEChartsPng(regionsBalanceChart, {
+      filename: `bilance-kraju-${flowsYear}-k${flowsRound}.png`,
+      title: "Čistá mezikrajská bilance všech 14 krajů ČR",
+      subtitle: `Období: ${formatPeriodLabel(flowsYear, flowsRound)} · Export vs. import přelivů`,
+    });
+  });
+
+  document.getElementById("btn-export-geomap-png")?.addEventListener("click", () => {
+    void exportEChartsPng(geoChart, {
+      filename: `mapa-cr-prelivy-${geoYear}-k${geoRound}.png`,
+      title: "Meziměstská mapa přelivů uchazečů v ČR",
+      subtitle: `${geoCity ? `Město: ${geoCity} · ` : ""}${LAYER_LABELS[geoLayer] ?? geoLayer} · ${formatPeriodLabel(geoYear, geoRound)}`,
+      legendItems: [
+        { label: "Čistý exportér", color: "#0F4C5C" },
+        { label: "Vyvážený uzel", color: "#D98E2B" },
+        { label: "Čistý příjemce", color: "#C85A32" },
+      ],
+    });
+  });
+
+  document.getElementById("btn-export-scatter-png")?.addEventListener("click", () => {
+    const parts = [
+      `Ročník ${mapYear === "ALL" ? "2024–2026" : mapYear}`,
+      mapRegion !== "ALL" ? KRAJ_NAMES[mapRegion] ?? mapRegion : "celá ČR",
+    ];
+    if (mapFounder !== "ALL") parts.push(mapFounder);
+    if (mapArch !== "ALL") parts.push(mapArch);
+    if (mapSector !== "ALL") parts.push(mapSector);
+    void exportEChartsPng(scatterChart, {
+      filename: `mapa-pozic-nsi-jpz-${mapYear}.png`,
+      title: "Mapa pozic středních škol ČR (NSI × příchozí JPZ)",
+      subtitle: parts.join(" · "),
+      legendItems: MAP_ARCH_ORDER.map((a) => ({
+        label: a,
+        color: ARCHETYPE_COLORS[a] ?? "#64748B",
+      })),
+    });
+  });
+
+  document.getElementById("btn-export-stress-regions-png")?.addEventListener("click", () => {
+    void exportEChartsPng(stressRegionsChart, {
+      filename: `stres-test-kraje-${stressYear}.png`,
+      title: `Demografický stres-test 14 krajů v roce ${stressYear} vs. 2026`,
+      subtitle: "Porovnání kohorty 15letých ČSÚ a simulace Deferred Acceptance (celkem vs. P2+)",
+      legendItems: [
+        { label: "ČSÚ 15letí", color: "#64748B" },
+        { label: "DA všichni přijatí", color: "#0F4C5C" },
+        { label: "DA přeliv P2+", color: "#C85A32" },
+      ],
+    });
+  });
+
+  document.getElementById("btn-export-csu-national-png")?.addEventListener("click", () => {
+    void exportEChartsPng(csuNationalChart, {
+      filename: "csu-projekce-15leti-2024-2040.png",
+      title: "Národní demografická projekce ČSÚ 2024–2040 (kohorta 15letých)",
+      subtitle: "Střední, nízká a vysoká varianta projekce ČSÚ 130052-24",
+    });
+  });
+
+  document.getElementById("btn-export-founders-png")?.addEventListener("click", () => {
+    void exportEChartsPng(foundersChart, {
+      filename: "srovnani-zrizovatelu-2026-2035.png",
+      title: "Srovnání podle zřizovatele (Veřejný / Soukromý / Církevní)",
+      subtitle: "Podíl přijatých z P2+ (2026) vs. dopad demografické projekce 2035",
+      legendItems: [
+        { label: "Veřejný", color: FOUNDER_COLORS["Veřejný"] },
+        { label: "Soukromý", color: FOUNDER_COLORS["Soukromý"] },
+        { label: "Církevní", color: FOUNDER_COLORS["Církevní"] },
+      ],
+    });
+  });
+
   window.addEventListener("popstate", () => {
     if (!appData) return;
     const nextState = parseUrlState(
@@ -4208,12 +4614,16 @@ function wireControls(): void {
 
   window.addEventListener("resize", () => {
     trajectoryChart?.resize();
+    inspectorCurveChart?.resize();
     sankeyChart?.resize();
     regionsBalanceChart?.resize();
     geoChart?.resize();
     scatterChart?.resize();
     stressRegionsChart?.resize();
     csuNationalChart?.resize();
+    foundersChart?.resize();
+    resizeFullGraph();
+    resizeCompareCharts();
   });
 }
 

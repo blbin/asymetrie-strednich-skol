@@ -201,6 +201,31 @@ export interface ArchetypeSummary {
   da_zmena_p2plus_2035_pct: number;
 }
 
+export interface FounderSummary {
+  zrizovatel_skupina: string;
+  pocet_skol: number;
+  kapacita_2026: number;
+  prijati_2026: number;
+  podil_p2plus_2026_pct: number;
+  real_out_2026: number;
+  real_in_2026: number;
+  nsi_agregat: number;
+  prumerny_jpz_prijati: number;
+  da_zmena_2030_pct: number;
+  da_zmena_2035_pct: number;
+  da_zmena_p2plus_2035_pct: number;
+}
+
+export interface FullGraphLayoutData {
+  meta: {
+    nodes: number;
+    source: string;
+  };
+  fa2: Record<string, [number, number]>;
+  gps: Record<string, [number, number]>;
+  hier: Record<string, [number, number]>;
+}
+
 export interface RegCurve {
   years: number[];
   csu_pct: number[];
@@ -267,6 +292,7 @@ export interface AppData {
   };
   advanced?: AdvancedBundle;
   kraje: KrajSummary[];
+  founders?: FounderSummary[];
   kkov_catalog?: KkovCatalogItem[];
   archetypes: ArchetypeSummary[];
   reg_curves: Record<string, RegCurve>;
