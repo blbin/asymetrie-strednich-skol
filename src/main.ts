@@ -27,6 +27,19 @@ const ARCHETYPE_COLORS: Record<string, string> = {
   "Záchranná síť": "#C85A32",
 };
 
+const ARCHETYPE_TIPS: Record<string, string> = {
+  "Gravitační tahoun":
+    "Silně převisová škola (NSI ≥ +0,25), která odmítnutými uchazeči sytí okolí. Demograficky nejodolnější skupina.",
+  "Elitní sběrač přelivu":
+    "Čistý příjemce uchazečů odmítnutých jinde (NSI ≤ −0,25), ale s nadmediánovou kvalitou přelivu (JPZ ≥ 89,45 %).",
+  "Smíšený / přestupní uzel":
+    "Škola uprostřed trhu (−0,25 < NSI < +0,25): část žáků ztrácí výše a zároveň přijímá přeliv z jiných škol.",
+  "Stabilní lokální jádro":
+    "Škola s minimálním přelivem (< 5 událostí a podíl P2+ pod 25 %), kam uchazeči směřují převážně přímo jako 1. volbu.",
+  "Záchranná síť":
+    "Čistý příjemce přelivu (NSI ≤ −0,25) s podmediánovým příchozím JPZ (< 89,45 %); nejzranitelnější při poklesu ročníků.",
+};
+
 const KRAJ_NAMES: Record<string, string> = {
   CZ010: "Hl. m. Praha",
   CZ020: "Středočeský",
@@ -110,6 +123,10 @@ function stripDiacritics(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+function tipIcon(text: string, label: string): string {
+  return `<button type="button" class="tip-btn" data-tip="${esc(text)}" aria-label="${esc(label)}">?</button>`;
+}
+
 function getCurrentUrlState(): AppUrlState {
   return {
     tab: currentTab,
@@ -134,8 +151,10 @@ function syncDocumentTitle(): void {
     document.title = `Kraje a obory (${flowsYear}) · ${BASE_TITLE}`;
   } else if (currentTab === "map") {
     document.title = `Mapa pozic škol · ${BASE_TITLE}`;
-  } else {
+  } else if (currentTab === "stresstest") {
     document.title = `Stres-test 2026–${stressYear} · ${BASE_TITLE}`;
+  } else {
+    document.title = `Průvodce & slovník · ${BASE_TITLE}`;
   }
 }
 
@@ -588,14 +607,16 @@ function renderInspector(
       `
       : `<p class="section-desc">Škola v 1. kole 2026 neotevírala obory (jen 2. kolo / 2024–2025).</p>`;
 
+  const archTip = ARCHETYPE_TIPS[s.arch] ?? "";
+
   panel.innerHTML = `
     <h2 class="inspector-title">${esc(s.n)}</h2>
     <p class="inspector-sub">REDIZO ${esc(s.id)}${s.u ? ` · ${esc(s.u)}, ` : " · "}${esc(s.ob)} (ORP ${esc(s.orp)}) · ${esc(s.kn)}</p>
     <div class="badge-row">
-      <span class="tag-pill ${archTagClass}">${esc(s.arch)}</span>
+      <span class="tag-pill ${archTagClass}"${archTip ? ` data-tip="${esc(archTip)}" tabindex="0"` : ""}>${esc(s.arch)}</span>
       <span class="tag-pill">${esc(s.z)}</span>
       <span class="tag-pill">${esc(s.sec)}</span>
-      <span class="tag-pill">Leiden #${s.comm >= 0 ? s.comm : "—"}</span>
+      <span class="tag-pill" data-tip="Funkční spádová komunita škol odvozená algoritmem Leiden v Neo4j GDS z preferenčních vazeb uchazečů (v ČR celkem 13 komunit)." tabindex="0">Leiden #${s.comm >= 0 ? s.comm : "—"}</span>
     </div>
     ${warningHtml}
 
@@ -605,39 +626,39 @@ function renderInspector(
         <div class="kpi-val">${fmtNum(s.prij, 0)} / ${fmtNum(s.kap, 0)}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Index čistého přelivu (NSI)</div>
+        <div class="kpi-label">Index čistého přelivu (NSI)${tipIcon("Rozsah −1 až +1: kladné hodnoty označují čistého exportéra (převis poptávky pouští žáky dál), záporné čistého příjemce přelivu z jiných škol.", "Vysvětlení NSI")}</div>
         <div class="kpi-val ${nsiClass}">${fmtSigned(s.nsi, 2)}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Závislost na P2+ (2026)</div>
+        <div class="kpi-label">Závislost na P2+ (2026)${tipIcon("Podíl přijatých uchazečů v 1. kole 2026, kteří neměli tuto školu na 1. prioritě (přijati na 2. až 5. volbu).", "Vysvětlení závislosti na P2+")}</div>
         <div class="kpi-val">${fmtNum(s.dep, 1, " %")}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">JPZ příchozího přelivu</div>
+        <div class="kpi-label">JPZ příchozího přelivu${tipIcon("Průměrný kombinovaný skór JPZ (ČJ + M, max. 200 %) uchazečů, kteří přišli kapacitním přelivem z vyšších priorit. Např. 120 % odpovídá průměrně 60 % z každého testu.", "Vysvětlení JPZ příchozího přelivu")}</div>
         <div class="kpi-val">${s.jpz_i !== null ? fmtNum(s.jpz_i, 1, " %") : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">SpringRank / Trofická úr.</div>
+        <div class="kpi-label">SpringRank / Trofická úr.${tipIcon("Svislá pozice školy v celostátní hierarchii přelivů Vrstvy 2. Vyšší hodnoty označují prestižnější školy nad svými konkurenty.", "Vysvětlení SpringRank a trofické úrovně")}</div>
         <div class="kpi-val">${s.sr !== null ? fmtSigned(s.sr, 2) : "—"} / ${s.tl !== null ? fmtNum(s.tl, 2) : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Interní retence portfolia</div>
+        <div class="kpi-label">Interní retence portfolia${tipIcon("Podíl (a počet) uchazečů odmítnutých na preferovaném oboru školy, které si tatáž škola (stejné REDIZO) udržela přijetím na jiný vlastní obor.", "Vysvětlení interní retence")}</div>
         <div class="kpi-val">${fmtNum(s.iret, 1, " %")} (${fmtNum(s.iprel, 0)})</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">DA stres-test 2035</div>
+        <div class="kpi-label">DA stres-test 2035${tipIcon("Simulovaná procentní změna počtu přijatých v roce 2035 oproti roku 2026 při zachování dnešních kapacit (20 replikací Deferred Acceptance nad projekcí ČSÚ).", "Vysvětlení DA stres-testu")}</div>
         <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Demografie kraje 2035</div>
+        <div class="kpi-label">Demografie kraje 2035${tipIcon("Očekávaná procentní změna velikosti příslušné věkové kohorty v kraji mezi lety 2026 a 2035 podle projekce ČSÚ 130052-24.", "Vysvětlení krajské demografie")}</div>
         <div class="kpi-val">${fmtSigned(s.kdemo, 1, " %")}</div>
       </div>
     </div>
 
-    <h3 class="sub-heading">Nabízené obory (1. kolo 2026${fields.length > 0 ? ` · ${fields.length}` : ""})</h3>
+    <h3 class="sub-heading">Nabízené obory (1. kolo 2026${fields.length > 0 ? ` · ${fields.length}` : ""})${tipIcon("Otevřené obory školy v 1. kole 2026. Kliknutím na modrý kód KKOV přepnete Mapu pozic škol na všechny školy s tímto oborem.", "Vysvětlení tabulky oborů")}</h3>
     ${fieldsHtml}
 
-    <h3 class="sub-heading">Top 3 skrytí konkurenti (Neo4j GDS Node Similarity)</h3>
+    <h3 class="sub-heading">Top 3 skrytí konkurenti (Neo4j GDS Node Similarity)${tipIcon("Školy s nejvyšší Jaccardovou podobností J (0 až 1) podle sdílených zdrojů a cílů přelivu uchazečů – často napříč různými zřizovateli.", "Vysvětlení skrytých konkurentů")}</h3>
     <div class="rival-list">${rivalsHtml}</div>
 
     <h3 class="sub-heading">Nejsilnější příchozí toky (odkud uchazeči přicházejí)</h3>
@@ -1219,7 +1240,171 @@ function renderStressTest(): void {
   }
 }
 
+function setupTooltips(): void {
+  const tipEl = document.getElementById("app-tooltip");
+  if (!tipEl) return;
+
+  let activeTrigger: HTMLElement | null = null;
+  let pinnedTrigger: HTMLElement | null = null;
+
+  const hideTooltip = (): void => {
+    if (activeTrigger) {
+      activeTrigger.classList.remove("is-open");
+      activeTrigger.removeAttribute("aria-describedby");
+    }
+    activeTrigger = null;
+    pinnedTrigger = null;
+    tipEl.hidden = true;
+    tipEl.textContent = "";
+  };
+
+  const showTooltip = (trigger: HTMLElement): void => {
+    const text = trigger.dataset.tip;
+    if (!text) return;
+    if (activeTrigger && activeTrigger !== trigger) {
+      activeTrigger.classList.remove("is-open");
+      activeTrigger.removeAttribute("aria-describedby");
+    }
+    activeTrigger = trigger;
+    trigger.classList.add("is-open");
+    trigger.setAttribute("aria-describedby", "app-tooltip");
+
+    tipEl.textContent = text;
+    tipEl.hidden = false;
+    tipEl.style.left = "0px";
+    tipEl.style.top = "0px";
+
+    const rect = trigger.getBoundingClientRect();
+    const tipRect = tipEl.getBoundingClientRect();
+    let top = rect.top - tipRect.height - 8;
+    if (top < 8) {
+      top = rect.bottom + 8;
+    }
+    const centeredLeft = rect.left + rect.width / 2 - tipRect.width / 2;
+    const left = Math.max(10, Math.min(centeredLeft, window.innerWidth - tipRect.width - 10));
+
+    tipEl.style.top = `${Math.round(top)}px`;
+    tipEl.style.left = `${Math.round(left)}px`;
+  };
+
+  document.addEventListener("pointerover", (ev) => {
+    if (ev.pointerType === "touch") return;
+    const trigger = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-tip]");
+    if (trigger && !pinnedTrigger) {
+      showTooltip(trigger);
+    }
+  });
+
+  document.addEventListener("pointerout", (ev) => {
+    if (!activeTrigger || pinnedTrigger === activeTrigger) return;
+    const related = ev.relatedTarget as Node | null;
+    if (related && activeTrigger.contains(related)) return;
+    if ((ev.target as HTMLElement | null)?.closest("[data-tip]") === activeTrigger) {
+      hideTooltip();
+    }
+  });
+
+  document.addEventListener("focusin", (ev) => {
+    const trigger = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-tip]");
+    if (trigger) {
+      showTooltip(trigger);
+    }
+  });
+
+  document.addEventListener("focusout", (ev) => {
+    if (!activeTrigger || pinnedTrigger === activeTrigger) return;
+    const related = ev.relatedTarget as Node | null;
+    if (related && activeTrigger.contains(related)) return;
+    if ((ev.target as HTMLElement | null)?.closest("[data-tip]") === activeTrigger) {
+      hideTooltip();
+    }
+  });
+
+  document.addEventListener("click", (ev) => {
+    const target = ev.target as HTMLElement | null;
+    const trigger = target?.closest<HTMLElement>("[data-tip]");
+    if (trigger) {
+      ev.preventDefault();
+      if (pinnedTrigger === trigger && !tipEl.hidden) {
+        hideTooltip();
+      } else {
+        pinnedTrigger = trigger;
+        showTooltip(trigger);
+      }
+      return;
+    }
+    if (pinnedTrigger || !tipEl.hidden) {
+      hideTooltip();
+    }
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      hideTooltip();
+    }
+  });
+
+  window.addEventListener("scroll", hideTooltip, true);
+  window.addEventListener("resize", hideTooltip);
+}
+
+function setupGuideView(): void {
+  document.querySelectorAll<HTMLButtonElement>("[data-goto-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetTab = btn.dataset.gotoTab as TabId | undefined;
+      if (targetTab) {
+        selectTab(targetTab, "push");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-scroll-to]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.dataset.scrollTo;
+      if (targetId) {
+        document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  });
+
+  const filterInput = document.getElementById("glossary-filter") as HTMLInputElement | null;
+  const countEl = document.getElementById("glossary-count");
+  const tbody = document.querySelector<HTMLTableSectionElement>("#glossary-table tbody");
+  if (!tbody) return;
+
+  const rows = [...tbody.querySelectorAll<HTMLTableRowElement>("tr[data-glossary-row]")];
+  const emptyRow = document.createElement("tr");
+  emptyRow.id = "glossary-empty";
+  emptyRow.hidden = true;
+  emptyRow.innerHTML = `<td colspan="3" style="color:var(--ink-muted)">Žádná zkratka ani pojem neodpovídá hledanému výrazu.</td>`;
+  tbody.appendChild(emptyRow);
+
+  const updateGlossary = (): void => {
+    const q = stripDiacritics((filterInput?.value ?? "").trim());
+    let visible = 0;
+    for (const row of rows) {
+      const match = q.length === 0 || stripDiacritics(row.textContent ?? "").includes(q);
+      row.hidden = !match;
+      if (match) visible++;
+    }
+    emptyRow.hidden = visible > 0;
+    if (countEl) {
+      countEl.textContent =
+        visible === rows.length
+          ? `${rows.length} pojmů`
+          : `Zobrazeno ${visible} z ${rows.length} pojmů`;
+    }
+  };
+
+  filterInput?.addEventListener("input", updateGlossary);
+  updateGlossary();
+}
+
 function wireControls(): void {
+  setupTooltips();
+  setupGuideView();
+
   document.querySelectorAll<HTMLButtonElement>(".nav-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
       const tab = btn.dataset.tab as TabId | undefined;

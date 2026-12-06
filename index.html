@@ -34,6 +34,9 @@
             <button class="nav-tab" data-tab="stresstest" role="tab" aria-selected="false">
               Stres-test 2026–2035 &amp; Data
             </button>
+            <button class="nav-tab" data-tab="guide" role="tab" aria-selected="false">
+              Průvodce &amp; slovník
+            </button>
           </nav>
         </div>
       </header>
@@ -58,7 +61,15 @@
             </div>
 
             <div class="control-group">
-              <label for="explorer-layer" class="field-label">Vrstva multiplexního grafu</label>
+              <div class="label-with-tip">
+                <label for="explorer-layer" class="field-label">Vrstva multiplexního grafu</label>
+                <button
+                  type="button"
+                  class="tip-btn"
+                  data-tip="Vrstva 2 zachycuje skutečné přesuny po kapacitním odmítnutí na vyšší prioritě. Vrstva 1 sleduje všechny dvojice priorit na přihláškách a Vrstva 3 opačný směr ztráty přijatého uchazeče ve prospěch žádanější školy."
+                  aria-label="Vysvětlení vrstev multiplexního grafu"
+                >?</button>
+              </div>
               <select id="explorer-layer">
                 <option value="PRELIV_REALIZOVANY" selected>Vrstva 2: Realizovaný kapacitní přeliv</option>
                 <option value="PRELIV_PREFERENCE">Vrstva 1: Deklarované preference</option>
@@ -104,6 +115,7 @@
               <div id="sigma-container" class="sigma-canvas" role="img" aria-label="Interaktivní síťový graf vybrané školy"></div>
               <p class="stage-hint">
                 Kliknutím na libovolný sousední uzel v grafu se přepnete na jeho síť. Kolečkem myši lze graf přibližovat.
+                <button type="button" class="inline-guide-link" data-goto-tab="guide">Vysvětlivky pojmů a barev →</button>
               </p>
             </div>
 
@@ -133,7 +145,15 @@
           </div>
 
           <div class="panel-block">
-            <h3 class="block-title">Mezioborový Sankey diagram realizovaného přelivu (Top 22 toků, Vrstva 2)</h3>
+            <h3 class="block-title">
+              Mezioborový Sankey diagram realizovaného přelivu (Top 22 toků, Vrstva 2)
+              <button
+                type="button"
+                class="tip-btn"
+                data-tip="Vlevo jsou zdrojové skupiny oborů (kde byli uchazeči kapacitně odmítnuti), vpravo cílové skupiny (kam byli skutečně přijati na nižší prioritu). Šířka pruhu odpovídá počtu uchazečů."
+                aria-label="Vysvětlení Sankey diagramu"
+              >?</button>
+            </h3>
             <div id="chart-sankey" class="chart-tall"></div>
           </div>
 
@@ -169,9 +189,33 @@
                   <thead>
                     <tr>
                       <th>Kraj</th>
-                      <th class="num">Koherence (1−F₀)</th>
-                      <th class="num">Inkoherence F₀</th>
-                      <th class="num">Reciprocita</th>
+                      <th class="num">
+                        Koherence (1−F₀)
+                        <button
+                          type="button"
+                          class="tip-btn"
+                          data-tip="Míra jednosměrné hierarchie trhu: 0 znamená neuspořádanou síť se zpětnými cykly, 1 dokonale vrstevnatou kaskádu shora dolů."
+                          aria-label="Vysvětlení trofické koherence"
+                        >?</button>
+                      </th>
+                      <th class="num">
+                        Inkoherence F₀
+                        <button
+                          type="button"
+                          class="tip-btn"
+                          data-tip="Doplněk ke koherenci (F₀ = 1 − koherence); vyšší hodnota značí více vzájemného a zpětného přelivu mezi školami v kraji."
+                          aria-label="Vysvětlení inkoherence F0"
+                        >?</button>
+                      </th>
+                      <th class="num">
+                        Reciprocita
+                        <button
+                          type="button"
+                          class="tip-btn"
+                          data-tip="Podíl dvojic škol, mezi kterými dochází k realizovanému přelivu uchazečů v obou směrech."
+                          aria-label="Vysvětlení reciprocity"
+                        >?</button>
+                      </th>
                     </tr>
                   </thead>
                   <tbody></tbody>
@@ -187,8 +231,24 @@
                     <tr>
                       <th>Zdrojová → cílová škola</th>
                       <th class="num">Skut.</th>
-                      <th class="num">Lift</th>
-                      <th class="num">GPS km</th>
+                      <th class="num">
+                        Lift
+                        <button
+                          type="button"
+                          class="tip-btn"
+                          data-tip="Excess Spillover Lift: poměr skutečného počtu přelitých uchazečů ku hodnotě očekávané gravitačním modelem (velikost škol, kraj, GPS vzdálenost). Např. 10× značí silný oborový nebo prestižní tah."
+                          aria-label="Vysvětlení Excess Lift"
+                        >?</button>
+                      </th>
+                      <th class="num">
+                        GPS km
+                        <button
+                          type="button"
+                          class="tip-btn"
+                          data-tip="Vzdušná (Haversinova) vzdálenost mezi obcemi zdrojové a cílové školy v kilometrech."
+                          aria-label="Vysvětlení GPS vzdálenosti"
+                        >?</button>
+                      </th>
                     </tr>
                   </thead>
                   <tbody></tbody>
@@ -224,7 +284,15 @@
                 </select>
               </div>
               <div class="control-group">
-                <label for="map-arch" class="field-label">Archetyp</label>
+                <div class="label-with-tip">
+                  <label for="map-arch" class="field-label">Archetyp</label>
+                  <button
+                    type="button"
+                    class="tip-btn"
+                    data-tip="Empirické rozdělení škol podle indexu čistého přelivu NSI (±0,25) a mediánu příchozího JPZ (89,45 %). Detailní popis všech 5 archetypů najdete v záložce Průvodce &amp; slovník."
+                    aria-label="Vysvětlení pěti archetypů škol"
+                  >?</button>
+                </div>
                 <select id="map-arch">
                   <option value="ALL">Všech 5 archetypů</option>
                   <option value="Gravitační tahoun">Gravitační tahoun</option>
@@ -235,13 +303,29 @@
                 </select>
               </div>
               <div class="control-group">
-                <label for="map-sector" class="field-label">Skupina oborů (KKOV)</label>
+                <div class="label-with-tip">
+                  <label for="map-sector" class="field-label">Skupina oborů (KKOV)</label>
+                  <button
+                    type="button"
+                    class="tip-btn"
+                    data-tip="Filtruje školy podle všech oborů, které otevíraly v 1. kole 2026 (včetně víceoborových škol, kde vybraná skupina není hlavní)."
+                    aria-label="Vysvětlení filtru skupin KKOV"
+                  >?</button>
+                </div>
                 <select id="map-sector">
                   <option value="ALL">Všech 20 skupin KKOV</option>
                 </select>
               </div>
               <div class="control-group control-group--wide">
-                <label for="map-kkov" class="field-label">Konkrétní obor (KKOV)</label>
+                <div class="label-with-tip">
+                  <label for="map-kkov" class="field-label">Konkrétní obor (KKOV)</label>
+                  <button
+                    type="button"
+                    class="tip-btn"
+                    data-tip="Klasifikace kmenových oborů vzdělání (např. 18-20-M/01 Informační technologie). Najde každou školu s tímto oborem v 1. kole 2026."
+                    aria-label="Vysvětlení filtru konkrétních oborů KKOV"
+                  >?</button>
+                </div>
                 <select id="map-kkov">
                   <option value="ALL">Všech 253 oborů KKOV</option>
                 </select>
@@ -292,9 +376,33 @@
                   <tr>
                     <th>Archetyp</th>
                     <th class="num">Škol</th>
-                    <th class="num">P2+ podíl</th>
-                    <th class="num">DA celkem</th>
-                    <th class="num">DA přeliv P2+</th>
+                    <th class="num">
+                      P2+ podíl
+                      <button
+                        type="button"
+                        class="tip-btn"
+                        data-tip="Průměrný podíl přijatých z 2. a nižší priority (P2+) v roce 2026 v daném archetypu škol."
+                        aria-label="Vysvětlení podílu P2+"
+                      >?</button>
+                    </th>
+                    <th class="num">
+                      DA celkem
+                      <button
+                        type="button"
+                        class="tip-btn"
+                        data-tip="Simulovaná procentní změna celkového počtu přijatých v roce 2035 oproti roku 2026 při fixních kapacitách (20 replikací Deferred Acceptance)."
+                        aria-label="Vysvětlení DA celkem"
+                      >?</button>
+                    </th>
+                    <th class="num">
+                      DA přeliv P2+
+                      <button
+                        type="button"
+                        class="tip-btn"
+                        data-tip="Simulovaná změna počtu uchazečů přijatých až z 2. a nižší priority (P2+). Při úbytku populace klesá přeliv násobně rychleji než celkové počty."
+                        aria-label="Vysvětlení DA přeliv P2+"
+                      >?</button>
+                    </th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -303,7 +411,15 @@
           </div>
 
           <div class="panel-block mt-lg">
-            <h3 class="block-title">Srovnání 3 věkových kohort ČSÚ (11 / 13 / 15 let) a 95% bootstrap intervaly spolehlivosti</h3>
+            <h3 class="block-title">
+              Srovnání 3 věkových kohort ČSÚ (11 / 13 / 15 let) a 95% bootstrap intervaly spolehlivosti
+              <button
+                type="button"
+                class="tip-btn"
+                data-tip="8letá gymnázia (věk 11) zasáhne pokles porodnosti o 4 roky dříve než 4leté obory (věk 15). 95% bootstrap interval vyjadřuje nejistotu hlavních odhadů z 500 náhodných převzorkování."
+                aria-label="Vysvětlení tří věkových kohort a bootstrapu"
+              >?</button>
+            </h3>
             <p class="section-desc" id="bootstrap-summary-note"></p>
             <div class="table-scroll mt-sm">
               <table class="data-table" id="cohorts-3-table">
@@ -382,6 +498,396 @@
             </div>
           </div>
         </section>
+
+        <!-- TAB 5: GUIDE, LEGEND & GLOSSARY -->
+        <section id="view-guide" class="view-section" aria-label="Průvodce a slovník pojmů">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-heading">Průvodce aplikací, legenda a slovník pojmů</h2>
+              <p class="section-desc">
+                Přehled barev, ukazatelů, zkratek a datových limitů nad 511 557 záznamy CERMAT DiPSy (2024–2026), 1 361 školami, 5 734 školobory a projekcí ČSÚ do roku 2035.
+              </p>
+            </div>
+            <div class="guide-nav-pills" aria-label="Rychlá navigace v průvodci">
+              <button type="button" class="guide-pill" data-scroll-to="guide-tabs">Jak aplikaci číst</button>
+              <button type="button" class="guide-pill" data-scroll-to="guide-layers">3 vrstvy sítě</button>
+              <button type="button" class="guide-pill" data-scroll-to="guide-archetypes">5 archetypů</button>
+              <button type="button" class="guide-pill" data-scroll-to="guide-metrics">Hlavní ukazatele</button>
+              <button type="button" class="guide-pill" data-scroll-to="guide-glossary">Slovník zkratek</button>
+              <button type="button" class="guide-pill" data-scroll-to="guide-limits">Metodické limity</button>
+            </div>
+          </div>
+
+          <div class="panel-block" id="guide-tabs">
+            <h3 class="block-title">1. Co najdete v jednotlivých záložkách</h3>
+            <div class="guide-cards-4">
+              <div class="guide-card">
+                <div class="guide-card-title">Průzkumník školy</div>
+                <p class="guide-card-body">
+                  Ego-síť libovolné z 1 361 škol ČR podle názvu, města, REDIZO i kódu oboru KKOV. Pravý panel ukazuje nabízené obory v 1. kole 2026 (kapacitu, přijaté, JPZ), skryté rivaly i nejsilnější příchozí a odchozí toky.
+                </p>
+                <button type="button" class="guide-jump-btn" data-goto-tab="explorer">Otevřít záložku →</button>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Kraje a obory</div>
+                <p class="guide-card-body">
+                  Sankey diagram 22 nejsilnějších mezioborových přesunů (např. gymnázia → lycea či ekonomika), čistá bilance všech 14 krajů, žebříček trofické hierarchie a gravitační odchylky (Excess Lift nad GPS vzdáleností).
+                </p>
+                <button type="button" class="guide-jump-btn" data-goto-tab="regions">Otevřít záložku →</button>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Mapa pozic škol</div>
+                <p class="guide-card-body">
+                  Empirická mapa 1 030 škol (s ≥ 5 přelivy a platným JPZ) podle směrového indexu NSI a kvality příchozího přelivu. Lze filtrovat podle kraje, zřizovatele, archetypu, 20 skupin i 253 konkrétních oborů KKOV.
+                </p>
+                <button type="button" class="guide-jump-btn" data-goto-tab="map">Otevřít záložku →</button>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Stres-test 2026–2035 &amp; Data</div>
+                <p class="guide-card-body">
+                  Simulace algoritmu odloženého přijetí (DA) nad projekcemi ČSÚ po rocích 2026–2035 zvlášť pro věky 11, 13 a 15 let. Obsahuje i otevřené exporty GEXF a CSV pro Gephi Lite či Datawrapper.
+                </p>
+                <button type="button" class="guide-jump-btn" data-goto-tab="stresstest">Otevřít záložku →</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-block mt-lg" id="guide-layers">
+            <h3 class="block-title">2. Tři vrstvy multiplexní sítě a barevná legenda grafu</h3>
+            <p class="section-desc">
+              Systém DiPSy umožňuje podat přihlášku na více škol v pořadí priorit (P1 až P5). Každá vrstva zachycuje jiný typ vztahu mezi školou <em>A</em> a školou <em>B</em>:
+            </p>
+            <div class="guide-cards-3 mt-sm">
+              <div class="guide-card">
+                <div class="guide-card-title">Vrstva 2: Realizovaný kapacitní přeliv (výchozí)</div>
+                <div class="guide-card-meta">Směr A → B · práh zobrazení w ≥ 2</div>
+                <p class="guide-card-body">
+                  Uchazeč měl školu <em>A</em> na vyšší prioritě, byl na ní odmítnut výhradně pro nedostatek kapacity a byl skutečně přijat níže na škole <em>B</em>. Jde o tvrdá data o přesunu poptávky.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Vrstva 1: Deklarované preference</div>
+                <div class="guide-card-meta">Směr A → B · práh zobrazení w ≥ 5</div>
+                <p class="guide-card-body">
+                  Uchazeč si v přihlášce dal školu <em>A</em> výše než školu <em>B</em> bez ohledu na to, jak přijímací řízení dopadlo. Mapuje vnímanou konkurenční množinu v očích rodičů a žáků.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Vrstva 3: Konkurenční vysávání</div>
+                <div class="guide-card-meta">Směr B → A · práh zobrazení w ≥ 4</div>
+                <p class="guide-card-body">
+                  Uchazeč by se na školu <em>B</em> dostal, ale byl přijat na preferovanější školu <em>A</em>, takže na <em>B</em> nenastoupil. Opačný pohled na přetahování žáků směrem vzhůru.
+                </p>
+              </div>
+            </div>
+            <div class="legend-strip mt-sm">
+              <span class="legend-item"><i class="dot dot-in"></i> <strong>Modrozelená šipka / uzel:</strong> Příchozí zdroje (uchazeči přicházejí do vybrané školy)</span>
+              <span class="legend-item"><i class="dot dot-center"></i> <strong>Tmavý střed:</strong> Právě prohlížená škola</span>
+              <span class="legend-item"><i class="dot dot-out"></i> <strong>Cihlová šipka / uzel:</strong> Odchozí cíle (uchazeči odcházejí z vybrané školy)</span>
+              <span class="legend-item"><strong>Tloušťka čáry:</strong> Počet uchazečů (váha hrany)</span>
+            </div>
+          </div>
+
+          <div class="panel-block mt-lg" id="guide-archetypes">
+            <h3 class="block-title">3. Pět empirických archetypů škol (1. kolo 2026)</h3>
+            <p class="section-desc">
+              Zařazení určuje směrový index přelivu NSI (hranice ±0,25) a medián průměrného JPZ příchozího přelivu (<strong>89,45 %</strong> z max. 200 %):
+            </p>
+            <div class="archetype-grid mt-sm">
+              <div class="guide-card">
+                <div class="guide-card-title"><span class="arch-swatch" style="background:#0F4C5C"></span>Gravitační tahoun (278 škol)</div>
+                <div class="guide-card-meta">NSI ≥ +0,25</div>
+                <p class="guide-card-body">
+                  Vysoce poptávané školy, které přetlakem odmítnutých uchazečů sytí ostatní školy. Demograficky nejodolnější (DA 2035: <strong>−2,46 %</strong>). Příklad: Gymnázium Jana Keplera.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title"><span class="arch-swatch" style="background:#2B7A78"></span>Elitní sběrač přelivu (190 škol)</div>
+                <div class="guide-card-meta">NSI ≤ −0,25 · příchozí JPZ ≥ 89,45 %</div>
+                <p class="guide-card-body">
+                  Čistí příjemci silných žáků odmítnutých na převisových školách (průměrný příchozí JPZ 110,1 %, podíl z P2+ 35,6 %). Příklad: OA Vinohradská.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title"><span class="arch-swatch" style="background:#D98E2B"></span>Smíšený / přestupní uzel (268 škol)</div>
+                <div class="guide-card-meta">−0,25 &lt; NSI &lt; +0,25 (min. 5 přelivů)</div>
+                <p class="guide-card-body">
+                  Školy uprostřed trhu, které silné uchazeče částečně ztrácejí výše a současně přijímají přeliv z ještě selektivnějších oborů. Příklad: Smíchovská SPŠ.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title"><span class="arch-swatch" style="background:#64748B"></span>Stabilní lokální jádro (257 škol)</div>
+                <div class="guide-card-meta">&lt; 5 přelivů · podíl P2+ &lt; 25 %</div>
+                <p class="guide-card-body">
+                  Regionálně stabilní nebo specifické školy (např. jednooborové či odlehlé), kde uchazeči volí převážně jako první volbu s minimálním přelivem.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title"><span class="arch-swatch" style="background:#C85A32"></span>Záchranná síť (368 škol)</div>
+                <div class="guide-card-meta">NSI ≤ −0,25 · příchozí JPZ &lt; 89,45 %</div>
+                <p class="guide-card-body">
+                  Školy silně závislé na žácích nepřijatých výše s nižším bodovým skórem JPZ (průměr 69,1 %). Při poklesu kohort čelí nejhlubšímu propadu (DA 2035: <strong>−7,90 %</strong>).
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-block mt-lg" id="guide-metrics">
+            <h3 class="block-title">4. Klíčové ukazatele a jak je číst</h3>
+            <div class="guide-cards-2">
+              <div class="guide-card">
+                <div class="guide-card-title">Index čistého realizovaného přelivu (NSI)</div>
+                <div class="guide-card-meta">Rozsah −1,00 až +1,00 · (odchozí − příchozí) / (odchozí + příchozí)</div>
+                <p class="guide-card-body">
+                  Hodnoty blízké <strong>+1</strong> znamenají čistého exportéra (škola uchazeče pro převis kapacity pouští dál). Hodnoty blízké <strong>−1</strong> znamenají čistého příjemce uchazečů z jiných škol.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Skór JPZ (Jednotná přijímací zkouška)</div>
+                <div class="guide-card-meta">Rozsah 0–200 % · součet % z českého jazyka a matematiky</div>
+                <p class="guide-card-body">
+                  Například <strong>140 %</strong> znamená průměrně 70 % z ČJ i M. V tabulce oborů značí <em>JPZ</em> průměr přijatých do daného oboru; pomlčka (—) znamená obor bez JPZ (např. učební H/E či talentový).
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Závislost na P2+ a interní retence portfolia</div>
+                <div class="guide-card-meta">Podíl v % · celorepublikový průměr interní retence = 18,87 %</div>
+                <p class="guide-card-body">
+                  <em>Závislost na P2+</em> udává podíl přijatých, kteří neměli školu na 1. místě. <em>Interní retence</em> měří, kolik kapacitně odmítnutých uchazečů škola udrží přijetím na jiný svůj vlastní obor (stejné REDIZO).
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">SpringRank a Trofická úroveň</div>
+                <div class="guide-card-meta">Globální hierarchie sítě Vrstvy 2 · Neo4j / Python</div>
+                <p class="guide-card-body">
+                  Oba ukazatele odvozují svislou pozici školy v celostátní kaskádě přelivů. Vyšší hodnota znamená, že škola stojí v hierarchii poptávky nad svými sousedy a málokdy od nich žáky přebírá.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Skrytí konkurenti (Jaccardova podobnost J)</div>
+                <div class="guide-card-meta">Rozsah 0,00 až 1,00 · Neo4j GDS Node Similarity</div>
+                <p class="guide-card-body">
+                  Ukazuje dvojice škol, které si nejvíce konkurují u stejného okruhu uchazečů (sdílejí zdroje nebo cíle přelivu), často napříč veřejným, soukromým i církevním zřizovatelem.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">DA stres-test 2035 a „efekt uvolněné fronty“</div>
+                <div class="guide-card-meta">20 Monte Carlo replikací DA · fixní kapacity 2026 vs. ČSÚ</div>
+                <p class="guide-card-body">
+                  Když ubudou žáci na špici, výběrové školy přijmou méně dětí na hraně, uvolní místa pro další priority a spodní část kaskády ztrácí přeliv z P2+ 3× až 5× rychleji, než klesá samotný ročník ČSÚ.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-block mt-lg" id="guide-glossary">
+            <div class="glossary-header">
+              <div>
+                <h3 class="block-title">5. Slovník zkratek a pojmů</h3>
+                <p class="section-desc">
+                  Přehled všech kódů a zkratek používaných v grafech, tabulkách a exportech.
+                </p>
+              </div>
+              <div class="glossary-toolbar">
+                <input
+                  id="glossary-filter"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="Filtrovat zkratku nebo pojem (např. KKOV, NSI, P2+, Leiden)…"
+                />
+                <span id="glossary-count" class="meta-mono"></span>
+              </div>
+            </div>
+            <div class="table-scroll mt-sm">
+              <table class="data-table" id="glossary-table">
+                <thead>
+                  <tr>
+                    <th style="width:190px">Zkratka / pojem</th>
+                    <th style="width:260px">Význam</th>
+                    <th>Praktické vysvětlení v kontextu analýzy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">CERMAT</td>
+                    <td>Centrum pro zjišťování výsledků vzdělávání</td>
+                    <td>Publikuje otevřená anonymizovaná mikrodata přijímacích řízení ze systému DiPSy a výsledky JPZ (2017–2026).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">DiPSy</td>
+                    <td>Digitální přihlašovací systém</td>
+                    <td>Elektronický systém zavedený od roku 2024; umožňuje podat až 3 netalentové a 2 talentové přihlášky seřazené podle skutečné preference.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">DA</td>
+                    <td>Deferred Acceptance (algoritmus odloženého přijetí)</td>
+                    <td>Párovací mechanismus (Gale–Shapley), podle něhož DiPSy přiděluje uchazeče na nejvyšší prioritu s volnou kapacitou a podle výsledků přijímaček.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">JPZ</td>
+                    <td>Jednotná přijímací zkouška</td>
+                    <td>Centrální písemné testy z českého jazyka a matematiky (každý 0–100 %, v aplikaci se uvádí součet 0–200 %).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">P1</td>
+                    <td>1. priorita na přihlášce</td>
+                    <td>Škola a obor, kam uchazeč chtěl nejvíce. V 1. kole 2026 bylo na P1 přijato 97 808 ze 128 463 umístěných uchazečů.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">P2+</td>
+                    <td>2. a nižší priorita (P2–P5)</td>
+                    <td>Záložní volby na přihlášce. Podíl přijatých z P2+ ukazuje, jak moc škola závisí na uchazečích nepřijatých na své první volbě.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">REDIZO</td>
+                    <td>Resortní identifikátor právnické osoby (školy)</td>
+                    <td>Jedinečný devítimístný kód školy v Rejstříku škol MŠMT (např. 600005542). Jedno REDIZO může zastřešovat více oborů KKOV.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">ORP</td>
+                    <td>Obec s rozšířenou působností</td>
+                    <td>Mikroregionální správní obvod, v němž škola sídlí (upřesňuje polohu vedle obce a ulice).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">KKOV</td>
+                    <td>Klasifikace kmenových oborů vzdělání</td>
+                    <td>Osmiznakový státní kód oboru (např. <code>18-20-M/01</code> Informační technologie). V 1. kole 2026 pokrývá dataset všech 253 aktivních oborů v 20 makroskupinách.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">K / M / L / H / E</td>
+                    <td>Stupeň vzdělání v kódu KKOV</td>
+                    <td><strong>K</strong> = gymnázium (4/6/8leté), <strong>M</strong> = maturitní SOŠ/lyceum, <strong>L</strong> = nástavba (L/5) nebo obor s odborným výcvikem a mat. (L/0), <strong>H/E</strong> = učební obory s výučním listem.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">den / dal / komb / dist / vec</td>
+                    <td>Forma vzdělávání</td>
+                    <td><code>den</code> = denní (<code>den2</code> zkrácené denní), <code>dal</code> = dálkové, <code>komb</code> = kombinované, <code>dist</code> = distanční, <code>vec</code> = večerní studium.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">V1 / V2 / V3</td>
+                    <td>Vrstvy multiplexního grafu</td>
+                    <td><strong>V1</strong> = deklarované preference, <strong>V2</strong> = realizovaný kapacitní přeliv (hlavní vrstva), <strong>V3</strong> = konkurenční vysávání uchazečů.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">NSI</td>
+                    <td>Net Spillover Index (index čistého přelivu)</td>
+                    <td>Bezrozměrný ukazatel od −1 (čistý příjemce přelivu) po +1 (čistý exportér přetlaku uchazečů) na Vrstvě 2.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">|A_uv|</td>
+                    <td>Párová konkurenční asymetrie</td>
+                    <td>Rozdíl toků tam a zpět mezi dvěma školami dělený jejich součtem; 1,00 znamená čistě jednosměrný tok (průměr na V2 v ČR = 0,8651).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">SpringRank</td>
+                    <td>Spektrální hierarchický žebříček</td>
+                    <td>Rekonstruuje svislou pozici prestiže všech škol z orientovaných hran přelivu V2 tak, aby toky směřovaly shora dolů.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Trofická úroveň</td>
+                    <td>Hloubka školy v kaskádě přelivu</td>
+                    <td>Obdobně jako v potravních sítích vyjadřuje úroveň školy v hierarchii toků uchazečů; elita stojí na vrcholu s vysokou hodnotou.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">1 − F₀ / F₀</td>
+                    <td>Trofická koherence / inkoherence</td>
+                    <td>Hodnotí čistotu směrové hierarchie kraje nebo sítě: <code>1 − F₀ = 1</code> je dokonalá kaskáda bez zpětných cyklů, <code>0</code> je vyvážená síť.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Reciprocita</td>
+                    <td>Obousměrnost přelivu (%)</td>
+                    <td>Procento párů škol, mezi nimiž se uchazeči vzájemně přelévají v obou směrech (nižší v Praze 10,2 %, vyšší na Vysočině 25,5 %).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Excess Lift</td>
+                    <td>Gravitační odchylka toku (násobek)</td>
+                    <td>Poměr skutečného počtu přelitých žáků mezi dvěma školami vůči očekávání podle jejich velikosti, kraje a GPS vzdálenosti.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">R²</td>
+                    <td>Koeficient determinace</td>
+                    <td>Podíl variability toků vysvětlený gravitačním modelem (v ČR jen 13,7 % → 86,3 % toků tvoří oborové a prestižní preference, ne pouhá vzdálenost).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">GPS km</td>
+                    <td>Haversinova vzdušná vzdálenost</td>
+                    <td>Vzdálenost v kilometrech mezi obcemi obou škol podle souřadnic GeoNames CZ (celorepublikový medián přelivu je 0,0 km v rámci jedné obce).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">Leiden #</td>
+                    <td>Číslo funkční komunity (Algoritmus Leiden)</td>
+                    <td>Shluk škol, které spolu nejintenzivněji soutěží o tytéž uchazeče (13 spádových trhů ČR, modularita Q = 0,7625).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">GDS</td>
+                    <td>Neo4j Graph Data Science</td>
+                    <td>Knihovna grafových algoritmů použitá pro výpočet PageRanku, Betweenness, Leiden komunit a Node Similarity.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">J (Jaccard)</td>
+                    <td>Jaccardův koeficient podobnosti</td>
+                    <td>Podíl překryvu konkurenčního okolí dvou škol (0 = žádný překryv, 1 = totožní konkurenti); slouží k nalezení „skrytých rivalů“.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">ČSÚ (130052-24)</td>
+                    <td>Projekce obyvatelstva krajů ČR</td>
+                    <td>Oficiální demografická projekce ČSÚ do roku 2040 po jednotlivých ročnících věku (11, 13 a 15 let) pro všechny kraje ČR.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">95% CI (bootstrap)</td>
+                    <td>95% interval spolehlivosti</td>
+                    <td>Rozpětí nejistoty hlavních ukazatelů spočtené z 500 náhodných převzorkování dat (bootstrap) a 20 běhů simulace DA.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">p. b.</td>
+                    <td>Procentní bod</td>
+                    <td>Rozdíl dvou procentních hodnot (např. rozdíl mezi 29,5 % a 22,4 % činí 7,1 p. b.).</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">n ≥ 30</td>
+                    <td>Etický a statistický práh velikosti</td>
+                    <td>U malých škol s méně než 30 přijatými uchazeči v 1. kole 2026 mohou procentní výkyvy klamat; inspektor u nich zobrazuje varování.</td>
+                  </tr>
+                  <tr data-glossary-row>
+                    <td class="glossary-term">GEXF / CSV</td>
+                    <td>Otevřené datové exporty</td>
+                    <td><code>.gexf</code> je grafový formát pro nástroj Gephi Lite; <code>.csv</code> jsou předpřipravené tabulky pro Datawrapper, Flourish či Excel.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-block mt-lg" id="guide-limits">
+            <h3 class="block-title">6. Metodické poznámky a limity interpretace</h3>
+            <div class="guide-cards-2">
+              <div class="guide-card">
+                <div class="guide-card-title">Etický práh n ≥ 30 přijatých</div>
+                <p class="guide-card-body">
+                  U škol, které v 1. kole 2026 přijaly méně než 30 uchazečů (v ČR jde zhruba o pětinu škol, zejména malá soukromá či umělecká pracoviště), může odchod nebo příchod 3 žáků změnit podíl P2+ i simulovaný výsledek o desítky procent.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Rozsah Mapy pozic škol (1 030 vs. 1 361)</div>
+                <p class="guide-card-body">
+                  Rozptylový graf na záložce <em>Mapa pozic škol</em> zobrazuje 1 030 škol s alespoň 5 událostmi realizovaného přelivu a platným skóre JPZ. Školy čistě bez JPZ nebo pod 5 přelivy zůstávají v grafu skryty, ale lze je otevřít v <em>Průzkumníku školy</em>.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Neveřejné proměnné CERMAT</div>
+                <p class="guide-card-body">
+                  Veřejné mikrodata neobsahují adresu bydliště uchazeče, kmenovou ZŠ ani body ze školní části přijímací zkoušky (až 40 %, u sportovních gymnázií 60 %). Prostorové toky proto vycházejí z obcí škol.
+                </p>
+              </div>
+              <div class="guide-card">
+                <div class="guide-card-title">Jak číst projekci 2035 (fixní kapacity)</div>
+                <p class="guide-card-body">
+                  Stres-test DA nepředpovídá administrativní rušení tříd – ukazuje, co by se stalo v roce 2035 při zachování dnešních kapacit oborů a preferencí uchazečů. Slouží jako systém včasného varování pro zřizovatele a vedení škol.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
 
       <footer class="site-footer">
@@ -391,6 +897,7 @@
         </div>
       </footer>
     </div>
+    <div id="app-tooltip" class="app-tooltip" role="tooltip" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

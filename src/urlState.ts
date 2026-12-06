@@ -1,6 +1,6 @@
 import type { LayerKey, YearKey } from "./types.ts";
 
-export type TabId = "explorer" | "regions" | "map" | "stresstest";
+export type TabId = "explorer" | "regions" | "map" | "stresstest" | "guide";
 export type HistoryMode = "push" | "replace" | "none";
 
 export interface AppUrlState {
@@ -31,7 +31,7 @@ export const DEFAULT_STATE: AppUrlState = {
   stressYear: 2035,
 };
 
-const VALID_TABS = new Set<TabId>(["explorer", "regions", "map", "stresstest"]);
+const VALID_TABS = new Set<TabId>(["explorer", "regions", "map", "stresstest", "guide"]);
 const VALID_YEARS = new Set<YearKey>(["2024", "2025", "2026"]);
 
 const LAYER_TO_SLUG: Record<LayerKey, string> = {
@@ -210,6 +210,8 @@ export function serializeUrlState(state: AppUrlState): string {
     if (state.stressYear !== DEFAULT_STATE.stressYear) {
       params.set("year", String(state.stressYear));
     }
+  } else if (state.tab === "guide") {
+    params.set("tab", "guide");
   }
 
   const qs = params.toString();
