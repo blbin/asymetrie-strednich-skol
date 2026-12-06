@@ -668,6 +668,16 @@ select {
   color: var(--ink-muted);
 }
 
+.footer-link {
+  color: var(--teal);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.footer-link:hover {
+  text-decoration: underline;
+}
+
 @media (max-width: 1024px) {
   .controls-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
