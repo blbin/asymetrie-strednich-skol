@@ -542,16 +542,15 @@
                   <button
                     type="button"
                     class="tip-btn"
-                    data-tip="Empirické rozdělení škol podle indexu čistého přelivu NSI (±0,25) a mediánu příchozího JPZ (44,73 b. ze 100 b.). Detailní popis všech 5 archetypů najdete v záložce Průvodce &amp; slovník."
+                    data-tip="Empirické rozdělení škol v mapě podle indexu čistého přelivu NSI (±0,25) a mediánu příchozího JPZ (44,73 b. ze 100 b.). Pátý archetyp (Stabilní lokální jádro, &lt; 5 přelivů) se do grafu nevykresluje; detail všech 5 archetypů najdete v záložce Průvodce &amp; slovník."
                     aria-label="Vysvětlení pěti archetypů škol"
                   >?</button>
                 </div>
                 <select id="map-arch">
-                  <option value="ALL">Všech 5 archetypů</option>
+                  <option value="ALL">Všechny 4 archetypy v mapě</option>
                   <option value="Gravitační tahoun">Gravitační tahoun</option>
                   <option value="Elitní sběrač přelivu">Elitní sběrač přelivu</option>
                   <option value="Smíšený / přestupní uzel">Smíšený / přestupní uzel</option>
-                  <option value="Stabilní lokální jádro">Stabilní lokální jádro</option>
                   <option value="Záchranná síť">Záchranná síť</option>
                 </select>
               </div>
@@ -606,6 +605,9 @@
               <button type="button" id="map-reset-filters" class="reset-filter-btn" hidden>Zrušit filtry</button>
             </div>
             <div id="chart-scatter" class="chart-xl"></div>
+            <p class="stage-hint">
+              Pátý archetyp (<em>Stabilní lokální jádro</em>, 257 škol v roce 2026) má z definice méně než 5 přelivů a na ose NSI × příchozí JPZ se nevykresluje; tyto školy najdete v Průzkumníku školy a ve Stres-testu.
+            </p>
           </div>
         </section>
 

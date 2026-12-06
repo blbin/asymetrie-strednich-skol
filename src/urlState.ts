@@ -87,7 +87,6 @@ const ARCH_TO_SLUG: Record<string, string> = {
   "Gravitační tahoun": "tahoun",
   "Elitní sběrač přelivu": "sberac",
   "Smíšený / přestupní uzel": "uzel",
-  "Stabilní lokální jádro": "jadro",
   "Záchranná síť": "zachranna-sit",
 };
 
@@ -98,8 +97,6 @@ const SLUG_TO_ARCH: Record<string, string> = {
   "Elitní sběrač přelivu": "Elitní sběrač přelivu",
   uzel: "Smíšený / přestupní uzel",
   "Smíšený / přestupní uzel": "Smíšený / přestupní uzel",
-  jadro: "Stabilní lokální jádro",
-  "Stabilní lokální jádro": "Stabilní lokální jádro",
   "zachranna-sit": "Záchranná síť",
   "Záchranná síť": "Záchranná síť",
 };

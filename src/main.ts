@@ -37,6 +37,13 @@ const ARCH_ORDER = [
   "Záchranná síť",
 ] as const;
 
+const MAP_ARCH_ORDER = [
+  "Gravitační tahoun",
+  "Elitní sběrač přelivu",
+  "Smíšený / přestupní uzel",
+  "Záchranná síť",
+] as const;
+
 const ARCHETYPE_COLORS: Record<string, string> = {
   "Gravitační tahoun": "#0F4C5C",
   "Elitní sběrač přelivu": "#2B7A78",
@@ -3283,7 +3290,7 @@ function renderScatterMap(): void {
   }
 
   const sizeDivisor = yrFilter === "ALL" ? 3 : 1;
-  const series: echarts.SeriesOption[] = ARCH_ORDER.map((arch) => ({
+  const series: echarts.SeriesOption[] = MAP_ARCH_ORDER.map((arch) => ({
     name: arch,
     type: "scatter" as const,
     itemStyle: { color: ARCHETYPE_COLORS[arch], opacity: focusedView && focusInFiltered ? 0.62 : 0.78 },
