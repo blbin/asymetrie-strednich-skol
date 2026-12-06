@@ -21,6 +21,7 @@ import {
   type HistoryMode,
   type TabId,
 } from "./urlState";
+import { trackPageView } from "./analytics";
 
 const ARCH_ORDER = [
   "Gravitační tahoun",
@@ -262,6 +263,7 @@ function syncUrl(mode: HistoryMode = "push"): void {
   const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
   if (mode === "push") {
     window.history.pushState(null, "", nextUrl);
+    trackPageView(window.location.href, document.title);
   } else {
     window.history.replaceState(null, "", nextUrl);
   }
@@ -2133,6 +2135,7 @@ function wireControls(): void {
     );
     applyUrlState(nextState);
     selectTab(currentTab, "none");
+    trackPageView(window.location.href, document.title);
   });
 
   window.addEventListener("resize", () => {
@@ -2197,6 +2200,7 @@ async function init(): Promise<void> {
 
     if (loading) loading.hidden = true;
     selectTab(currentTab, "replace");
+    trackPageView(window.location.href, document.title);
   } catch (err) {
     if (loading) {
       loading.textContent = `Chyba při načítání datové sady: ${String(err)}`;
