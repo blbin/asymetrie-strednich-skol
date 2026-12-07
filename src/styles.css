@@ -1501,23 +1501,6 @@ tr.is-field-active .field-filter-link {
   color: var(--ink-muted);
 }
 
-.field-yoy-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 3px;
-  margin-top: 4px;
-  font-size: 10.5px;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.field-yoy-lbl {
-  font-weight: 600;
-  color: var(--ink-muted);
-  margin-right: 2px;
-}
-
 .field-yoy-yr {
   color: var(--ink-muted);
   cursor: help;
@@ -1530,22 +1513,6 @@ tr.is-field-active .field-filter-link {
 
 .field-yoy-arrow {
   color: #94a3b8;
-}
-
-.field-vol-pill {
-  margin-left: 4px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: #fef3c7;
-  color: #92400e;
-  font-size: 10px;
-  font-weight: 600;
-  cursor: help;
-}
-
-.field-vol-pill.is-stable {
-  background: #e6f4f1;
-  color: var(--teal);
 }
 
 .field-min-val {

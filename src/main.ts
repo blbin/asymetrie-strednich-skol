@@ -2292,25 +2292,6 @@ function renderInspector(
                   const formLbl = FORMA_LABELS[forma] ?? forma;
                   const isRowActive = activeField === code;
                   const yoy = getSchoolFieldMinByYear(s, code, forma);
-                  const hasJpzInRow = isValidMetric(jpz) || isValidMetric(jpzMin) || yoy.hasAny;
-                  const volBadge =
-                    yoy.spread !== null
-                      ? yoy.spread === 0
-                        ? `<span class="field-vol-pill is-stable" data-tip="Bodová hranice je v dostupných ročnících stabilní (2024–2026)." tabindex="0">stabilní</span>`
-                        : `<span class="field-vol-pill" data-tip="Rozpětí minimálního skóre přijatých mezi lety 2024–2026: ${fmtNum(yoy.spread, 0)} b." tabindex="0">rozpětí ${fmtNum(yoy.spread, 0)} b.</span>`
-                      : "";
-                  const yoyLineHtml =
-                    hasJpzInRow && (extendedEdges || yoy.hasAny)
-                      ? `
-                        <div class="field-yoy-line">
-                          <span class="field-yoy-lbl">Min. 24→25→26:</span>
-                          ${renderFieldYoySpans(yoy)}
-                          ${volBadge}
-                        </div>
-                      `
-                      : hasJpzInRow && !extendedEdgesFailed
-                        ? `<div class="field-yoy-line fg-muted">Min. 24–25: načítání…</div>`
-                        : "";
                   const codeBadge = catItem
                     ? `<button type="button" class="kkov-filter-btn" data-filter-kkov="${esc(code)}" title="Filtrovat tento obor v Mapě pozic škol">${esc(code)}</button>`
                     : `<span class="kkov-legacy-badge" title="Obor se v 1. kole 2026 již neotevíral">${esc(code)}</span>`;
@@ -2345,7 +2326,6 @@ function renderInspector(
                           ${codeBadge}
                           <span class="field-form-badge">${esc(formLbl)} · ${fmtNum(delka, 0)} r.</span>
                         </div>
-                        ${yoyLineHtml}
                       </td>
                       <td class="num"><span${capTitle}><strong>${fmtNum(prij, 0)}</strong> / ${fmtNum(kap, 0)}</span></td>
                       <td class="num">${renderJpzBadge(jpz, cj, ma, 1)}</td>
@@ -2421,7 +2401,7 @@ function renderInspector(
         <div class="kpi-label">Min. JPZ přijatých oboru (${esc(yearLbl)}${r1Suffix})${tipIcon(JPZ_MIN_TOOLTIP, "Vysvětlení minimálního JPZ přijatých oboru")}</div>
         <div class="kpi-val">${fmtJpzMin(fieldJpzMin, 1)}</div>
         ${
-          fieldYoySummary?.hasAny
+          fieldYoySummary && fieldYoySummary.countYears >= 2
             ? `<div class="kpi-sub">24→25→26: ${renderFieldYoySpans(fieldYoySummary)}</div>`
             : ""
         }
