@@ -2391,15 +2391,15 @@ function renderInspector(
         <div class="kpi-val">${capacityStr}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Oborové NSI V2 (${esc(periodLbl)})${tipIcon("Čistý přelivový index Vrstvy 2 pouze pro zvolený obor KKOV této školy v daném období.", "Vysvětlení oborového NSI")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">Oborové NSI V2 (${esc(periodLbl)})</span>${tipIcon("Čistý přelivový index Vrstvy 2 pouze pro zvolený obor KKOV této školy v daném období.", "Vysvětlení oborového NSI")}</div>
         <div class="kpi-val ${nsiClass}">${nsiVal !== null ? fmtSigned(nsiVal, 2) : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Průměr JPZ přijatých oboru (${esc(yearLbl)}${r1Suffix})${tipIcon("Průměrný bodový výsledek JPZ (0–100 b.) uchazečů přijatých přímo do vybraného oboru školy.", "Vysvětlení JPZ přijatých oboru")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">Průměr JPZ přijatých oboru (${esc(yearLbl)}${r1Suffix})</span>${tipIcon("Průměrný bodový výsledek JPZ (0–100 b.) uchazečů přijatých přímo do vybraného oboru školy.", "Vysvětlení JPZ přijatých oboru")}</div>
         <div class="kpi-val">${renderJpzBadge(fieldJpzAdm, fieldCjAdm, fieldMaAdm, 1)}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Min. JPZ přijatých oboru (${esc(yearLbl)}${r1Suffix})${tipIcon(JPZ_MIN_TOOLTIP, "Vysvětlení minimálního JPZ přijatých oboru")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">Min. JPZ přijatých oboru (${esc(yearLbl)}${r1Suffix})</span>${tipIcon(JPZ_MIN_TOOLTIP, "Vysvětlení minimálního JPZ přijatých oboru")}</div>
         <div class="kpi-val">${fmtJpzMin(fieldJpzMin, 1)}</div>
         ${
           fieldYoySummary && fieldYoySummary.countYears >= 2
@@ -2408,23 +2408,23 @@ function renderInspector(
         }
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">JPZ příchozího přelivu oboru (${esc(periodLbl)})${tipIcon("Průměrné JPZ uchazečů přelitých do zvoleného oboru z jiných škol (V2 příchozí přeliv).", "Vysvětlení JPZ přelivu oboru")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">JPZ příchozího přelivu oboru (${esc(periodLbl)})</span>${tipIcon("Průměrné JPZ uchazečů přelitých do zvoleného oboru z jiných škol (V2 příchozí přeliv).", "Vysvětlení JPZ přelivu oboru")}</div>
         <div class="kpi-val">${renderJpzBadge(jpzInVal, cjInVal, maInVal, 1)}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Vnitroškolní přeliv oboru (${esc(periodLbl)})${tipIcon("Přesuny uchazečů mezi zvoleným oborem a ostatními obory téže školy (stejné REDIZO) v rámci V2.", "Vysvětlení vnitroškolního přelivu oboru")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">Vnitroškolní přeliv oboru (${esc(periodLbl)})</span>${tipIcon("Přesuny uchazečů mezi zvoleným oborem a ostatními obory téže školy (stejné REDIZO) v rámci V2.", "Vysvětlení vnitroškolního přelivu oboru")}</div>
         <div class="kpi-val">+${fmtNum(fieldIntraIn, 0)} / −${fmtNum(fieldIntraOut, 0)}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Závislost na P2+ <span class="kpi-scope-tag">celá škola</span>${tipIcon("Podíl přijatých z 2.+ priorit souhrnně za celou školu (REDIZO) v 1. kole zvoleného roku.", "Vysvětlení závislosti P2+")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">Závislost na P2+ <span class="kpi-scope-tag">celá škola</span></span>${tipIcon("Podíl přijatých z 2.+ priorit souhrnně za celou školu (REDIZO) v 1. kole zvoleného roku.", "Vysvětlení závislosti P2+")}</div>
         <div class="kpi-val">${depVal !== null ? fmtNum(depVal, 1, " %") : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">DA stres-test 2035 <span class="kpi-scope-tag">celá škola</span>${tipIcon("Simulace Deferred Acceptance do roku 2035 je počítána souhrnně za celé REDIZO.", "Vysvětlení DA stres-testu")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">DA stres-test 2035 <span class="kpi-scope-tag">celá škola</span></span>${tipIcon("Simulace Deferred Acceptance do roku 2035 je počítána souhrnně za celé REDIZO.", "Vysvětlení DA stres-testu")}</div>
         <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">SpringRank / Trofická úr. <span class="kpi-scope-tag">celá škola</span>${tipIcon("Celostátní hierarchická pozice školy v síti V2 (2026) na úrovni REDIZO.", "Vysvětlení SpringRank")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">SpringRank / Trofická úr. <span class="kpi-scope-tag">celá škola</span></span>${tipIcon("Celostátní hierarchická pozice školy v síti V2 (2026) na úrovni REDIZO.", "Vysvětlení SpringRank")}</div>
         <div class="kpi-val">${s.sr !== null ? fmtSigned(s.sr, 2) : "—"} / ${s.tl !== null ? fmtNum(s.tl, 2) : "—"}</div>
       </div>
     `
@@ -2434,31 +2434,31 @@ function renderInspector(
         <div class="kpi-val">${capacityStr}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Index čistého přelivu (NSI · ${esc(periodLbl)})${tipIcon("Rozsah −1 až +1: kladné hodnoty označují čistého exportéra (převis poptávky pouští žáky dál), záporné čistého příjemce přelivu z jiných škol.", "Vysvětlení NSI")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">Index přelivu NSI (${esc(periodLbl)})</span>${tipIcon("Index čistého přelivu (NSI, rozsah −1 až +1): kladné hodnoty označují čistého exportéra (převis poptávky pouští žáky dál), záporné čistého příjemce přelivu z jiných škol.", "Vysvětlení NSI")}</div>
         <div class="kpi-val ${nsiClass}">${nsiVal !== null ? fmtSigned(nsiVal, 2) : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Závislost na P2+ (${esc(yearLbl)}${r1Suffix})${tipIcon("Podíl přijatých uchazečů v 1. kole zvoleného období, kteří neměli tuto školu na 1. prioritě (přijati na 2. až 5. volbu).", "Vysvětlení závislosti na P2+")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">Závislost na P2+ (${esc(yearLbl)}${r1Suffix})</span>${tipIcon("Podíl přijatých uchazečů v 1. kole zvoleného období, kteří neměli tuto školu na 1. prioritě (přijati na 2. až 5. volbu).", "Vysvětlení závislosti na P2+")}</div>
         <div class="kpi-val">${depVal !== null ? fmtNum(depVal, 1, " %") : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">JPZ příchozího přelivu (${esc(periodLbl)})${tipIcon("Průměrný bodový výsledek JPZ (0–100 b., tj. 50 b. ČJ + 50 b. MA) uchazečů, kteří přišli kapacitním přelivem z vyšších priorit. Po najetí na hodnotu se ukáže rozpad ČJ a MA.", "Vysvětlení JPZ příchozího přelivu")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">JPZ příchozího přelivu (${esc(periodLbl)})</span>${tipIcon("Průměrný bodový výsledek JPZ (0–100 b., tj. 50 b. ČJ + 50 b. MA) uchazečů, kteří přišli kapacitním přelivem z vyšších priorit. Po najetí na hodnotu se ukáže rozpad ČJ a MA.", "Vysvětlení JPZ příchozího přelivu")}</div>
         <div class="kpi-val">${renderJpzBadge(jpzInVal, cjInVal, maInVal, 1)}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">SpringRank / Trofická úr. (2026)${tipIcon("Svislá pozice školy v celostátní hierarchii přelivů Vrstvy 2 (referenční rok 2026). Vyšší hodnoty označují prestižnější školy nad svými konkurenty.", "Vysvětlení SpringRank a trofické úrovně")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">SpringRank / Trofická úr. (2026)</span>${tipIcon("Svislá pozice školy v celostátní hierarchii přelivů Vrstvy 2 (referenční rok 2026). Vyšší hodnoty označují prestižnější školy nad svými konkurenty.", "Vysvětlení SpringRank a trofické úrovně")}</div>
         <div class="kpi-val">${s.sr !== null ? fmtSigned(s.sr, 2) : "—"} / ${s.tl !== null ? fmtNum(s.tl, 2) : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Interní retence portfolia (2026)${tipIcon("Podíl (a počet) uchazečů odmítnutých na preferovaném oboru školy v 1. kole 2026, které si tatáž škola (stejné REDIZO) udržela přijetím na jiný vlastní obor.", "Vysvětlení interní retence")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">Interní retence portfolia (2026)</span>${tipIcon("Podíl (a počet) uchazečů odmítnutých na preferovaném oboru školy v 1. kole 2026, které si tatáž škola (stejné REDIZO) udržela přijetím na jiný vlastní obor.", "Vysvětlení interní retence")}</div>
         <div class="kpi-val">${fmtNum(s.iret, 1, " %")} (${fmtNum(s.iprel, 0)})</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">DA stres-test 2035 (báze 2026)${tipIcon("Simulovaná procentní změna počtu přijatých v roce 2035 oproti roku 2026 při zachování dnešních kapacit (20 replikací Deferred Acceptance nad projekcí ČSÚ).", "Vysvětlení DA stres-testu")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">DA stres-test 2035 (báze 2026)</span>${tipIcon("Simulovaná procentní změna počtu přijatých v roce 2035 oproti roku 2026 při zachování dnešních kapacit (20 replikací Deferred Acceptance nad projekcí ČSÚ).", "Vysvětlení DA stres-testu")}</div>
         <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label">Demografie kraje 2035${tipIcon("Očekávaná procentní změna velikosti příslušné věkové kohorty v kraji mezi lety 2026 a 2035 podle projekce ČSÚ 130052-24.", "Vysvětlení krajské demografie")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">Demografie kraje 2035</span>${tipIcon("Očekávaná procentní změna velikosti příslušné věkové kohorty v kraji mezi lety 2026 a 2035 podle projekce ČSÚ 130052-24.", "Vysvětlení krajské demografie")}</div>
         <div class="kpi-val">${fmtSigned(s.kdemo, 1, " %")}</div>
       </div>
     `;
