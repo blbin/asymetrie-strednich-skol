@@ -401,15 +401,31 @@
                         </span>
                       </th>
                       <th class="num" aria-sort="none">
-                        <button type="button" class="th-sort-btn th-sort-num" data-score-sort="diff">
-                          Rozdíl k průměru <span class="sort-ind" aria-hidden="true">↕</span>
-                        </button>
+                        <span class="th-sort-wrap th-sort-wrap-num">
+                          <button type="button" class="th-sort-btn th-sort-num" data-score-sort="diff">
+                            Rozdíl k průměru <span class="sort-ind" aria-hidden="true">↕</span>
+                          </button>
+                          <button
+                            type="button"
+                            class="tip-btn"
+                            data-tip="Rozdíl vašeho zadaného součtu JPZ (ČJ + M) oproti průměru přijatých v oboru v 1. kole 2026."
+                            aria-label="Vysvětlení rozdílu k průměru"
+                          >?</button>
+                        </span>
                       </th>
                       <th>Pásmo</th>
                       <th class="num" aria-sort="none">
-                        <button type="button" class="th-sort-btn th-sort-num" data-score-sort="dep">
-                          P2+ <span class="sort-ind" aria-hidden="true">↕</span>
-                        </button>
+                        <span class="th-sort-wrap th-sort-wrap-num">
+                          <button type="button" class="th-sort-btn th-sort-num" data-score-sort="dep">
+                            P2+ <span class="sort-ind" aria-hidden="true">↕</span>
+                          </button>
+                          <button
+                            type="button"
+                            class="tip-btn"
+                            data-tip="Podíl přijatých z 2. a nižší priority (P2–P5) na celé škole v 1. kole 2026."
+                            aria-label="Vysvětlení podílu P2+"
+                          >?</button>
+                        </span>
                       </th>
                       <th>Akce</th>
                     </tr>
@@ -555,7 +571,15 @@
                         aria-label="Vysvětlení rozpětí minimálního JPZ"
                       >?</button>
                     </th>
-                    <th class="num">DA 2035</th>
+                    <th class="num">
+                      DA 2035
+                      <button
+                        type="button"
+                        class="tip-btn"
+                        data-tip="Simulovaná procentní změna počtu přijatých v oboru do roku 2035 oproti roku 2026 podle modelu Deferred Acceptance nad projekcí ČSÚ."
+                        aria-label="Vysvětlení DA stres-testu oboru"
+                      >?</button>
+                    </th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -1028,7 +1052,15 @@
                       <th class="num">P2+ podíl</th>
                       <th class="num">NSI</th>
                       <th class="num">JPZ</th>
-                      <th class="num">DA 2035</th>
+                      <th class="num">
+                      DA 2035
+                      <button
+                        type="button"
+                        class="tip-btn"
+                        data-tip="Simulovaná procentní změna počtu přijatých v oboru do roku 2035 oproti roku 2026 podle modelu Deferred Acceptance nad projekcí ČSÚ."
+                        aria-label="Vysvětlení DA stres-testu oboru"
+                      >?</button>
+                    </th>
                       <th class="num">DA P2+ 2035</th>
                     </tr>
                   </thead>

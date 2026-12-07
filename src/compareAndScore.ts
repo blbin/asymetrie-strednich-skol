@@ -248,7 +248,7 @@ function renderSchoolsComparison(host: CompareHost): void {
   const v2Map = buildEdgeWeightMap(v2List);
   const v3Map = buildEdgeWeightMap(appData.edges["2026"]?.PRELIV_VYSAVANI ?? []);
 
-  const kpiRows: Array<{ label: string; render: (s: SchoolRecord) => string }> = [
+  const kpiRows: Array<{ label: string; tip?: string; render: (s: SchoolRecord) => string }> = [
     { label: "Kraj & obec", render: (s) => `${esc(s.kn)} · ${esc(s.ob)}` },
     { label: "Zřizovatel", render: (s) => esc(s.z) },
     {
@@ -269,6 +269,7 @@ function renderSchoolsComparison(host: CompareHost): void {
     },
     {
       label: "Rozsah min. JPZ oborů (2026)",
+      tip: JPZ_MIN_TOOLTIP,
       render: (s) => {
         const mins = (s.f ?? [])
           .map((t) => t[8])
@@ -312,7 +313,7 @@ function renderSchoolsComparison(host: CompareHost): void {
     .map(
       (row) => `
       <tr>
-        <th scope="row">${esc(row.label)}</th>
+        <th scope="row">${esc(row.label)}${row.tip ? ` ${tipIcon(row.tip, `Vysvětlení: ${row.label}`)}` : ""}</th>
         ${selected.map((s) => `<td>${row.render(s)}</td>`).join("")}
       </tr>
     `

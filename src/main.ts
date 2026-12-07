@@ -2012,7 +2012,7 @@ function renderFieldYoySpans(yoy: FieldMinYoy): string {
       .map(({ yr, val }) => {
         const valStr = isValidMetric(val) ? fmtNum(val, 0) : "—";
         const cls = currentYear === yr ? "field-yoy-yr is-active-yr" : "field-yoy-yr";
-        return `<span class="${cls}" title="${yr}: ${fmtJpzMin(val, 1)}">${valStr}</span>`;
+        return `<span class="${cls}" data-tip="Min. JPZ přijatých ${yr}: ${esc(fmtJpzMin(val, 1))}" tabindex="0">${valStr}</span>`;
       })
       .join(`<span class="field-yoy-arrow">→</span>`) + " b."
   );
@@ -2296,8 +2296,8 @@ function renderInspector(
                   const volBadge =
                     yoy.spread !== null
                       ? yoy.spread === 0
-                        ? `<span class="field-vol-pill is-stable" title="Bodová hranice je v dostupných ročnících stabilní">stabilní</span>`
-                        : `<span class="field-vol-pill" title="Rozpětí minimálního skóre mezi lety 2024–2026">rozpětí ${fmtNum(yoy.spread, 0)} b.</span>`
+                        ? `<span class="field-vol-pill is-stable" data-tip="Bodová hranice je v dostupných ročnících stabilní (2024–2026)." tabindex="0">stabilní</span>`
+                        : `<span class="field-vol-pill" data-tip="Rozpětí minimálního skóre přijatých mezi lety 2024–2026: ${fmtNum(yoy.spread, 0)} b." tabindex="0">rozpětí ${fmtNum(yoy.spread, 0)} b.</span>`
                       : "";
                   const yoyLineHtml =
                     hasJpzInRow && (extendedEdges || yoy.hasAny)
@@ -3022,7 +3022,8 @@ function renderFieldsTrends(): void {
       )
       .sort((a, b) => (a.y["2026"].jpz_min_med ?? -1) - (b.y["2026"].jpz_min_med ?? -1));
 
-    const names = jpzMacros.map((m) => shortLabel(m.n, window.innerWidth <= 640 ? 22 : 32));
+    const isMobile = window.innerWidth <= 640;
+    const names = jpzMacros.map((m) => shortLabel(m.n, isMobile ? 16 : 32));
     const rangeData = jpzMacros.map((m, idx) => [
       idx,
       m.y["2026"].jpz_min_lo ?? 0,
@@ -3038,6 +3039,8 @@ function renderFieldsTrends(): void {
         tooltip: {
           trigger: "axis",
           axisPointer: { type: "shadow" },
+          confine: true,
+          extraCssText: "white-space: normal; max-width: 280px;",
           formatter: (params: unknown) => {
             const arr = Array.isArray(params) ? params : [params];
             const first = arr[0] as { dataIndex?: number } | undefined;
@@ -3058,13 +3061,13 @@ function renderFieldsTrends(): void {
         },
         legend: {
           top: 0,
-          itemGap: 14,
-          textStyle: { fontSize: 11.5, color: "#334155" },
+          itemGap: isMobile ? 8 : 14,
+          textStyle: { fontSize: isMobile ? 10.5 : 11.5, color: "#334155" },
         },
         grid: {
-          left: window.innerWidth <= 640 ? 132 : 210,
-          right: 22,
-          top: 38,
+          left: isMobile ? 114 : 210,
+          right: isMobile ? 12 : 22,
+          top: isMobile ? 76 : 40,
           bottom: 34,
         },
         xAxis: {
@@ -3076,13 +3079,13 @@ function renderFieldsTrends(): void {
           nameLocation: "middle",
           nameGap: 22,
           nameTextStyle: { color: "#52606D", fontSize: 11 },
-          axisLabel: { color: "#52606D", fontSize: 11, formatter: "{value} b." },
+          axisLabel: { color: "#52606D", fontSize: isMobile ? 10 : 11, formatter: "{value} b." },
           splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
         },
         yAxis: {
           type: "category",
           data: names,
-          axisLabel: { color: "#141B24", fontSize: 11 },
+          axisLabel: { color: "#141B24", fontSize: isMobile ? 10 : 11 },
           axisTick: { show: false },
           axisLine: { lineStyle: { color: "#CBD5E1" } },
         },
@@ -3090,6 +3093,11 @@ function renderFieldsTrends(): void {
           {
             name: "Rozpětí min. 2026 (lo–hi)",
             type: "custom",
+            itemStyle: {
+              color: "rgba(148, 163, 184, 0.45)",
+              borderColor: "#94A3B8",
+              borderWidth: 1,
+            },
             renderItem: (_params: unknown, api: { value: (dim: number) => number; coord: (pt: [number, number]) => [number, number] }) => {
               const catIdx = api.value(0);
               const lo = api.value(1);
