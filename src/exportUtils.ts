@@ -2,7 +2,7 @@ import type { ECharts } from "./echarts";
 import type Sigma from "sigma";
 
 export const EXPORT_ATTRIBUTION =
-  "Analýza a vizualizace: Patrik Trejtnar (patriktrejtnar.cz/asymetrie-ss) · Zdroj dat: CERMAT DiPSy (2024–2026), ČSÚ (130052-24)";
+  "Analýza a vizualizace: Patrik Trejtnar (patriktrejtnar.cz/asymetrie-strednich-skol) · Zdroj dat: CERMAT DiPSy (2024–2026), ČSÚ (130052-24)";
 
 export interface ExportLegendItem {
   label: string;
