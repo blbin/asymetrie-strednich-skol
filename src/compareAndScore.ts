@@ -739,9 +739,9 @@ function renderScoreOrientator(host: CompareHost): void {
 
   summaryEl.innerHTML = `
     <span>Odpovídající obory: <strong>${fmtNum(total, 0)}</strong>${total > 0 ? ` <span class="fg-muted">(zobrazeno ${fmtNum(startIdx + 1, 0)}–${fmtNum(endIdx, 0)})</span>` : ""}</span>
-    <span class="band-pill nad">Nad průměrem (+6 b. a více): <strong>${fmtNum(countNad, 0)}</strong></span>
-    <span class="band-pill hrana">Okolo průměru (±6 b.): <strong>${fmtNum(countHrana, 0)}</strong></span>
-    <span class="band-pill pod">Pod průměrem (−6 b. a méně): <strong>${fmtNum(countPod, 0)}</strong></span>
+    <span class="band-pill nad">Jste nad průměrem (+6 b. a více): <strong>${fmtNum(countNad, 0)}</strong></span>
+    <span class="band-pill hrana">Jste okolo průměru (±6 b.): <strong>${fmtNum(countHrana, 0)}</strong></span>
+    <span class="band-pill pod">Jste pod průměrem (−6 b. a méně): <strong>${fmtNum(countPod, 0)}</strong></span>
     ${resetSortHtml}
   `;
 
@@ -760,9 +760,9 @@ function renderScoreOrientator(host: CompareHost): void {
   }
 
   const bandLabels: Record<ScoreRow["band"], string> = {
-    nad: "Nad průměrem",
-    hrana: "Okolo průměru",
-    pod: "Pod průměrem",
+    nad: "Jste nad průměrem",
+    hrana: "Jste okolo průměru",
+    pod: "Jste pod průměrem",
   };
 
   bodyEl.innerHTML = shown

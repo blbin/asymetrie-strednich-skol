@@ -340,12 +340,12 @@
                   <select id="score-kkov"><option value="ALL">Všechny obory</option></select>
                 </div>
                 <div class="fg-filter-item">
-                  <label for="score-band" class="field-label">Vzdálenost k průměru</label>
+                  <label for="score-band" class="field-label">Vaše pozice k průměru</label>
                   <select id="score-band">
-                    <option value="ALL">Všechna pásma</option>
-                    <option value="nad">Nad průměrem (+6 b. a více)</option>
-                    <option value="hrana">Okolo průměru (±6 b.)</option>
-                    <option value="pod">Pod průměrem (−6 b. a méně)</option>
+                    <option value="ALL">Všechny pozice</option>
+                    <option value="nad">Jste nad průměrem (+6 b. a více)</option>
+                    <option value="hrana">Jste okolo průměru (±6 b.)</option>
+                    <option value="pod">Jste pod průměrem (−6 b. a méně)</option>
                   </select>
                 </div>
                 <div class="fg-filter-item fg-filter-search">
@@ -403,17 +403,17 @@
                       <th class="num" aria-sort="none">
                         <span class="th-sort-wrap th-sort-wrap-num">
                           <button type="button" class="th-sort-btn th-sort-num" data-score-sort="diff">
-                            Rozdíl k průměru <span class="sort-ind" aria-hidden="true">↕</span>
+                            Váš odstup od průměru <span class="sort-ind" aria-hidden="true">↕</span>
                           </button>
                           <button
                             type="button"
                             class="tip-btn"
-                            data-tip="Rozdíl vašeho zadaného součtu JPZ (ČJ + M) oproti průměru přijatých v oboru v 1. kole 2026."
-                            aria-label="Vysvětlení rozdílu k průměru"
+                            data-tip="Rozdíl vašeho zadaného součtu JPZ (ČJ + M) oproti průměru přijatých v oboru v 1. kole 2026; kladná hodnota znamená, že máte více bodů než průměrný přijatý uchazeč."
+                            aria-label="Vysvětlení vašeho odstupu od průměru"
                           >?</button>
                         </span>
                       </th>
-                      <th>Pásmo</th>
+                      <th>Vaše pozice</th>
                       <th class="num" aria-sort="none">
                         <span class="th-sort-wrap th-sort-wrap-num">
                           <button type="button" class="th-sort-btn th-sort-num" data-score-sort="dep">
