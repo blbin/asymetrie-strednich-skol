@@ -277,8 +277,7 @@ function renderSchoolsComparison(host: CompareHost): void {
         if (mins.length === 0) return "—";
         const lo = Math.min(...mins);
         const hi = Math.max(...mins);
-        const txt = lo === hi ? fmtJpzMin(lo, 1) : fmtJpzRange(lo, hi, 1);
-        return `<span class="jpz-hover" data-tip="${esc(JPZ_MIN_TOOLTIP)}" tabindex="0">${txt}</span>`;
+        return lo === hi ? fmtJpzMin(lo, 1) : fmtJpzRange(lo, hi, 1);
       },
     },
     {
@@ -773,7 +772,7 @@ function renderScoreOrientator(host: CompareHost): void {
       const diffMin = minJpz !== null ? userTotal - minJpz : null;
       const minCellHtml =
         minJpz !== null
-          ? `<span class="jpz-hover" data-tip="${esc(JPZ_MIN_TOOLTIP)}" tabindex="0"><strong>${fmtJpzMin(minJpz, 1)}</strong></span>` +
+          ? `<strong>${fmtJpzMin(minJpz, 1)}</strong>` +
             (diffMin !== null
               ? `<div class="score-min-diff ${diffMin >= 0 ? "text-teal" : "text-coral"}">${fmtSigned(diffMin, 1, " b.")}</div>`
               : "")

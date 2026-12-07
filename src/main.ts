@@ -2307,9 +2307,10 @@ function renderInspector(
                   if (isValidMetric(jpzMin) && isValidMetric(jpz)) {
                     minTipParts.push(`Rozestup od průměru oboru: ${fmtSigned(jpzMin - jpz, 1, " b.")}`);
                   }
-                  minTipParts.push(JPZ_MIN_TOOLTIP);
                   const minCell = isValidMetric(jpzMin)
-                    ? `<span class="jpz-hover field-min-val" data-tip="${esc(minTipParts.join(" | "))}" tabindex="0">${fmtJpzMin(jpzMin, 1)}</span>`
+                    ? minTipParts.length > 0
+                      ? `<span class="jpz-hover field-min-val" data-tip="${esc(minTipParts.join(" · "))}" tabindex="0">${fmtJpzMin(jpzMin, 1)}</span>`
+                      : `<span class="field-min-val">${fmtJpzMin(jpzMin, 1)}</span>`
                     : "—";
                   const capTipParts: string[] = [];
                   if (typeof prihl === "number") capTipParts.push(`Přihlášky celkem: ${fmtNum(prihl, 0)}`);
