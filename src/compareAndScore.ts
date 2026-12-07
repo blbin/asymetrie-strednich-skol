@@ -3,14 +3,19 @@ import { exportEChartsPng } from "./exportUtils";
 import {
   ARCHETYPE_COLORS,
   FORMA_LABELS,
+  JPZ_MIN_TOOLTIP,
   KRAJ_NAMES,
   esc,
+  fmtJpzMin,
+  fmtJpzRange,
   fmtNum,
   fmtSigned,
   formatSchoolLabel,
+  isValidMetric,
   renderJpzBadge,
   shortLabel,
   stripDiacritics,
+  tipIcon,
 } from "./shared";
 import type { AppData, EdgeTuple, SchoolFieldTuple, SchoolRecord } from "./types";
 import type { CompareSubTab } from "./urlState";
@@ -246,6 +251,19 @@ function renderSchoolsComparison(host: CompareHost): void {
       render: (s) => renderJpzBadge(s.jpz_i, s.cj_i, s.ma_i, 1),
     },
     {
+      label: "Rozsah min. JPZ oborů (2026)",
+      render: (s) => {
+        const mins = (s.f ?? [])
+          .map((t) => t[8])
+          .filter((v): v is number => isValidMetric(v));
+        if (mins.length === 0) return "—";
+        const lo = Math.min(...mins);
+        const hi = Math.max(...mins);
+        const txt = lo === hi ? fmtJpzMin(lo, 1) : fmtJpzRange(lo, hi, 1);
+        return `<span class="jpz-hover" data-tip="${esc(JPZ_MIN_TOOLTIP)}" tabindex="0">${txt}</span>`;
+      },
+    },
+    {
       label: "Projekce DA35 celkem",
       render: (s) =>
         `<span class="${(s.da35 ?? 0) < -10 ? "text-coral" : ""}">${fmtSigned(s.da35, 1, " %")}</span>`,
@@ -332,8 +350,9 @@ function renderSchoolsComparison(host: CompareHost): void {
           const tuple = bySchool.get(s.id);
           if (!tuple) return `<td class="fg-muted">—</td>`;
           const len = `${tuple[2]}l (${FORMA_LABELS[tuple[1]] ?? tuple[1]})`;
-          const jpz = tuple[5] !== null ? `${fmtNum(tuple[5], 1, " b.")}` : "bez JPZ";
-          return `<td>${esc(len)} · přijato ${fmtNum(tuple[4], 0)}/${fmtNum(tuple[3], 0)} · <strong>${jpz}</strong></td>`;
+          const jpz = isValidMetric(tuple[5]) ? `prům. ${fmtNum(tuple[5], 1, " b.")}` : "bez JPZ";
+          const minPart = isValidMetric(tuple[8]) ? ` · min. ${fmtJpzMin(tuple[8], 1)}` : "";
+          return `<td>${esc(len)} · přijato ${fmtNum(tuple[4], 0)}/${fmtNum(tuple[3], 0)} · <strong>${jpz}</strong>${minPart}</td>`;
         })
         .join("");
       return `
@@ -402,7 +421,7 @@ function renderSchoolsComparison(host: CompareHost): void {
 
       <div class="cmp-card cmp-card-wide">
         <div class="cmp-card-head">
-          <h4>Nabízené obory KKOV a průměrné JPZ přijatých (1. kolo 2026)</h4>
+          <h4>Nabízené obory KKOV — průměrné a min. JPZ přijatých (1. kolo 2026) ${tipIcon(JPZ_MIN_TOOLTIP, "Vysvětlení minimálního JPZ přijatých")}</h4>
         </div>
         <div class="table-wrap">
           <table class="data-table">
@@ -553,7 +572,7 @@ function renderScoreOrientator(host: CompareHost): void {
 
   const shown = rows.slice(0, 80);
   if (shown.length === 0) {
-    bodyEl.innerHTML = `<tr><td colspan="8" class="fg-muted">Zadaným filtrům neodpovídá žádný obor s daty JPZ.</td></tr>`;
+    bodyEl.innerHTML = `<tr><td colspan="9" class="fg-muted">Zadaným filtrům neodpovídá žádný obor s daty JPZ.</td></tr>`;
     return;
   }
 
@@ -567,6 +586,15 @@ function renderScoreOrientator(host: CompareHost): void {
     .map((r) => {
       const f = r.field;
       const formaLabel = FORMA_LABELS[f[1]] ?? f[1];
+      const minJpz = isValidMetric(f[8]) ? f[8] : null;
+      const diffMin = minJpz !== null ? userTotal - minJpz : null;
+      const minCellHtml =
+        minJpz !== null
+          ? `<span class="jpz-hover" data-tip="${esc(JPZ_MIN_TOOLTIP)}" tabindex="0"><strong>${fmtJpzMin(minJpz, 1)}</strong></span>` +
+            (diffMin !== null
+              ? `<div class="score-min-diff ${diffMin >= 0 ? "text-teal" : "text-coral"}">${fmtSigned(diffMin, 1, " b.")}</div>`
+              : "")
+          : "—";
       return `
         <tr>
           <td>
@@ -577,11 +605,12 @@ function renderScoreOrientator(host: CompareHost): void {
             <div>${esc(r.fieldName)}</div>
             <div class="cmp-kkov-code">${esc(f[0])} · ${f[2]} let (${esc(formaLabel)})</div>
           </td>
-          <td>${fmtNum(f[4], 0)} / ${fmtNum(f[3], 0)}</td>
-          <td>${renderJpzBadge(r.avgJpz, f[6], f[7], 1)}</td>
-          <td class="${r.diff >= 6 ? "text-teal" : r.diff <= -6 ? "text-coral" : ""}"><strong>${fmtSigned(r.diff, 1, " b.")}</strong></td>
+          <td class="num">${fmtNum(f[4], 0)} / ${fmtNum(f[3], 0)}</td>
+          <td class="num">${renderJpzBadge(r.avgJpz, f[6], f[7], 1)}</td>
+          <td class="num">${minCellHtml}</td>
+          <td class="num ${r.diff >= 6 ? "text-teal" : r.diff <= -6 ? "text-coral" : ""}"><strong>${fmtSigned(r.diff, 1, " b.")}</strong></td>
           <td><span class="band-pill ${r.band}">${bandLabels[r.band]}</span></td>
-          <td>${fmtNum(r.school.dep, 1, " %")}</td>
+          <td class="num">${fmtNum(r.school.dep, 1, " %")}</td>
           <td>
             <button type="button" class="btn-secondary btn-xs" data-score-cmp="${esc(r.school.id)}">+ Porovnat</button>
           </td>

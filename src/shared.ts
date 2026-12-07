@@ -102,6 +102,26 @@ export function jpzBreakdownHtml(
   return txt ? `<br/><span style="color:#52606D">${esc(txt)}</span>` : "";
 }
 
+export const JPZ_MIN_TOOLTIP =
+  "Nejnižší skóre JPZ (ČJ + M, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu.";
+
+export function isValidMetric(val: number | null | undefined): val is number {
+  return val !== null && val !== undefined && !Number.isNaN(val);
+}
+
+export function fmtJpzMin(val: number | null | undefined, decimals = 1): string {
+  return isValidMetric(val) ? fmtNum(val, decimals, " b.") : "—";
+}
+
+export function fmtJpzRange(
+  lo: number | null | undefined,
+  hi: number | null | undefined,
+  decimals = 1
+): string {
+  if (!isValidMetric(lo) || !isValidMetric(hi)) return "—";
+  return `${fmtNum(lo, decimals)}–${fmtNum(hi, decimals, " b.")}`;
+}
+
 export function renderJpzBadge(
   val: number | null | undefined,
   cj: number | null | undefined,

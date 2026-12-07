@@ -1413,8 +1413,8 @@ tr.is-field-active .field-filter-link {
 }
 
 .fields-table-wrap {
-  max-height: 235px;
-  overflow-y: auto;
+  max-height: 300px;
+  overflow: auto;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--bg-page);
@@ -1433,10 +1433,11 @@ tr.is-field-active .field-filter-link {
   z-index: 1;
   background: var(--bg-subtle);
   color: var(--ink-muted);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
+  line-height: 1.25;
   text-align: left;
-  padding: 6px 8px;
+  padding: 5px 6px;
   border-bottom: 1px solid var(--border-strong);
 }
 
@@ -1446,8 +1447,13 @@ tr.is-field-active .field-filter-link {
   white-space: nowrap;
 }
 
+.fields-mini-table th:last-child,
+.fields-mini-table td:last-child {
+  padding-right: 10px;
+}
+
 .fields-mini-table td {
-  padding: 6px 8px;
+  padding: 5px 6px;
   border-bottom: 1px solid var(--bg-subtle);
   vertical-align: top;
 }
@@ -1493,6 +1499,178 @@ tr.is-field-active .field-filter-link {
 
 .field-form-badge {
   color: var(--ink-muted);
+}
+
+.field-yoy-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.field-yoy-lbl {
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-right: 2px;
+}
+
+.field-yoy-yr {
+  color: var(--ink-muted);
+}
+
+.field-yoy-yr.is-active-yr {
+  color: var(--teal);
+  font-weight: 700;
+}
+
+.field-yoy-arrow {
+  color: #94a3b8;
+}
+
+.field-vol-pill {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.field-vol-pill.is-stable {
+  background: #e6f4f1;
+  color: var(--teal);
+}
+
+.field-min-val {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.fields-jpz-note {
+  margin: 7px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.kpi-sub {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ft-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ft-kpi-box {
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ft-kpi-lbl {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.ft-kpi-val {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ft-kpi-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ft-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ft-filters-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ft-filters-right select,
+.ft-filters-right input {
+  min-width: 170px;
+}
+
+.ft-table-scroll {
+  max-height: 430px;
+  overflow: auto;
+}
+
+.ft-range-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.ft-delta-pos {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #e6f4f1;
+  color: var(--teal);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.ft-delta-neg {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #fdecec;
+  color: var(--terra);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.ft-no-jpz-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.score-min-diff {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .panel-block {
@@ -1588,6 +1766,10 @@ tr.is-field-active .field-filter-link {
 .data-table th.num,
 .data-table td.num {
   text-align: right;
+}
+
+.data-table td.num {
+  white-space: nowrap;
 }
 
 .slider-wrap {
@@ -1798,6 +1980,7 @@ tr.is-field-active .field-filter-link {
 .btn-xs {
   padding: 4px 8px;
   font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .link-school {
@@ -2557,5 +2740,16 @@ tr.is-field-active .field-filter-link {
   .filter-inline .control-group--wide {
     min-width: 100%;
     max-width: 100%;
+  }
+  .ft-summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ft-filters-right {
+    width: 100%;
+  }
+  .ft-filters-right select,
+  .ft-filters-right input {
+    flex: 1 1 100%;
+    min-width: 0;
   }
 }

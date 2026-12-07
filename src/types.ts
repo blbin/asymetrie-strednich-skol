@@ -39,7 +39,10 @@ export interface KkovCatalogItem {
   c: number;
 }
 
-/** [kkov_code, forma, delka_let, kapacita_2026, prijati_2026, jpz_prumer_prijati_2026, cj_prumer, ma_prumer] */
+/**
+ * [kkov_code, forma, delka_let, kapacita, prijati, jpz_prumer_prijati, cj_prumer, ma_prumer,
+ *  jpz_min_prijati, prihlasky_celkem, prihlasky_p1, neprijati_kapacita]
+ */
 export type SchoolFieldTuple = [
   string,
   string,
@@ -49,7 +52,44 @@ export type SchoolFieldTuple = [
   number | null,
   (number | null)?,
   (number | null)?,
+  (number | null)?,
+  number?,
+  number?,
+  number?,
 ];
+
+export interface FieldYearMetrics {
+  skol: number;
+  trid: number;
+  kap: number;
+  prihl: number;
+  p1: number;
+  prij: number;
+  prij_p1: number;
+  prij_p2: number;
+  volna: number;
+  neprij_kap: number;
+  plne: number;
+  jpz_avg: number | null;
+  jpz_min_med: number | null;
+  jpz_min_lo: number | null;
+  jpz_min_hi: number | null;
+}
+
+export interface FieldTrendRow {
+  id: string;
+  n: string;
+  m: string;
+  mat: "M" | "N" | "X";
+  da35: number | null;
+  y: Record<"2024" | "2025" | "2026", FieldYearMetrics>;
+}
+
+export interface FieldsTrendsBundle {
+  total: Record<"2024" | "2025" | "2026", FieldYearMetrics>;
+  macros: FieldTrendRow[];
+  kkovs: FieldTrendRow[];
+}
 
 export interface SchoolRecord {
   id: string;
@@ -284,6 +324,7 @@ export interface AppData {
   kraje: KrajSummary[];
   founders?: FounderSummary[];
   kkov_catalog?: KkovCatalogItem[];
+  fields_trends?: FieldsTrendsBundle;
   archetypes: ArchetypeSummary[];
   reg_curves: Record<string, RegCurve>;
   nat_curves: {

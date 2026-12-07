@@ -37,13 +37,17 @@ import {
   ARCHETYPE_COLORS,
   FOUNDER_COLORS,
   FORMA_LABELS,
+  JPZ_MIN_TOOLTIP,
   KRAJ_NAMES,
   LAYER_LABELS,
   esc,
+  fmtJpzMin,
+  fmtJpzRange,
   fmtNum,
   fmtSigned,
   formatPeriodLabel,
   formatSchoolLabel,
+  isValidMetric,
   jpzBreakdownHtml,
   jpzBreakdownText,
   renderJpzBadge,
@@ -157,9 +161,18 @@ let geoInitialized = false;
 let geoHoverCityIdx: number | null = null;
 let geoHoverRaf: number | null = null;
 let scatterChart: ECharts | null = null;
+let fieldsTrendsChart: ECharts | null = null;
 let stressRegionsChart: ECharts | null = null;
 let csuNationalChart: ECharts | null = null;
 let foundersChart: ECharts | null = null;
+
+type FtScope = "macros" | "kkovs";
+type FtMatFilter = "ALL" | "JPZ" | "NO_JPZ";
+type FtSort = "kap" | "min_med" | "jpz_avg" | "jump_25_26" | "da35";
+let ftScope: FtScope = "macros";
+let ftMat: FtMatFilter = "ALL";
+let ftSort: FtSort = "kap";
+let ftQuery = "";
 
 type OverviewModule = typeof import("./overview");
 type CompareModule = typeof import("./compareAndScore");
@@ -1503,7 +1516,7 @@ function applyUrlState(state: AppUrlState): void {
 function getTabStateKey(tabId: TabId): string {
   if (tabId === "overview") return appData ? "ready" : "";
   if (tabId === "explorer") {
-    const extReady = currentYear === "2026" && currentRound === "1" ? "1" : extendedEdges ? "1" : "0";
+    const extReady = extendedEdges ? "1" : "0";
     const fldReady =
       currentField === "ALL"
         ? "1"
@@ -1534,6 +1547,7 @@ function resizeActiveTabCharts(tabId: TabId): void {
     compareMod?.resizeCompareCharts();
   } else if (tabId === "regions") {
     sankeyChart?.resize();
+    fieldsTrendsChart?.resize();
     regionsBalanceChart?.resize();
   } else if (tabId === "geomap") {
     geoChart?.resize();
@@ -1684,7 +1698,7 @@ function renderExplorer(): void {
 
   populateExplorerFieldSelect(school);
   const metaEl = document.getElementById("graph-meta");
-  if (currentYear !== "2026" && !extendedEdges && !extendedEdgesFailed) {
+  if (!extendedEdges && !extendedEdgesFailed) {
     ensureExtendedEdges().then((ext) => {
       if (ext && currentTab === "explorer") renderExplorer();
     });
@@ -1945,6 +1959,65 @@ function renderExplorer(): void {
   tabRenderKeys.explorer = getTabStateKey("explorer");
 }
 
+interface FieldMinYoy {
+  y2024: number | null;
+  y2025: number | null;
+  y2026: number | null;
+  spread: number | null;
+  hasAny: boolean;
+  countYears: number;
+}
+
+function resolveFieldYearMin(
+  fields: SchoolFieldTuple[] | undefined,
+  code: string,
+  forma?: string
+): number | null {
+  if (!fields || fields.length === 0) return null;
+  let matches = forma ? fields.filter((t) => t[0] === code && t[1] === forma) : [];
+  if (matches.length === 0) {
+    matches = fields.filter((t) => t[0] === code);
+  }
+  const vals = matches.map((t) => t[8]).filter((v): v is number => isValidMetric(v));
+  return vals.length > 0 ? Math.min(...vals) : null;
+}
+
+function getSchoolFieldMinByYear(
+  s: SchoolRecord,
+  code: string,
+  forma?: string
+): FieldMinYoy {
+  const y2024 = resolveFieldYearMin(extendedEdges?.school_fields?.["2024"]?.[s.id], code, forma);
+  const y2025 = resolveFieldYearMin(extendedEdges?.school_fields?.["2025"]?.[s.id], code, forma);
+  const y2026 = resolveFieldYearMin(s.f, code, forma);
+  const vals = [y2024, y2025, y2026].filter((v): v is number => isValidMetric(v));
+  return {
+    y2024,
+    y2025,
+    y2026,
+    spread: vals.length >= 2 ? Math.max(...vals) - Math.min(...vals) : null,
+    hasAny: vals.length > 0,
+    countYears: vals.length,
+  };
+}
+
+function renderFieldYoySpans(yoy: FieldMinYoy): string {
+  const years: Array<{ yr: "2024" | "2025" | "2026"; val: number | null }> = [
+    { yr: "2024", val: yoy.y2024 },
+    { yr: "2025", val: yoy.y2025 },
+    { yr: "2026", val: yoy.y2026 },
+  ];
+  return (
+    years
+      .map(({ yr, val }) => {
+        const valStr = isValidMetric(val) ? fmtNum(val, 0) : "—";
+        const cls = currentYear === yr ? "field-yoy-yr is-active-yr" : "field-yoy-yr";
+        return `<span class="${cls}" title="${yr}: ${fmtJpzMin(val, 1)}">${valStr}</span>`;
+      })
+      .join(`<span class="field-yoy-arrow">→</span>`) + " b."
+  );
+}
+
 function renderInspector(
   s: SchoolRecord,
   topIn: EdgeTuple[],
@@ -2034,6 +2107,8 @@ function renderInspector(
   let fieldJpzAdm: number | null = null;
   let fieldCjAdm: number | null = null;
   let fieldMaAdm: number | null = null;
+  let fieldJpzMin: number | null = null;
+  let fieldYoySummary: FieldMinYoy | null = null;
   let fieldIntraIn = 0;
   let fieldIntraOut = 0;
 
@@ -2050,9 +2125,10 @@ function renderInspector(
       let sumCj = 0;
       let wMa = 0;
       let sumMa = 0;
+      const minVals: number[] = [];
       const formsSet = new Set<string>();
 
-      for (const [, forma, delka, , fPrij, jpz, cj, ma] of matchingFieldRows) {
+      for (const [, forma, delka, , fPrij, jpz, cj, ma, jpzMin] of matchingFieldRows) {
         const w = Math.max(1, fPrij || 1);
         const fLbl = FORMA_LABELS[forma] ?? forma;
         formsSet.add(`${fLbl} · ${fmtNum(delka, 0)} r.`);
@@ -2068,15 +2144,20 @@ function renderInspector(
           sumMa += ma * w;
           wMa += w;
         }
+        if (isValidMetric(jpzMin)) {
+          minVals.push(jpzMin);
+        }
       }
       activeFieldFormsLabel = [...formsSet].join(", ");
       fieldJpzAdm = wJpz > 0 ? sumJpz / wJpz : null;
       fieldCjAdm = wCj > 0 ? sumCj / wCj : null;
       fieldMaAdm = wMa > 0 ? sumMa / wMa : null;
+      fieldJpzMin = minVals.length > 0 ? Math.min(...minVals) : null;
     } else {
       kapVal = null;
       prijVal = null;
     }
+    fieldYoySummary = getSchoolFieldMinByYear(s, activeField);
 
     const v2In = v2FBucket?.i ?? [];
     const v2Out = v2FBucket?.o ?? [];
@@ -2187,6 +2268,7 @@ function renderInspector(
     : "";
 
   const canFilterFields = activeFields.length >= 2;
+  const hasAnyJpzField = activeFields.some((f) => isValidMetric(f[5]) || isValidMetric(f[8]));
   const fieldsHtml =
     activeFields.length > 0
       ? `
@@ -2195,23 +2277,66 @@ function renderInspector(
             <thead>
               <tr>
                 <th>Obor (KKOV)</th>
-                <th class="num">Přij. / kap.</th>
-                <th class="num">JPZ (b.)</th>
+                <th class="num">Přij. /<br />kap.</th>
+                <th class="num">Prům.<br />JPZ (b.)</th>
+                <th class="num">
+                  Min. JPZ<br />přijatých ${tipIcon(JPZ_MIN_TOOLTIP, "Vysvětlení minimálního JPZ přijatých")}
+                </th>
               </tr>
             </thead>
             <tbody>
               ${activeFields
-                .map(([code, forma, delka, kap, prij, jpz, cj, ma]) => {
+                .map(([code, forma, delka, kap, prij, jpz, cj, ma, jpzMin, prihl, p1, neprijKap]) => {
                   const catItem = kkovByCode.get(code);
                   const fname = getKkovName(code);
                   const formLbl = FORMA_LABELS[forma] ?? forma;
                   const isRowActive = activeField === code;
+                  const yoy = getSchoolFieldMinByYear(s, code, forma);
+                  const hasJpzInRow = isValidMetric(jpz) || isValidMetric(jpzMin) || yoy.hasAny;
+                  const volBadge =
+                    yoy.spread !== null
+                      ? yoy.spread === 0
+                        ? `<span class="field-vol-pill is-stable" title="Bodová hranice je v dostupných ročnících stabilní">stabilní</span>`
+                        : `<span class="field-vol-pill" title="Rozpětí minimálního skóre mezi lety 2024–2026">rozpětí ${fmtNum(yoy.spread, 0)} b.</span>`
+                      : "";
+                  const yoyLineHtml =
+                    hasJpzInRow && (extendedEdges || yoy.hasAny)
+                      ? `
+                        <div class="field-yoy-line">
+                          <span class="field-yoy-lbl">Min. 24→25→26:</span>
+                          ${renderFieldYoySpans(yoy)}
+                          ${volBadge}
+                        </div>
+                      `
+                      : hasJpzInRow && !extendedEdgesFailed
+                        ? `<div class="field-yoy-line fg-muted">Min. 24–25: načítání…</div>`
+                        : "";
                   const codeBadge = catItem
                     ? `<button type="button" class="kkov-filter-btn" data-filter-kkov="${esc(code)}" title="Filtrovat tento obor v Mapě pozic škol">${esc(code)}</button>`
                     : `<span class="kkov-legacy-badge" title="Obor se v 1. kole 2026 již neotevíral">${esc(code)}</span>`;
                   const nameCell = canFilterFields
                     ? `<button type="button" class="field-filter-link" data-select-field="${esc(code)}" title="${isRowActive ? "Kliknutím zrušíte filtr oboru" : "Kliknutím vyfiltrujete přeliv pouze pro tento obor"}">${esc(fname)}</button>`
                     : esc(fname);
+                  const minTipParts: string[] = [];
+                  if (yoy.hasAny) {
+                    minTipParts.push(
+                      `2024: ${fmtJpzMin(yoy.y2024, 1)} · 2025: ${fmtJpzMin(yoy.y2025, 1)} · 2026: ${fmtJpzMin(yoy.y2026, 1)}`
+                    );
+                  }
+                  if (isValidMetric(jpzMin) && isValidMetric(jpz)) {
+                    minTipParts.push(`Rozestup od průměru oboru: ${fmtSigned(jpzMin - jpz, 1, " b.")}`);
+                  }
+                  minTipParts.push(JPZ_MIN_TOOLTIP);
+                  const minCell = isValidMetric(jpzMin)
+                    ? `<span class="jpz-hover field-min-val" data-tip="${esc(minTipParts.join(" | "))}" tabindex="0">${fmtJpzMin(jpzMin, 1)}</span>`
+                    : "—";
+                  const capTipParts: string[] = [];
+                  if (typeof prihl === "number") capTipParts.push(`Přihlášky celkem: ${fmtNum(prihl, 0)}`);
+                  if (typeof p1 === "number") capTipParts.push(`1. priorita: ${fmtNum(p1, 0)}`);
+                  if (typeof neprijKap === "number") {
+                    capTipParts.push(`Nepřijatí pro kapacitu: ${fmtNum(neprijKap, 0)}`);
+                  }
+                  const capTitle = capTipParts.length > 0 ? ` data-tip="${esc(capTipParts.join(" · "))}" tabindex="0"` : "";
                   return `
                     <tr${isRowActive ? ` class="is-field-active"` : ""}>
                       <td>
@@ -2220,9 +2345,11 @@ function renderInspector(
                           ${codeBadge}
                           <span class="field-form-badge">${esc(formLbl)} · ${fmtNum(delka, 0)} r.</span>
                         </div>
+                        ${yoyLineHtml}
                       </td>
-                      <td class="num"><strong>${fmtNum(prij, 0)}</strong> / ${fmtNum(kap, 0)}</td>
+                      <td class="num"><span${capTitle}><strong>${fmtNum(prij, 0)}</strong> / ${fmtNum(kap, 0)}</span></td>
                       <td class="num">${renderJpzBadge(jpz, cj, ma, 1)}</td>
+                      <td class="num">${minCell}</td>
                     </tr>
                   `;
                 })
@@ -2230,6 +2357,11 @@ function renderInspector(
             </tbody>
           </table>
         </div>
+        ${
+          hasAnyJpzField
+            ? `<p class="fields-jpz-note">${esc(JPZ_MIN_TOOLTIP)}</p>`
+            : `<p class="fields-jpz-note">U oborů bez povinné JPZ (např. učební obory H/E nebo konzervatoře) se průměrné i minimální skóre JPZ zobrazuje jako <strong>—</strong>.</p>`
+        }
       `
       : !isDefaultRef && !extendedEdges && !extendedEdgesFailed
         ? `<p class="section-desc">Načítání oborů pro ${esc(yearLbl)}…</p>`
@@ -2284,6 +2416,15 @@ function renderInspector(
       <div class="kpi-item">
         <div class="kpi-label">Průměr JPZ přijatých oboru (${esc(yearLbl)}${r1Suffix})${tipIcon("Průměrný bodový výsledek JPZ (0–100 b.) uchazečů přijatých přímo do vybraného oboru školy.", "Vysvětlení JPZ přijatých oboru")}</div>
         <div class="kpi-val">${renderJpzBadge(fieldJpzAdm, fieldCjAdm, fieldMaAdm, 1)}</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-label">Min. JPZ přijatých oboru (${esc(yearLbl)}${r1Suffix})${tipIcon(JPZ_MIN_TOOLTIP, "Vysvětlení minimálního JPZ přijatých oboru")}</div>
+        <div class="kpi-val">${fmtJpzMin(fieldJpzMin, 1)}</div>
+        ${
+          fieldYoySummary?.hasAny
+            ? `<div class="kpi-sub">24→25→26: ${renderFieldYoySpans(fieldYoySummary)}</div>`
+            : ""
+        }
       </div>
       <div class="kpi-item">
         <div class="kpi-label">JPZ příchozího přelivu oboru (${esc(periodLbl)})${tipIcon("Průměrné JPZ uchazečů přelitých do zvoleného oboru z jiných škol (V2 příchozí přeliv).", "Vysvětlení JPZ přelivu oboru")}</div>
@@ -2832,7 +2973,345 @@ function renderRegionsAndSectors(): void {
       });
     }
   }
+
+  // 5. Multi-year field trends (jpz_min_med, jpz_min_lo–hi, 2024–2026)
+  renderFieldsTrends();
   tabRenderKeys.regions = getTabStateKey("regions");
+}
+
+function renderFieldsTrends(): void {
+  const ft = appData?.fields_trends;
+  if (!ft) return;
+
+  const summaryEl = document.getElementById("fields-trends-summary");
+  if (summaryEl) {
+    const t24 = ft.total["2024"];
+    const t25 = ft.total["2025"];
+    const t26 = ft.total["2026"];
+    summaryEl.innerHTML = `
+      <div class="ft-kpi-box">
+        <span class="ft-kpi-lbl">ČR medián min. JPZ (2024 → 2025 → 2026)</span>
+        <strong class="ft-kpi-val">${fmtJpzMin(t24.jpz_min_med, 1)} → ${fmtJpzMin(t25.jpz_min_med, 1)} → ${fmtJpzMin(t26.jpz_min_med, 1)}</strong>
+      </div>
+      <div class="ft-kpi-box">
+        <span class="ft-kpi-lbl">Celostátní rozpětí min. JPZ (1. kolo)</span>
+        <strong class="ft-kpi-val">${fmtJpzRange(t26.jpz_min_lo, t26.jpz_min_hi, 1)}</strong>
+        <span class="ft-kpi-sub">2024: ${fmtJpzRange(t24.jpz_min_lo, t24.jpz_min_hi, 0)} · 2025: ${fmtJpzRange(t25.jpz_min_lo, t25.jpz_min_hi, 0)}</span>
+      </div>
+      <div class="ft-kpi-box">
+        <span class="ft-kpi-lbl">ČR průměr JPZ přijatých (2024 → 2026)</span>
+        <strong class="ft-kpi-val">${fmtJpzMin(t24.jpz_avg, 1)} → ${fmtJpzMin(t25.jpz_avg, 1)} → ${fmtJpzMin(t26.jpz_avg, 1)}</strong>
+      </div>
+      <div class="ft-kpi-box">
+        <span class="ft-kpi-lbl">Přijatí / kapacita (1. kolo 2026)</span>
+        <strong class="ft-kpi-val">${fmtNum(t26.prij, 0)} / ${fmtNum(t26.kap, 0)}</strong>
+        <span class="ft-kpi-sub">Naplněné třídy: ${fmtNum(t26.plne, 0)} z ${fmtNum(t26.trid, 0)}</span>
+      </div>
+    `;
+  }
+
+  const chartEl = document.getElementById("chart-fields-trends-jpz");
+  if (chartEl) {
+    if (!fieldsTrendsChart) fieldsTrendsChart = echarts.init(chartEl);
+    const jpzMacros = [...ft.macros]
+      .filter(
+        (m) =>
+          isValidMetric(m.y["2026"].jpz_min_med) ||
+          isValidMetric(m.y["2025"].jpz_min_med) ||
+          isValidMetric(m.y["2024"].jpz_min_med)
+      )
+      .sort((a, b) => (a.y["2026"].jpz_min_med ?? -1) - (b.y["2026"].jpz_min_med ?? -1));
+
+    const names = jpzMacros.map((m) => shortLabel(m.n, window.innerWidth <= 640 ? 22 : 32));
+    const rangeData = jpzMacros.map((m, idx) => [
+      idx,
+      m.y["2026"].jpz_min_lo ?? 0,
+      m.y["2026"].jpz_min_hi ?? 0,
+    ]);
+    const med24Data = jpzMacros.map((m, idx) => [m.y["2024"].jpz_min_med, idx]);
+    const med25Data = jpzMacros.map((m, idx) => [m.y["2025"].jpz_min_med, idx]);
+    const med26Data = jpzMacros.map((m, idx) => [m.y["2026"].jpz_min_med, idx]);
+    const avg26Data = jpzMacros.map((m, idx) => [m.y["2026"].jpz_avg, idx]);
+
+    fieldsTrendsChart.setOption(
+      {
+        tooltip: {
+          trigger: "axis",
+          axisPointer: { type: "shadow" },
+          formatter: (params: unknown) => {
+            const arr = Array.isArray(params) ? params : [params];
+            const first = arr[0] as { dataIndex?: number } | undefined;
+            const idx = first?.dataIndex ?? -1;
+            const row = jpzMacros[idx];
+            if (!row) return "";
+            const y24 = row.y["2024"];
+            const y25 = row.y["2025"];
+            const y26 = row.y["2026"];
+            return [
+              `<strong>${esc(row.n)}</strong>`,
+              `2026: medián min. <strong>${fmtJpzMin(y26.jpz_min_med, 1)}</strong> (rozpětí ${fmtJpzRange(y26.jpz_min_lo, y26.jpz_min_hi, 1)}) · prům. ${fmtJpzMin(y26.jpz_avg, 1)}`,
+              `2025: medián min. <strong>${fmtJpzMin(y25.jpz_min_med, 1)}</strong> (rozpětí ${fmtJpzRange(y25.jpz_min_lo, y25.jpz_min_hi, 1)}) · prům. ${fmtJpzMin(y25.jpz_avg, 1)}`,
+              `2024: medián min. <strong>${fmtJpzMin(y24.jpz_min_med, 1)}</strong> (rozpětí ${fmtJpzRange(y24.jpz_min_lo, y24.jpz_min_hi, 1)}) · prům. ${fmtJpzMin(y24.jpz_avg, 1)}`,
+              `Škol 2026: ${fmtNum(y26.skol, 0)} · Přijatí / kap.: ${fmtNum(y26.prij, 0)} / ${fmtNum(y26.kap, 0)}`,
+            ].join("<br/>");
+          },
+        },
+        legend: {
+          top: 0,
+          itemGap: 14,
+          textStyle: { fontSize: 11.5, color: "#334155" },
+        },
+        grid: {
+          left: window.innerWidth <= 640 ? 132 : 210,
+          right: 22,
+          top: 38,
+          bottom: 34,
+        },
+        xAxis: {
+          type: "value",
+          min: 0,
+          max: 100,
+          interval: 20,
+          name: "JPZ (0–100 b.)",
+          nameLocation: "middle",
+          nameGap: 22,
+          nameTextStyle: { color: "#52606D", fontSize: 11 },
+          axisLabel: { color: "#52606D", fontSize: 11, formatter: "{value} b." },
+          splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+        },
+        yAxis: {
+          type: "category",
+          data: names,
+          axisLabel: { color: "#141B24", fontSize: 11 },
+          axisTick: { show: false },
+          axisLine: { lineStyle: { color: "#CBD5E1" } },
+        },
+        series: [
+          {
+            name: "Rozpětí min. 2026 (lo–hi)",
+            type: "custom",
+            renderItem: (_params: unknown, api: { value: (dim: number) => number; coord: (pt: [number, number]) => [number, number] }) => {
+              const catIdx = api.value(0);
+              const lo = api.value(1);
+              const hi = api.value(2);
+              const row = jpzMacros[catIdx];
+              if (!row || !isValidMetric(row.y["2026"].jpz_min_lo) || !isValidMetric(row.y["2026"].jpz_min_hi)) {
+                return null;
+              }
+              const start = api.coord([lo, catIdx]);
+              const end = api.coord([hi, catIdx]);
+              const h = 7;
+              return {
+                type: "rect",
+                shape: {
+                  x: Math.min(start[0], end[0]),
+                  y: start[1] - h / 2,
+                  width: Math.max(2, Math.abs(end[0] - start[0])),
+                  height: h,
+                  r: 3.5,
+                },
+                style: {
+                  fill: "rgba(148, 163, 184, 0.35)",
+                  stroke: "#94A3B8",
+                  lineWidth: 0.75,
+                },
+              };
+            },
+            data: rangeData,
+            z: 2,
+          },
+          {
+            name: "Medián min. 2024",
+            type: "scatter",
+            symbol: "diamond",
+            symbolSize: 8,
+            itemStyle: { color: "#64748B" },
+            data: med24Data,
+            z: 4,
+          },
+          {
+            name: "Medián min. 2025",
+            type: "scatter",
+            symbol: "triangle",
+            symbolSize: 8,
+            itemStyle: { color: "#D98E2B" },
+            data: med25Data,
+            z: 5,
+          },
+          {
+            name: "Medián min. 2026",
+            type: "scatter",
+            symbol: "circle",
+            symbolSize: 10,
+            itemStyle: { color: "#0F4C5C", borderColor: "#FFFFFF", borderWidth: 1.5 },
+            data: med26Data,
+            z: 6,
+          },
+          {
+            name: "Průměr JPZ 2026",
+            type: "scatter",
+            symbol: "circle",
+            symbolSize: 7,
+            itemStyle: { color: "#FFFFFF", borderColor: "#C85A32", borderWidth: 2 },
+            data: avg26Data,
+            z: 5,
+          },
+        ],
+      },
+      true
+    );
+    fieldsTrendsChart.resize();
+  }
+
+  renderFieldsTrendsTable();
+}
+
+function renderFieldsTrendsTable(): void {
+  const ft = appData?.fields_trends;
+  const tbody = document.querySelector("#fields-trends-table tbody");
+  if (!ft || !tbody) return;
+
+  const sourceRows = ftScope === "macros" ? ft.macros : ft.kkovs;
+  const qNorm = stripDiacritics(ftQuery.trim());
+
+  const filtered = sourceRows.filter((r) => {
+    const hasJpz =
+      isValidMetric(r.y["2026"].jpz_min_med) ||
+      isValidMetric(r.y["2025"].jpz_min_med) ||
+      isValidMetric(r.y["2024"].jpz_min_med) ||
+      isValidMetric(r.y["2026"].jpz_avg);
+    if (ftMat === "JPZ" && !hasJpz) return false;
+    if (ftMat === "NO_JPZ" && hasJpz) return false;
+    if (qNorm.length > 0 && !stripDiacritics(`${r.id} ${r.n} ${r.m}`).includes(qNorm)) {
+      return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    const a26 = a.y["2026"];
+    const b26 = b.y["2026"];
+    const a25 = a.y["2025"];
+    const b25 = b.y["2025"];
+    if (ftSort === "min_med") {
+      const av = a26.jpz_min_med ?? -Infinity;
+      const bv = b26.jpz_min_med ?? -Infinity;
+      return bv - av || b26.kap - a26.kap;
+    }
+    if (ftSort === "jpz_avg") {
+      const av = a26.jpz_avg ?? -Infinity;
+      const bv = b26.jpz_avg ?? -Infinity;
+      return bv - av || b26.kap - a26.kap;
+    }
+    if (ftSort === "jump_25_26") {
+      const aj =
+        isValidMetric(a26.jpz_min_med) && isValidMetric(a25.jpz_min_med)
+          ? a26.jpz_min_med - a25.jpz_min_med
+          : -Infinity;
+      const bj =
+        isValidMetric(b26.jpz_min_med) && isValidMetric(b25.jpz_min_med)
+          ? b26.jpz_min_med - b25.jpz_min_med
+          : -Infinity;
+      return bj - aj || b26.kap - a26.kap;
+    }
+    if (ftSort === "da35") {
+      const av = a.da35 ?? Infinity;
+      const bv = b.da35 ?? Infinity;
+      return av - bv || b26.kap - a26.kap;
+    }
+    return b26.kap - a26.kap;
+  });
+
+  const shown = ftScope === "macros" ? filtered : filtered.slice(0, 120);
+  if (shown.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="color:var(--ink-muted)">Vybranému filtru neodpovídá žádný obor.</td></tr>`;
+    return;
+  }
+
+  const rowsHtml = shown
+    .map((r) => {
+      const y24 = r.y["2024"];
+      const y25 = r.y["2025"];
+      const y26 = r.y["2026"];
+      const hasJpz =
+        isValidMetric(y26.jpz_min_med) ||
+        isValidMetric(y25.jpz_min_med) ||
+        isValidMetric(y24.jpz_min_med);
+      const d25_26 =
+        isValidMetric(y26.jpz_min_med) && isValidMetric(y25.jpz_min_med)
+          ? y26.jpz_min_med - y25.jpz_min_med
+          : null;
+      const deltaBadge =
+        d25_26 !== null && Math.abs(d25_26) >= 0.1
+          ? `<span class="${d25_26 > 0 ? "ft-delta-pos" : "ft-delta-neg"}">${fmtSigned(d25_26, 1)}</span>`
+          : "";
+      const subRanges: string[] = [];
+      if (isValidMetric(y24.jpz_min_lo) && isValidMetric(y24.jpz_min_hi)) {
+        subRanges.push(`24: ${fmtNum(y24.jpz_min_lo, 0)}–${fmtNum(y24.jpz_min_hi, 0)}`);
+      }
+      if (isValidMetric(y25.jpz_min_lo) && isValidMetric(y25.jpz_min_hi)) {
+        subRanges.push(`25: ${fmtNum(y25.jpz_min_lo, 0)}–${fmtNum(y25.jpz_min_hi, 0)}`);
+      }
+      const noJpzBadge = !hasJpz ? ` <span class="ft-no-jpz-badge">bez JPZ</span>` : "";
+      const titleHtml =
+        ftScope === "macros"
+          ? `<button type="button" class="flow-link" data-ft-map-sector="${esc(r.id)}">${esc(r.n)}</button>${noJpzBadge}`
+          : `<div><strong>${esc(r.n)}</strong>${noJpzBadge}</div><div class="ft-range-sub"><button type="button" class="kkov-filter-btn" data-ft-map-kkov="${esc(r.id)}" title="Filtrovat obor v Mapě pozic">${esc(r.id)}</button> · ${esc(r.m)}</div>`;
+      const daCls = r.da35 !== null && r.da35 <= -8 ? "text-coral" : "";
+      return `
+        <tr>
+          <td>${titleHtml}</td>
+          <td class="num">${fmtNum(y26.skol, 0)} · ${fmtNum(y26.kap, 0)}</td>
+          <td class="num">${fmtJpzMin(y26.jpz_avg, 1)}</td>
+          <td class="num">${fmtJpzMin(y24.jpz_min_med, 1)}</td>
+          <td class="num">${fmtJpzMin(y25.jpz_min_med, 1)}</td>
+          <td class="num"><strong>${fmtJpzMin(y26.jpz_min_med, 1)}</strong>${deltaBadge}</td>
+          <td class="num">
+            <div>${fmtJpzRange(y26.jpz_min_lo, y26.jpz_min_hi, 1)}</div>
+            ${subRanges.length > 0 ? `<div class="ft-range-sub">${esc(subRanges.join(" · "))}</div>` : ""}
+          </td>
+          <td class="num ${daCls}">${r.da35 !== null ? fmtSigned(r.da35, 1, " %") : "—"}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  const truncNote =
+    ftScope === "kkovs" && filtered.length > shown.length
+      ? `<tr><td colspan="8" style="color:var(--ink-muted)">Zobrazeno prvních ${shown.length} z ${filtered.length} oborů — upřesněte hledáním výše.</td></tr>`
+      : "";
+
+  tbody.innerHTML = rowsHtml + truncNote;
+
+  tbody.querySelectorAll<HTMLButtonElement>("[data-ft-map-sector]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sec = btn.dataset.ftMapSector;
+      if (!sec) return;
+      mapYear = "2026";
+      mapRegion = "ALL";
+      mapFounder = "ALL";
+      mapArch = "ALL";
+      mapSector = validSectors.has(sec) ? sec : "ALL";
+      mapKkov = "ALL";
+      syncControlsFromState();
+      selectTab("map", "push");
+    });
+  });
+
+  tbody.querySelectorAll<HTMLButtonElement>("[data-ft-map-kkov]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const code = btn.dataset.ftMapKkov;
+      if (!code) return;
+      mapYear = "2026";
+      mapRegion = "ALL";
+      mapFounder = "ALL";
+      mapArch = "ALL";
+      mapSector = getKkovMacro(code) ?? "ALL";
+      mapKkov = code;
+      syncControlsFromState();
+      selectTab("map", "push");
+    });
+  });
 }
 
 const GEO_CAPITALS = new Set([
@@ -4646,6 +5125,29 @@ function wireControls(): void {
     renderRegionsAndSectors();
     syncUrl("push");
   });
+  document.querySelectorAll<HTMLButtonElement>("[data-ft-scope]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const scope = btn.dataset.ftScope as FtScope | undefined;
+      if (!scope) return;
+      ftScope = scope;
+      document.querySelectorAll<HTMLButtonElement>("[data-ft-scope]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.ftScope === ftScope);
+      });
+      renderFieldsTrendsTable();
+    });
+  });
+  document.getElementById("ft-mat-filter")?.addEventListener("change", (e) => {
+    ftMat = (e.target as HTMLSelectElement).value as FtMatFilter;
+    renderFieldsTrendsTable();
+  });
+  document.getElementById("ft-sort")?.addEventListener("change", (e) => {
+    ftSort = (e.target as HTMLSelectElement).value as FtSort;
+    renderFieldsTrendsTable();
+  });
+  document.getElementById("ft-search")?.addEventListener("input", (e) => {
+    ftQuery = (e.target as HTMLInputElement).value;
+    renderFieldsTrendsTable();
+  });
   document.getElementById("map-year")?.addEventListener("change", (e) => {
     mapYear = (e.target as HTMLSelectElement).value as YearKey;
     renderScatterMap();
@@ -4739,6 +5241,20 @@ function wireControls(): void {
       filename: `sankey-obory-${flowsYear}-k${flowsRound}.png`,
       title: "Mezioborový Sankey diagram realizovaného přelivu (Top 22 toků)",
       subtitle: `Období: ${formatPeriodLabel(flowsYear, flowsRound)} · Vrstva 2`,
+    });
+  });
+
+  document.getElementById("btn-export-fields-trends-png")?.addEventListener("click", () => {
+    void exportEChartsPng(fieldsTrendsChart, {
+      filename: "obory-min-jpz-2024-2026.png",
+      title: "Oborový přehled: medián a rozpětí min. JPZ přijatých (2024–2026, 1. kolo)",
+      subtitle: "Nejnižší skóre JPZ (ČJ + M, 0–100 b.) bez školní části",
+      legendItems: [
+        { label: "Medián min. 2024", color: "#64748B" },
+        { label: "Medián min. 2025", color: "#D98E2B" },
+        { label: "Medián min. 2026", color: "#0F4C5C" },
+        { label: "Průměr JPZ 2026", color: "#C85A32" },
+      ],
     });
   });
 
