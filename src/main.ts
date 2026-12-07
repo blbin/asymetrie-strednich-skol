@@ -1550,11 +1550,20 @@ function selectTab(tabId: TabId, historyMode: HistoryMode = "push"): void {
   const tipEl = document.getElementById("app-tooltip");
   if (tipEl) tipEl.hidden = true;
   currentTab = tabId;
+  let activeTabBtn: HTMLButtonElement | null = null;
   document.querySelectorAll<HTMLButtonElement>(".nav-tab").forEach((btn) => {
     const active = btn.dataset.tab === tabId;
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-selected", String(active));
+    if (active) activeTabBtn = btn;
   });
+  if (activeTabBtn && window.innerWidth <= 640) {
+    (activeTabBtn as HTMLButtonElement).scrollIntoView({
+      behavior: "smooth",
+      inline: "center",
+      block: "nearest",
+    });
+  }
   document.querySelectorAll<HTMLElement>(".view-section").forEach((sec) => {
     sec.classList.toggle("is-visible", sec.id === `view-${tabId}`);
   });
@@ -3882,11 +3891,12 @@ function renderStressTest(): void {
 
   const stressEl = document.getElementById("chart-stress-regions");
   if (stressEl) {
+    const isNarrow = window.innerWidth <= 640;
     if (!stressRegionsChart) stressRegionsChart = echarts.init(stressEl);
     stressRegionsChart.setOption({
       animationDurationUpdate: 150,
       legend: { top: 0, textStyle: { fontSize: 11.5, color: "#141B24" } },
-      grid: { left: 126, right: 24, top: 36, bottom: 32 },
+      grid: { left: isNarrow ? 96 : 126, right: isNarrow ? 14 : 24, top: isNarrow ? 48 : 36, bottom: 32 },
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
@@ -3895,8 +3905,9 @@ function renderStressTest(): void {
       xAxis: {
         type: "value",
         min: -50,
-        max: 5,
-        axisLabel: { formatter: "{value} %", color: "#52606D", fontSize: 11 },
+        max: 10,
+        interval: 10,
+        axisLabel: { formatter: (val: number) => fmtSigned(val, 0, " %"), color: "#52606D", fontSize: 11 },
         splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
       },
       yAxis: {
@@ -3969,6 +3980,7 @@ function renderStressTest(): void {
           type: "line",
           data: nc.vysoka,
           symbol: "none",
+          itemStyle: { color: "#2B7A78" },
           lineStyle: { color: "#2B7A78", type: "dashed", width: 1.5 },
         },
         {
@@ -3984,6 +3996,7 @@ function renderStressTest(): void {
           type: "line",
           data: nc.nizka,
           symbol: "none",
+          itemStyle: { color: "#C85A32" },
           lineStyle: { color: "#C85A32", type: "dashed", width: 1.5 },
         },
       ],
@@ -4818,7 +4831,31 @@ function wireControls(): void {
     trackPageView(window.location.href, document.title);
   });
 
+  const siteHeader = document.querySelector<HTMLElement>(".site-header");
+  let lastScrollY = window.scrollY || 0;
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!siteHeader) return;
+      if (window.innerWidth > 768) {
+        siteHeader.classList.remove("is-compact");
+        return;
+      }
+      const y = window.scrollY || 0;
+      if (y > 72 && y > lastScrollY + 8) {
+        siteHeader.classList.add("is-compact");
+      } else if (y < 24 || y < lastScrollY - 14) {
+        siteHeader.classList.remove("is-compact");
+      }
+      lastScrollY = y;
+    },
+    { passive: true }
+  );
+
   window.addEventListener("resize", () => {
+    if (siteHeader && window.innerWidth > 768) {
+      siteHeader.classList.remove("is-compact");
+    }
     if (resizeRafId !== null) return;
     resizeRafId = window.requestAnimationFrame(() => {
       resizeRafId = null;
