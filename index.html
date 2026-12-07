@@ -284,7 +284,7 @@
 
           <div id="compare-pane-score" hidden>
             <div class="disclaimer-banner">
-              <strong>Jak číst orientátor JPZ:</strong> Tabulka porovnává váš součet bodů s <strong>průměrným skóre přijatých uchazečů</strong> v 1. kole 2026 (CERMAT nezveřejňuje garantované bodové hranice posledního přijatého). Učební obory (H/E) JPZ neskládají a v přehledu se nezobrazují.
+              <strong>Jak číst orientátor JPZ:</strong> Tabulka porovnává váš součet bodů s <strong>průměrným i minimálním skóre přijatých uchazečů</strong> v 1. kole 2026 (min. JPZ je bez školní části a slouží jen orientačně, nejde o garantovanou hranici pro další rok). Učební obory (H/E) JPZ neskládají a v přehledu se nezobrazují.
             </div>
             <div class="panel-block mt-sm">
               <div class="score-inputs-grid">
@@ -348,6 +348,15 @@
                     <option value="pod">Pod průměrem (−6 b. a méně)</option>
                   </select>
                 </div>
+                <div class="fg-filter-item fg-filter-search">
+                  <label for="score-query" class="field-label">Hledat školu / obec / obor</label>
+                  <input
+                    id="score-query"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="Např. Gymnázium, Brno, 18-20…"
+                  />
+                </div>
               </div>
 
               <div id="score-summary" class="score-summary-bar mt-sm"></div>
@@ -358,28 +367,57 @@
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>Škola</th>
-                      <th>Obor KKOV &amp; délka</th>
-                      <th class="num">Přij. / kap.</th>
-                      <th class="num">Průměr JPZ 2026</th>
-                      <th class="num">
-                        Min. JPZ přijatých 2026
-                        <button
-                          type="button"
-                          class="tip-btn"
-                          data-tip="Nejnižší skóre JPZ (ČJ + M, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu."
-                          aria-label="Vysvětlení minimálního JPZ přijatých"
-                        >?</button>
+                      <th aria-sort="none">
+                        <button type="button" class="th-sort-btn" data-score-sort="school">
+                          Škola <span class="sort-ind" aria-hidden="true">↕</span>
+                        </button>
                       </th>
-                      <th class="num">Rozdíl k průměru</th>
+                      <th aria-sort="none">
+                        <button type="button" class="th-sort-btn" data-score-sort="field">
+                          Obor KKOV &amp; délka <span class="sort-ind" aria-hidden="true">↕</span>
+                        </button>
+                      </th>
+                      <th class="num" aria-sort="none">
+                        <button type="button" class="th-sort-btn th-sort-num" data-score-sort="capacity">
+                          Přij. / kap. <span class="sort-ind" aria-hidden="true">↕</span>
+                        </button>
+                      </th>
+                      <th class="num" aria-sort="none">
+                        <button type="button" class="th-sort-btn th-sort-num" data-score-sort="avgJpz">
+                          Průměr JPZ 2026 <span class="sort-ind" aria-hidden="true">↕</span>
+                        </button>
+                      </th>
+                      <th class="num" aria-sort="none">
+                        <span class="th-sort-wrap th-sort-wrap-num">
+                          <button type="button" class="th-sort-btn th-sort-num" data-score-sort="minJpz">
+                            Min. JPZ přijatých 2026 <span class="sort-ind" aria-hidden="true">↕</span>
+                          </button>
+                          <button
+                            type="button"
+                            class="tip-btn"
+                            data-tip="Nejnižší skóre JPZ (ČJ + M, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu."
+                            aria-label="Vysvětlení minimálního JPZ přijatých"
+                          >?</button>
+                        </span>
+                      </th>
+                      <th class="num" aria-sort="none">
+                        <button type="button" class="th-sort-btn th-sort-num" data-score-sort="diff">
+                          Rozdíl k průměru <span class="sort-ind" aria-hidden="true">↕</span>
+                        </button>
+                      </th>
                       <th>Pásmo</th>
-                      <th class="num">P2+</th>
+                      <th class="num" aria-sort="none">
+                        <button type="button" class="th-sort-btn th-sort-num" data-score-sort="dep">
+                          P2+ <span class="sort-ind" aria-hidden="true">↕</span>
+                        </button>
+                      </th>
                       <th>Akce</th>
                     </tr>
                   </thead>
                   <tbody id="score-results-body"></tbody>
                 </table>
               </div>
+              <div id="score-pagination" class="score-pagination mt-sm" aria-label="Stránkování výsledků"></div>
             </div>
           </div>
         </section>

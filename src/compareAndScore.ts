@@ -49,6 +49,23 @@ const CURVE_YEARS = ["2026", "2028", "2030", "2032", "2035"];
 let compareCurvesChart: ECharts | null = null;
 let wired = false;
 
+type ScoreSortKey =
+  | "proximity"
+  | "school"
+  | "field"
+  | "capacity"
+  | "avgJpz"
+  | "minJpz"
+  | "diff"
+  | "dep";
+type SortDir = "asc" | "desc";
+
+let scoreSortKey: ScoreSortKey = "proximity";
+let scoreSortDir: SortDir = "asc";
+let scorePage = 1;
+let scorePageSize = 50; // 0 = show all rows
+let scoreQuery = "";
+
 function buildEdgeWeightMap(edges: EdgeTuple[]): Map<string, number> {
   const m = new Map<string, number>();
   for (const e of edges) {
@@ -509,8 +526,113 @@ interface ScoreRow {
   field: SchoolFieldTuple;
   fieldName: string;
   avgJpz: number;
+  minJpz: number | null;
   diff: number;
   band: "nad" | "hrana" | "pod";
+}
+
+function getPageTokens(current: number, total: number): Array<number | "..."> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const tokens: Array<number | "..."> = [1];
+  const left = Math.max(2, current - 1);
+  const right = Math.min(total - 1, current + 1);
+  if (left > 2) tokens.push("...");
+  for (let p = left; p <= right; p += 1) {
+    tokens.push(p);
+  }
+  if (right < total - 1) tokens.push("...");
+  tokens.push(total);
+  return tokens;
+}
+
+function syncScoreSortHeaders(): void {
+  document.querySelectorAll<HTMLButtonElement>("[data-score-sort]").forEach((btn) => {
+    const key = btn.dataset.scoreSort as ScoreSortKey | undefined;
+    const th = btn.closest("th");
+    const ind = btn.querySelector<HTMLElement>(".sort-ind");
+    const isActive = key === scoreSortKey;
+    btn.classList.toggle("is-sorted", isActive);
+    if (th) {
+      th.setAttribute("aria-sort", isActive ? (scoreSortDir === "asc" ? "ascending" : "descending") : "none");
+    }
+    if (ind) {
+      ind.textContent = isActive ? (scoreSortDir === "asc" ? "▲" : "▼") : "↕";
+    }
+  });
+}
+
+function renderScorePagination(
+  host: CompareHost,
+  total: number,
+  startIdx: number,
+  endIdx: number,
+  totalPages: number
+): void {
+  const pagEl = document.getElementById("score-pagination");
+  if (!pagEl) return;
+
+  const rangeText =
+    total === 0
+      ? "0 výsledků"
+      : `Zobrazeno <strong>${fmtNum(startIdx + 1, 0)}–${fmtNum(endIdx, 0)}</strong> z <strong>${fmtNum(total, 0)}</strong> oborů`;
+
+  const sizeOptions = [50, 100, 250, 0]
+    .map(
+      (sz) =>
+        `<option value="${sz}"${scorePageSize === sz ? " selected" : ""}>${sz === 0 ? `Vše (${fmtNum(total, 0)})` : sz}</option>`
+    )
+    .join("");
+
+  let buttonsHtml = "";
+  if (totalPages > 1) {
+    const tokens = getPageTokens(scorePage, totalPages);
+    const prevDisabled = scorePage <= 1 ? " disabled" : "";
+    const nextDisabled = scorePage >= totalPages ? " disabled" : "";
+    buttonsHtml = `
+      <div class="score-page-controls">
+        <button type="button" class="score-page-btn" data-score-page="1" title="První stránka"${prevDisabled}>«</button>
+        <button type="button" class="score-page-btn" data-score-page="${scorePage - 1}" title="Předchozí stránka"${prevDisabled}>‹</button>
+        ${tokens
+          .map((tok) =>
+            tok === "..."
+              ? `<span class="score-page-ellipsis">…</span>`
+              : `<button type="button" class="score-page-btn${tok === scorePage ? " is-active" : ""}" data-score-page="${tok}" aria-current="${tok === scorePage ? "page" : "false"}">${tok}</button>`
+          )
+          .join("")}
+        <button type="button" class="score-page-btn" data-score-page="${scorePage + 1}" title="Další stránka"${nextDisabled}>›</button>
+        <button type="button" class="score-page-btn" data-score-page="${totalPages}" title="Poslední stránka (${totalPages})"${nextDisabled}>»</button>
+      </div>
+    `;
+  }
+
+  pagEl.innerHTML = `
+    <div class="score-page-meta">
+      <span>${rangeText}</span>
+      <label class="score-page-size">
+        Na stránku
+        <select id="score-page-size" aria-label="Počet řádků na stránku">${sizeOptions}</select>
+      </label>
+    </div>
+    ${buttonsHtml}
+  `;
+
+  pagEl.querySelector<HTMLSelectElement>("#score-page-size")?.addEventListener("change", (e) => {
+    scorePageSize = Number((e.target as HTMLSelectElement).value);
+    scorePage = 1;
+    renderScoreOrientator(host);
+  });
+
+  pagEl.querySelectorAll<HTMLButtonElement>("[data-score-page]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next = Number(btn.dataset.scorePage);
+      if (!Number.isFinite(next) || next === scorePage) return;
+      scorePage = Math.max(1, Math.min(totalPages, next));
+      renderScoreOrientator(host);
+      document.getElementById("score-summary")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  });
 }
 
 function renderScoreOrientator(host: CompareHost): void {
@@ -528,6 +650,7 @@ function renderScoreOrientator(host: CompareHost): void {
 
   const bandFilter =
     (document.getElementById("score-band") as HTMLSelectElement | null)?.value ?? "ALL";
+  const qNorm = stripDiacritics(scoreQuery.trim());
 
   const rows: ScoreRow[] = [];
   for (const s of appData.schools) {
@@ -540,6 +663,14 @@ function renderScoreOrientator(host: CompareHost): void {
       if (st.scoreKkov !== "ALL" && code !== st.scoreKkov) continue;
       if (st.scoreSector !== "ALL" && host.getKkovMacro(code) !== st.scoreSector) continue;
 
+      const fieldName = host.getKkovName(code);
+      if (
+        qNorm.length > 0 &&
+        !stripDiacritics(`${s.n} ${s.ob} ${s.kn} ${s.id} ${code} ${fieldName}`).includes(qNorm)
+      ) {
+        continue;
+      }
+
       const diff = userTotal - avgJpz;
       const band: "nad" | "hrana" | "pod" =
         diff >= 6 ? "nad" : diff <= -6 ? "pod" : "hrana";
@@ -548,8 +679,9 @@ function renderScoreOrientator(host: CompareHost): void {
       rows.push({
         school: s,
         field: f,
-        fieldName: host.getKkovName(code),
+        fieldName,
         avgJpz,
+        minJpz: isValidMetric(f[8]) ? f[8] : null,
         diff,
         band,
       });
@@ -560,17 +692,67 @@ function renderScoreOrientator(host: CompareHost): void {
   const countHrana = rows.filter((r) => r.band === "hrana").length;
   const countPod = rows.filter((r) => r.band === "pod").length;
 
+  rows.sort((a, b) => {
+    const tie = () =>
+      a.school.n.localeCompare(b.school.n, "cs") || a.field[0].localeCompare(b.field[0]);
+    if (scoreSortKey === "proximity") {
+      return Math.abs(a.diff) - Math.abs(b.diff) || tie();
+    }
+    const sign = scoreSortDir === "asc" ? 1 : -1;
+    let cmp = 0;
+    if (scoreSortKey === "school") {
+      cmp = a.school.n.localeCompare(b.school.n, "cs");
+    } else if (scoreSortKey === "field") {
+      cmp = a.fieldName.localeCompare(b.fieldName, "cs") || a.field[0].localeCompare(b.field[0]);
+    } else if (scoreSortKey === "capacity") {
+      cmp = a.field[4] - b.field[4] || a.field[3] - b.field[3];
+    } else if (scoreSortKey === "avgJpz") {
+      cmp = a.avgJpz - b.avgJpz;
+    } else if (scoreSortKey === "minJpz") {
+      if (a.minJpz === null && b.minJpz === null) return tie();
+      if (a.minJpz === null) return 1;
+      if (b.minJpz === null) return -1;
+      cmp = a.minJpz - b.minJpz;
+    } else if (scoreSortKey === "diff") {
+      cmp = a.diff - b.diff;
+    } else if (scoreSortKey === "dep") {
+      cmp = a.school.dep - b.school.dep;
+    }
+    return cmp !== 0 ? cmp * sign : tie();
+  });
+
+  syncScoreSortHeaders();
+
+  const total = rows.length;
+  const effectiveSize = scorePageSize > 0 ? scorePageSize : Math.max(1, total);
+  const totalPages = Math.max(1, Math.ceil(total / effectiveSize));
+  scorePage = Math.max(1, Math.min(scorePage, totalPages));
+  const startIdx = total === 0 ? 0 : (scorePage - 1) * effectiveSize;
+  const endIdx = Math.min(total, startIdx + effectiveSize);
+  const shown = rows.slice(startIdx, endIdx);
+
+  const resetSortHtml =
+    scoreSortKey !== "proximity"
+      ? `<button type="button" class="btn-secondary btn-xs" id="score-sort-reset">↺ Řadit dle blízkosti k vašim bodům</button>`
+      : "";
+
   summaryEl.innerHTML = `
-    <span>Odpovídající obory: <strong>${fmtNum(rows.length, 0)}</strong></span>
+    <span>Odpovídající obory: <strong>${fmtNum(total, 0)}</strong>${total > 0 ? ` <span class="fg-muted">(zobrazeno ${fmtNum(startIdx + 1, 0)}–${fmtNum(endIdx, 0)})</span>` : ""}</span>
     <span class="band-pill nad">Nad průměrem (+6 b. a více): <strong>${fmtNum(countNad, 0)}</strong></span>
     <span class="band-pill hrana">Okolo průměru (±6 b.): <strong>${fmtNum(countHrana, 0)}</strong></span>
     <span class="band-pill pod">Pod průměrem (−6 b. a méně): <strong>${fmtNum(countPod, 0)}</strong></span>
+    ${resetSortHtml}
   `;
 
-  // Order strictly by proximity to user score (or alphabetically inside same distance), never as a school ranking
-  rows.sort((a, b) => Math.abs(a.diff) - Math.abs(b.diff) || a.school.n.localeCompare(b.school.n, "cs"));
+  summaryEl.querySelector<HTMLButtonElement>("#score-sort-reset")?.addEventListener("click", () => {
+    scoreSortKey = "proximity";
+    scoreSortDir = "asc";
+    scorePage = 1;
+    renderScoreOrientator(host);
+  });
 
-  const shown = rows.slice(0, 80);
+  renderScorePagination(host, total, startIdx, endIdx, totalPages);
+
   if (shown.length === 0) {
     bodyEl.innerHTML = `<tr><td colspan="9" class="fg-muted">Zadaným filtrům neodpovídá žádný obor s daty JPZ.</td></tr>`;
     return;
@@ -586,7 +768,7 @@ function renderScoreOrientator(host: CompareHost): void {
     .map((r) => {
       const f = r.field;
       const formaLabel = FORMA_LABELS[f[1]] ?? f[1];
-      const minJpz = isValidMetric(f[8]) ? f[8] : null;
+      const minJpz = r.minJpz;
       const diffMin = minJpz !== null ? userTotal - minJpz : null;
       const minCellHtml =
         minJpz !== null
@@ -736,6 +918,7 @@ export function wireCompareControls(host: CompareHost): void {
       const clamped = Math.max(0, Math.min(50, Math.round(Number(raw) || 0)));
       if (range) range.value = String(clamped);
       if (num) num.value = String(clamped);
+      scorePage = 1;
       host.updateState({ [key]: clamped } as Partial<CompareScoreState>, push);
       renderScoreOrientator(host);
     };
@@ -749,6 +932,7 @@ export function wireCompareControls(host: CompareHost): void {
   const bindSelect = (id: string, key: keyof CompareScoreState, resetKkov = false) => {
     const el = document.getElementById(id) as HTMLSelectElement | null;
     el?.addEventListener("change", () => {
+      scorePage = 1;
       const patch: Partial<CompareScoreState> = { [key]: el.value };
       if (resetKkov) patch.scoreKkov = "ALL";
       host.updateState(patch, true);
@@ -762,7 +946,29 @@ export function wireCompareControls(host: CompareHost): void {
   bindSelect("score-kkov", "scoreKkov");
 
   document.getElementById("score-band")?.addEventListener("change", () => {
+    scorePage = 1;
     renderScoreOrientator(host);
+  });
+
+  document.getElementById("score-query")?.addEventListener("input", (e) => {
+    scoreQuery = (e.target as HTMLInputElement).value;
+    scorePage = 1;
+    renderScoreOrientator(host);
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-score-sort]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.scoreSort as ScoreSortKey | undefined;
+      if (!key) return;
+      if (scoreSortKey === key) {
+        scoreSortDir = scoreSortDir === "asc" ? "desc" : "asc";
+      } else {
+        scoreSortKey = key;
+        scoreSortDir = key === "school" || key === "field" ? "asc" : "desc";
+      }
+      scorePage = 1;
+      renderScoreOrientator(host);
+    });
   });
 }
 

@@ -3222,7 +3222,7 @@ function renderFieldsTrendsTable(): void {
     return b26.kap - a26.kap;
   });
 
-  const shown = ftScope === "macros" ? filtered : filtered.slice(0, 120);
+  const shown = filtered;
   if (shown.length === 0) {
     tbody.innerHTML = `<tr><td colspan="8" style="color:var(--ink-muted)">Vybranému filtru neodpovídá žádný obor.</td></tr>`;
     return;
@@ -3276,12 +3276,7 @@ function renderFieldsTrendsTable(): void {
     })
     .join("");
 
-  const truncNote =
-    ftScope === "kkovs" && filtered.length > shown.length
-      ? `<tr><td colspan="8" style="color:var(--ink-muted)">Zobrazeno prvních ${shown.length} z ${filtered.length} oborů — upřesněte hledáním výše.</td></tr>`
-      : "";
-
-  tbody.innerHTML = rowsHtml + truncNote;
+  tbody.innerHTML = rowsHtml;
 
   tbody.querySelectorAll<HTMLButtonElement>("[data-ft-map-sector]").forEach((btn) => {
     btn.addEventListener("click", () => {

@@ -1673,6 +1673,137 @@ tr.is-field-active .field-filter-link {
   font-variant-numeric: tabular-nums;
 }
 
+.fg-filter-search {
+  flex: 1 1 210px;
+}
+
+.th-sort-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.th-sort-wrap-num {
+  justify-content: flex-end;
+}
+
+.th-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  padding: 2px 3px;
+  margin: -2px -3px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  text-align: left;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.th-sort-btn.th-sort-num {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.th-sort-btn:hover {
+  color: var(--ink);
+  background: var(--bg-subtle);
+}
+
+.th-sort-btn.is-sorted {
+  color: var(--teal);
+  font-weight: 700;
+}
+
+.sort-ind {
+  font-size: 10px;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+.th-sort-btn.is-sorted .sort-ind {
+  opacity: 1;
+}
+
+.score-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.score-page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.score-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.score-page-size select {
+  padding: 3px 24px 3px 8px;
+  font-size: 12px;
+}
+
+.score-page-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.score-page-btn {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--bg-page);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.score-page-btn:hover:not(:disabled) {
+  border-color: var(--teal);
+  color: var(--teal);
+  background: #f0f7f8;
+}
+
+.score-page-btn.is-active {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #ffffff;
+}
+
+.score-page-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.score-page-ellipsis {
+  padding: 0 4px;
+  color: var(--ink-muted);
+}
+
 .panel-block {
   padding: 16px 18px;
   min-width: 0;
@@ -2751,5 +2882,12 @@ tr.is-field-active .field-filter-link {
   .ft-filters-right input {
     flex: 1 1 100%;
     min-width: 0;
+  }
+  .score-pagination {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .score-page-controls {
+    justify-content: center;
   }
 }
