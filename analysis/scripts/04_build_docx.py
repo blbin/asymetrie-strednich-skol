@@ -1228,7 +1228,7 @@ def main() -> None:
     add_s4_subh("**B.5 Interaktivní webová aplikace, otevřené exporty a reprodukovatelnost**")
     m_headers = ["Modul webové aplikace", "Hlavní analytická funkce a přínos pro CI praxi"]
     m_rows = [
-        ["1. Průzkumník školy", "Ego-síť tří vrstev (2024–2026, 1. i 2. kolo), filtr KKOV, skrytí rivalové, živý třísignálový semafor I&W a 1stránkový tiskový CI profil"],
+        ["1. Průzkumník školy", "Ego-síť tří vrstev (2024–2026, 1. i 2. kolo), filtr KKOV, skrytí rivalové, živý třísignálový semafor I&W a komplexní vícestránkový PDF/tiskový profil školy (manažerský přehled, grafy, obory, rivalové a stres-test)"],
         ["2. Porovnávač & JPZ", "Přímé srovnání 2–3 vybraných škol a orientace šancí přijetí podle bodového výsledku uchazeče z JPZ"],
         ["3. Kraje a obory", "Čisté saldo, přeshraniční koridory 14 krajů, mezioborová kaskáda 20 skupin KKOV a matice zřizovatelů"],
         ["4. Mapa ČR", "Prostorová síť mezikrajských a meziměstských toků s jednotnou znaménkovou bilancí a filtrem minimální váhy"],
