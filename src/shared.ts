@@ -54,6 +54,19 @@ export const LAYER_LABELS: Record<LayerKey, string> = {
   PRELIV_VYSAVANI: "Konkurenční vysávání (V3)",
 };
 
+export const ARCHETYPE_TIPS: Record<string, string> = {
+  "Gravitační tahoun":
+    "Silně převisová škola (NSI ≥ +0,25), která odmítnutými uchazeči sytí okolí. Demograficky nejodolnější skupina.",
+  "Elitní sběrač přelivu":
+    "Čistý příjemce uchazečů odmítnutých jinde (NSI ≤ −0,25), ale s nadmediánovou kvalitou přelivu (JPZ ≥ 44,73 b.).",
+  "Smíšený / přestupní uzel":
+    "Škola uprostřed trhu (−0,25 < NSI < +0,25): část žáků ztrácí výše a zároveň přijímá přeliv z jiných škol.",
+  "Stabilní lokální jádro":
+    "Škola s minimálním přelivem (< 5 událostí a podíl P2+ pod 25 %), kam uchazeči směřují převážně přímo jako 1. volbu.",
+  "Záchranná síť":
+    "Čistý příjemce přelivu (NSI ≤ −0,25) s podmediánovým příchozím JPZ (< 44,73 b.); nejzranitelnější při poklesu ročníků.",
+};
+
 export function esc(str: unknown): string {
   return String(str ?? "")
     .replace(/&/g, "&amp;")

@@ -131,7 +131,14 @@ export function renderOverviewView(
   const privateP2 =
     foundersList.find((f) => f.zrizovatel_skupina === "Soukromý")?.podil_p2plus_2026_pct ?? 30.07;
 
-  const csu15Pct = appData.advanced?.csu_cohorts_11_13_15?.["15"]?.chg_2026_2035_pct ?? -10.0;
+  const csu15Pct = appData.advanced?.csu_cohorts_11_13_15?.["15"]?.chg_2026_2035_pct ?? -6.36;
+  const da9P2 = appData.advanced?.da_multi_cohort_2035?.["9lete_age15"]?.da_p2plus_chg_2035_pct;
+  const daP2Final = typeof da9P2 === "number" ? da9P2 : daP2Pct;
+  const archDa = (name: string): number | null =>
+    appData.archetypes.find((a) => a.archetyp === name)?.da_zmena_2035_pct ?? null;
+  const archLeaderDa = archDa("Gravitační tahoun");
+  const archEliteDa = archDa("Elitní sběrač přelivu");
+  const archNetDa = archDa("Záchranná síť");
   const oneWayPct = asym?.share_strictly_one_way_pct ?? 76.55;
   const meanAsym = asym?.mean_abs_asymmetry ?? 0.865;
   const leidenCount = gds?.leiden_pref_2026_count ?? 13;
@@ -194,7 +201,7 @@ export function renderOverviewView(
         </div>
         <div class="ov-kpi">
           <span class="ov-kpi-label">Eroze P2+ přelivu (2035)</span>
-          <strong class="ov-kpi-val text-coral">${fmtSigned(daP2Pct, 1, " %")}</strong>
+          <strong class="ov-kpi-val text-coral">${fmtSigned(daP2Final, 1, " %")}</strong>
           <span class="ov-kpi-sub">ČSÚ 15letí ${fmtSigned(csu15Pct, 1, " %")} · DA celkem ${fmtSigned(da35Pct, 1, " %")}</span>
         </div>
       </div>
@@ -213,7 +220,7 @@ export function renderOverviewView(
         </button>
         <button type="button" class="ov-finding-card" data-ov-tab="stresstest">
           <span class="ov-num">02</span>
-          <strong>Nelineární propad náhradní poptávky P2+ (${fmtSigned(daP2Pct, 1, " %")})</strong>
+          <strong>Nelineární propad náhradní poptávky P2+ (${fmtSigned(daP2Final, 1, " %")})</strong>
           <p>Ačkoliv 15letá kohorta do roku 2035 klesne o ${fmtNum(Math.abs(csu15Pct), 1, " %")}, nejžádanější školy si naplní 1. prioritu — přeliv z 2.+ priorit proto vysychá třikrát až pětkrát rychleji.</p>
         </button>
         <button type="button" class="ov-finding-card" data-ov-tab="geomap">
@@ -224,7 +231,7 @@ export function renderOverviewView(
         <button type="button" class="ov-finding-card" data-ov-tab="map" data-ov-arch="Záchranná síť">
           <span class="ov-num">04</span>
           <strong>Strukturální rozdělení do 5 empirických archetypů</strong>
-          <p>Gravitační tahouni čelí nejnižšímu poklesu (−2,4 %), zatímco Elitní sběrači přelivu (−7,1 %) i Záchranné sítě (−7,9 %) nesou hlavní tíhu úbytku po roce 2030.</p>
+          <p>Gravitační tahouni čelí nejnižšímu poklesu (${fmtSigned(archLeaderDa, 1, " %")}), zatímco Elitní sběrači přelivu (${fmtSigned(archEliteDa, 1, " %")}) i Záchranné sítě (${fmtSigned(archNetDa, 1, " %")}) nesou hlavní tíhu úbytku po roce 2030.</p>
         </button>
         <button type="button" class="ov-finding-card" data-ov-tab="stresstest">
           <span class="ov-num">05</span>

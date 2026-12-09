@@ -223,6 +223,71 @@ export async function exportEChartsPng(
   });
 }
 
+function compositeSigmaToCanvas(sigma: Sigma): HTMLCanvasElement | null {
+  const canvases = sigma.getCanvases();
+  const layerOrder = ["edges", "nodes", "edgeLabels", "labels", "hoverNodes", "hovers"];
+  const baseCanvas = canvases.nodes || canvases.edges || Object.values(canvases)[0];
+  if (!baseCanvas || baseCanvas.width <= 0 || baseCanvas.height <= 0) {
+    return null;
+  }
+
+  const w = baseCanvas.width;
+  const h = baseCanvas.height;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(0, 0, w, h);
+  for (const layerName of layerOrder) {
+    const layerCanvas = canvases[layerName];
+    if (layerCanvas && layerCanvas.width > 0 && layerCanvas.height > 0) {
+      ctx.drawImage(layerCanvas, 0, 0, w, h);
+    }
+  }
+  return canvas;
+}
+
+export function captureSigmaDataUrl(sigma: Sigma | null): Promise<string | null> {
+  if (!sigma) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (url: string | null): void => {
+      if (settled) return;
+      settled = true;
+      resolve(url);
+    };
+
+    const timer = window.setTimeout(() => {
+      try {
+        const c = compositeSigmaToCanvas(sigma);
+        finish(c ? c.toDataURL("image/png") : null);
+      } catch {
+        finish(null);
+      }
+    }, 700);
+
+    sigma.once("afterRender", () => {
+      window.clearTimeout(timer);
+      try {
+        const c = compositeSigmaToCanvas(sigma);
+        finish(c ? c.toDataURL("image/png") : null);
+      } catch {
+        finish(null);
+      }
+    });
+
+    try {
+      sigma.refresh();
+    } catch {
+      window.clearTimeout(timer);
+      finish(null);
+    }
+  });
+}
+
 export function exportSigmaPng(sigma: Sigma | null, options: ChartExportOptions): void {
   if (!sigma) {
     showToast("Celostátní síť ještě není vykreslená.");
@@ -230,28 +295,17 @@ export function exportSigmaPng(sigma: Sigma | null, options: ChartExportOptions)
   }
 
   sigma.once("afterRender", () => {
-    const canvases = sigma.getCanvases();
-    const layerOrder = ["edges", "nodes", "edgeLabels", "labels", "hoverNodes", "hovers"];
-    const baseCanvas = canvases.nodes || canvases.edges || Object.values(canvases)[0];
-    if (!baseCanvas) {
+    const rawCanvas = compositeSigmaToCanvas(sigma);
+    if (!rawCanvas) {
       showToast("Nepodařilo se zachytit plátno grafu.");
       return;
     }
 
-    const w = baseCanvas.width;
-    const h = baseCanvas.height;
     const composed = composeAnnotatedExportCanvas(
-      w,
-      h,
+      rawCanvas.width,
+      rawCanvas.height,
       (ctx, x, y, cw, ch) => {
-        ctx.fillStyle = "#f8fafc";
-        ctx.fillRect(x, y, cw, ch);
-        for (const layerName of layerOrder) {
-          const layerCanvas = canvases[layerName];
-          if (layerCanvas && layerCanvas.width > 0 && layerCanvas.height > 0) {
-            ctx.drawImage(layerCanvas, x, y, cw, ch);
-          }
-        }
+        ctx.drawImage(rawCanvas, x, y, cw, ch);
       },
       options
     );

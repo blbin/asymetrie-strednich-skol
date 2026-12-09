@@ -30,11 +30,18 @@ import {
   type TabId,
 } from "./urlState";
 import { trackPageView } from "./analytics";
-import { copyShareUrl, exportEChartsPng, exportSigmaPng, showToast } from "./exportUtils";
+import {
+  captureSigmaDataUrl,
+  copyShareUrl,
+  exportEChartsPng,
+  exportSigmaPng,
+  showToast,
+} from "./exportUtils";
 import type { CompareHost } from "./compareAndScore";
 import {
   ARCH_ORDER,
   ARCHETYPE_COLORS,
+  ARCHETYPE_TIPS,
   FOUNDER_COLORS,
   FORMA_LABELS,
   JPZ_MIN_TOOLTIP,
@@ -62,19 +69,6 @@ const MAP_ARCH_ORDER = [
   "Smíšený / přestupní uzel",
   "Záchranná síť",
 ] as const;
-
-const ARCHETYPE_TIPS: Record<string, string> = {
-  "Gravitační tahoun":
-    "Silně převisová škola (NSI ≥ +0,25), která odmítnutými uchazeči sytí okolí. Demograficky nejodolnější skupina.",
-  "Elitní sběrač přelivu":
-    "Čistý příjemce uchazečů odmítnutých jinde (NSI ≤ −0,25), ale s nadmediánovou kvalitou přelivu (JPZ ≥ 44,73 b.).",
-  "Smíšený / přestupní uzel":
-    "Škola uprostřed trhu (−0,25 < NSI < +0,25): část žáků ztrácí výše a zároveň přijímá přeliv z jiných škol.",
-  "Stabilní lokální jádro":
-    "Škola s minimálním přelivem (< 5 událostí a podíl P2+ pod 25 %), kam uchazeči směřují převážně přímo jako 1. volbu.",
-  "Záchranná síť":
-    "Čistý příjemce přelivu (NSI ≤ −0,25) s podmediánovým příchozím JPZ (< 44,73 b.); nejzranitelnější při poklesu ročníků.",
-};
 
 const BASE_TITLE = "Konkurenční asymetrie středních škol ČR (2024–2035)";
 
@@ -181,11 +175,17 @@ let ftQuery = "";
 
 type OverviewModule = typeof import("./overview");
 type CompareModule = typeof import("./compareAndScore");
+type SchoolReportModule = typeof import("./schoolReport");
 
 let overviewMod: OverviewModule | null = null;
 let overviewModPromise: Promise<OverviewModule> | null = null;
 let compareMod: CompareModule | null = null;
 let compareModPromise: Promise<CompareModule> | null = null;
+let schoolReportMod: SchoolReportModule | null = null;
+let schoolReportModPromise: Promise<SchoolReportModule> | null = null;
+let lastExplorerInEdges: EdgeTuple[] = [];
+let lastExplorerOutEdges: EdgeTuple[] = [];
+let isPreparingPrint = false;
 
 const tabRenderKeys: Partial<Record<TabId, string>> = {};
 let stressStaticRendered = false;
@@ -212,6 +212,17 @@ function loadCompareMod(): Promise<CompareModule> {
     });
   }
   return compareModPromise;
+}
+
+function loadSchoolReportMod(): Promise<SchoolReportModule> {
+  if (schoolReportMod) return Promise.resolve(schoolReportMod);
+  if (!schoolReportModPromise) {
+    schoolReportModPromise = import("./schoolReport").then((m) => {
+      schoolReportMod = m;
+      return m;
+    });
+  }
+  return schoolReportModPromise;
 }
 
 async function ensureExtendedEdges(): Promise<ExtendedEdgesData | null> {
@@ -631,6 +642,7 @@ interface TrajectoryPoint {
   prij: number | null;
   dep: number | null;
   roRi: number;
+  ri: number;
   arch: string;
   plottable: boolean;
   missingReason?: string;
@@ -659,6 +671,7 @@ function resolveTrajectoryPoint(s: SchoolRecord, yr: YearKey): TrajectoryPoint |
       prij: s.prij,
       dep: s.dep,
       roRi,
+      ri: s.ri,
       arch: s.arch,
       plottable,
       missingReason,
@@ -682,6 +695,7 @@ function resolveTrajectoryPoint(s: SchoolRecord, yr: YearKey): TrajectoryPoint |
       prij: null,
       dep: null,
       roRi: 0,
+      ri: 0,
       arch: s.arch,
       plottable: false,
       missingReason: "bez dat v 1. kole",
@@ -697,6 +711,7 @@ function resolveTrajectoryPoint(s: SchoolRecord, yr: YearKey): TrajectoryPoint |
   const archIdx = st[6];
   const cj = st[7] ?? null;
   const ma = st[8] ?? null;
+  const ri = st[9] ?? 0;
   const arch =
     archIdx !== null && archIdx >= 0 && archIdx < ARCH_ORDER.length ? ARCH_ORDER[archIdx] : s.arch;
   const plottable = nsi !== null && jpz !== null && roRi > 0;
@@ -722,6 +737,7 @@ function resolveTrajectoryPoint(s: SchoolRecord, yr: YearKey): TrajectoryPoint |
     prij,
     dep,
     roRi,
+    ri,
     arch,
     plottable,
     missingReason,
@@ -1831,6 +1847,8 @@ function renderExplorer(): void {
 
   const topIn = incoming.slice(0, 14);
   const topOut = outgoing.slice(0, 14);
+  lastExplorerInEdges = incoming;
+  lastExplorerOutEdges = outgoing;
 
   if (metaEl) {
     const fieldBadge = currentField !== "ALL" ? `Obor ${currentField} · ` : "";
@@ -1867,6 +1885,8 @@ function renderExplorer(): void {
   const onlyOut = topOut.filter((e) => !bothIds.has(e[1]));
   const mutual = [...bothIds];
 
+  const inSpan = Math.min(Math.PI * 0.94, Math.max(Math.PI * 0.68, onlyIn.length * 0.13));
+  const inStart = Math.PI - inSpan / 2;
   onlyIn.forEach((e, idx) => {
     const id = e[0];
     if (placed.has(id)) return;
@@ -1875,10 +1895,10 @@ function renderExplorer(): void {
     const angle =
       onlyIn.length === 1
         ? Math.PI
-        : Math.PI * 0.62 + (idx / (onlyIn.length - 1)) * (Math.PI * 0.76);
-    const r = 1.2 + (idx % 2) * 0.25;
+        : inStart + (idx / (onlyIn.length - 1)) * inSpan;
+    const r = 1.18 + (idx % 2) * 0.36;
     graph.addNode(id, {
-      label: nb ? `${shortLabel(nb.n, 22)} (${e[2]})` : `${id} (${e[2]})`,
+      label: nb ? `${shortLabel(nb.n, 20)} (${e[2]})` : `${id} (${e[2]})`,
       x: Math.cos(angle) * r,
       y: Math.sin(angle) * r,
       size: 6 + (e[2] / maxW) * 8,
@@ -1886,6 +1906,8 @@ function renderExplorer(): void {
     });
   });
 
+  const outSpan = Math.min(Math.PI * 0.94, Math.max(Math.PI * 0.68, onlyOut.length * 0.13));
+  const outStart = -outSpan / 2;
   onlyOut.forEach((e, idx) => {
     const id = e[1];
     if (placed.has(id)) return;
@@ -1894,10 +1916,10 @@ function renderExplorer(): void {
     const angle =
       onlyOut.length === 1
         ? 0
-        : -Math.PI * 0.38 + (idx / (onlyOut.length - 1)) * (Math.PI * 0.76);
-    const r = 1.2 + (idx % 2) * 0.25;
+        : outStart + (idx / (onlyOut.length - 1)) * outSpan;
+    const r = 1.18 + (idx % 2) * 0.36;
     graph.addNode(id, {
-      label: nb ? `${shortLabel(nb.n, 22)} (${e[2]})` : `${id} (${e[2]})`,
+      label: nb ? `${shortLabel(nb.n, 20)} (${e[2]})` : `${id} (${e[2]})`,
       x: Math.cos(angle) * r,
       y: Math.sin(angle) * r,
       size: 6 + (e[2] / maxW) * 8,
@@ -1910,9 +1932,9 @@ function renderExplorer(): void {
     placed.add(id);
     const nb = schoolById.get(id);
     const xPos = mutual.length === 1 ? 0 : -0.75 + (idx / (mutual.length - 1)) * 1.5;
-    const yPos = idx % 2 === 0 ? 1.18 : -1.18;
+    const yPos = idx % 2 === 0 ? 1.28 : -1.28;
     graph.addNode(id, {
-      label: nb ? `${shortLabel(nb.n, 20)} (obousm.)` : id,
+      label: nb ? `${shortLabel(nb.n, 18)} (obousm.)` : id,
       x: xPos,
       y: yPos,
       size: 9.5,
@@ -1949,10 +1971,10 @@ function renderExplorer(): void {
         labelFont: "Inter, sans-serif",
         labelSize: 11,
         labelWeight: "500",
-        labelDensity: 0.42,
-        labelGridCellSize: 150,
+        labelDensity: 0.55,
+        labelGridCellSize: 190,
         labelRenderedSizeThreshold: 6,
-        stagePadding: 115,
+        stagePadding: 125,
         defaultEdgeType: "arrow",
       });
       if (!sigmaBound) {
@@ -2041,6 +2063,87 @@ function renderFieldYoySpans(yoy: FieldMinYoy): string {
       })
       .join(`<span class="field-yoy-arrow">→</span>`) + " b."
   );
+}
+
+async function printCurrentSchoolProfile(
+  s: SchoolRecord,
+  btn: HTMLButtonElement | null
+): Promise<void> {
+  if (!appData || isPreparingPrint) return;
+  const root = document.getElementById("print-report-root");
+  if (!root) {
+    window.print();
+    return;
+  }
+
+  isPreparingPrint = true;
+  const origText = btn?.textContent ?? "Profil školy (PDF / tisk)";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Připravuji profil…";
+  }
+
+  try {
+    const [reportMod, extEdges, v2Fields, , sigmaImageUrl] = await Promise.all([
+      loadSchoolReportMod(),
+      ensureExtendedEdges(),
+      ensureFieldEdgesForLayer("PRELIV_REALIZOVANY"),
+      ensureGeoData().catch(() => false),
+      captureSigmaDataUrl(sigmaInstance),
+    ]);
+
+    const html = reportMod.buildSchoolReportHtml({
+      school: s,
+      appData,
+      schoolById,
+      extendedEdges: extEdges,
+      cityFlows,
+      v2FieldEdges: v2Fields,
+      activeField: currentField,
+      currentLayer,
+      currentYear,
+      currentRound,
+      activeInEdges: lastExplorerInEdges,
+      activeOutEdges: lastExplorerOutEdges,
+      sigmaImageUrl,
+      shareUrl: window.location.href,
+      getKkovName,
+      getKkovMacro,
+    });
+
+    root.innerHTML = html;
+
+    const imgs = Array.from(root.querySelectorAll<HTMLImageElement>("img"));
+    await Promise.all(
+      imgs.map((img) =>
+        img.decode ? img.decode().catch(() => undefined) : Promise.resolve()
+      )
+    );
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => resolve());
+    });
+
+    document.title = `Profil školy – ${s.n} (${s.id})`;
+    document.body.classList.add("is-printing-school-report");
+
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+    isPreparingPrint = false;
+
+    window.print();
+  } catch {
+    document.body.classList.remove("is-printing-school-report");
+    root.innerHTML = "";
+    syncDocumentTitle();
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+    isPreparingPrint = false;
+    showToast("Nepodařilo se připravit profil školy k tisku.");
+  }
 }
 
 function renderInspector(
@@ -2292,28 +2395,50 @@ function renderInspector(
         : null;
   const trendSpanLbl = refPt?.year === "2024" ? "24→26" : "25→26";
   if (refPt?.delta !== null && refPt?.delta !== undefined && pt26?.delta !== null && pt26?.delta !== undefined) {
-    const dDelta = +(pt26.delta - refPt.delta).toFixed(1);
-    if (dDelta < -2.5) {
+    const kapChgPct =
+      refPt.kap && refPt.kap > 0 && pt26.kap !== null
+        ? ((pt26.kap - refPt.kap) / refPt.kap) * 100
+        : 0;
+    const wInRef = refPt.ri;
+    const wIn26 = s.ri;
+    if (Math.abs(kapChgPct) >= 25) {
       iwSignals.push({
         title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-        status: "high",
-        badge: "Varování",
-        detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku (práh < −2,5 b.)`,
+        status: "na",
+        badge: "Změna portfolia",
+        detail: `Kapacita ${fmtSigned(kapChgPct, 0, " %")} (${fmtNum(refPt.kap, 0)} → ${fmtNum(pt26.kap, 0)}) – sloučení / změna oborů`,
       });
-    } else if (dDelta < -1.0) {
+    } else if (wInRef < 10 || wIn26 < 10) {
       iwSignals.push({
         title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-        status: "med",
-        badge: "Mírný pokles",
-        detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+        status: "na",
+        badge: "Malý vzorek",
+        detail: `Příchozí přeliv pod prahem spolehlivosti (${refPt.year}: n = ${fmtNum(wInRef, 0)}, 2026: n = ${fmtNum(wIn26, 0)}; min. 10)`,
       });
     } else {
-      iwSignals.push({
-        title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-        status: "low",
-        badge: "Bez propadu",
-        detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
-      });
+      const dDelta = +(pt26.delta - refPt.delta).toFixed(1);
+      if (dDelta < -2.5) {
+        iwSignals.push({
+          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+          status: "high",
+          badge: "Varování",
+          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku (práh < −2,5 b.)`,
+        });
+      } else if (dDelta < -1.0) {
+        iwSignals.push({
+          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+          status: "med",
+          badge: "Mírný pokles",
+          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+        });
+      } else {
+        iwSignals.push({
+          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+          status: "low",
+          badge: "Bez propadu",
+          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+        });
+      }
     }
   } else {
     iwSignals.push({
@@ -2390,7 +2515,7 @@ function renderInspector(
       <summary class="inspector-summary">
         <span class="inspector-summary-left">
           <span>Semafor včasného varování (I&amp;W)${activeField ? ` <span class="kpi-scope-tag">celá škola</span>` : ""}</span>
-          ${tipIcon("Tři prahové signály včasného varování CI (za celou školu REDIZO): (1) P2+ > 35 % při NSI < −0,25 a poklesu kraje > 8 %; (2) pokles příchozího JPZ 2024→2026 oproti mediánu o více než 2,5 b.; (3) koncentrace příchozích zdrojů HHI > 0,40 nebo přeshraniční podíl > 20 %.", "Vysvětlení semaforu I&W")}
+          ${tipIcon("Tři prahové signály včasného varování CI (za celou školu REDIZO): (1) P2+ > 35 % při NSI < −0,25 a poklesu kraje > 8 %; (2) pokles příchozího JPZ oproti mediánu o více než 2,5 b. při n ≥ 10 a bez strukturálního sloučení (|Δkapacita| < 25 %); (3) koncentrace příchozích zdrojů HHI > 0,40 nebo přeshraniční podíl > 20 %.", "Vysvětlení semaforu I&W")}
         </span>
         <span class="iw-badge is-${iwOverallStatus}">${esc(iwOverallBadge)}</span>
       </summary>
@@ -2460,6 +2585,7 @@ function renderInspector(
 
   const canFilterFields = activeFields.length >= 2;
   const hasAnyJpzField = activeFields.some((f) => isValidMetric(f[5]) || isValidMetric(f[8]));
+  const showFieldDa35 = currentYear === "2026";
   const fieldsHtml =
     activeFields.length > 0
       ? `
@@ -2473,11 +2599,12 @@ function renderInspector(
                 <th class="num">
                   Min. JPZ<br />přijatých ${tipIcon(JPZ_MIN_TOOLTIP, "Vysvětlení minimálního JPZ přijatých")}
                 </th>
+                ${showFieldDa35 ? `<th class="num" title="Simulovaná změna počtu přijatých v tomto 9. r. školoboru do roku 2035 (DA stres-test)">DA<br />2035</th>` : ""}
               </tr>
             </thead>
             <tbody>
               ${activeFields
-                .map(([code, forma, delka, kap, prij, jpz, cj, ma, jpzMin, prihl, p1, neprijKap]) => {
+                .map(([code, forma, delka, kap, prij, jpz, cj, ma, jpzMin, prihl, p1, neprijKap, da35Field]) => {
                   const catItem = kkovByCode.get(code);
                   const fname = getKkovName(code);
                   const formLbl = FORMA_LABELS[forma] ?? forma;
@@ -2510,6 +2637,11 @@ function renderInspector(
                     capTipParts.push(`Nepřijatí pro kapacitu: ${fmtNum(neprijKap, 0)}`);
                   }
                   const capTitle = capTipParts.length > 0 ? ` data-tip="${esc(capTipParts.join(" · "))}" tabindex="0"` : "";
+                  const da35Cell = showFieldDa35
+                    ? typeof da35Field === "number"
+                      ? `<td class="num"><span class="${da35Field <= -10 ? "neg" : da35Field <= -5 ? "warn-amber" : da35Field >= 0 ? "pos" : ""}">${fmtSigned(da35Field, 1, " %")}</span></td>`
+                      : `<td class="num" style="color:var(--ink-muted)">—</td>`
+                    : "";
                   return `
                     <tr${isRowActive ? ` class="is-field-active"` : ""}>
                       <td>
@@ -2522,6 +2654,7 @@ function renderInspector(
                       <td class="num"><span${capTitle}><strong>${fmtNum(prij, 0)}</strong> / ${fmtNum(kap, 0)}</span></td>
                       <td class="num">${renderJpzBadge(jpz, cj, ma, 1)}</td>
                       <td class="num">${minCell}</td>
+                      ${da35Cell}
                     </tr>
                   `;
                 })
@@ -2666,7 +2799,7 @@ function renderInspector(
     ${activeFieldBannerHtml}
     <div class="inspector-actions-bar">
       <button type="button" class="btn-secondary btn-xs" id="insp-add-compare">+ Porovnat školu</button>
-      <button type="button" class="btn-secondary btn-xs" id="insp-print-profile" title="Vytisknout nebo uložit 1stránkový CI profil školy do PDF">Tisknout CI profil</button>
+      <button type="button" class="btn-secondary btn-xs" id="insp-print-profile" title="Vytisknout nebo uložit kompletní analytický profil školy do PDF">Profil školy (PDF / tisk)</button>
     </div>
     ${warningHtml}
 
@@ -2856,12 +2989,8 @@ function renderInspector(
     addSchoolToCompare(s.id);
   });
   panel.querySelector("#insp-print-profile")?.addEventListener("click", () => {
-    const iwDet = panel.querySelector<HTMLDetailsElement>('.inspector-section[data-section="iw"]');
-    if (iwDet && !iwDet.open) {
-      iwDet.dataset.preprintOpen = "0";
-      iwDet.open = true;
-    }
-    window.print();
+    const btn = panel.querySelector<HTMLButtonElement>("#insp-print-profile");
+    void printCurrentSchoolProfile(s, btn);
   });
   panel.querySelector("#btn-export-insp-curve-png")?.addEventListener("click", () => {
     exportEChartsPng(inspectorCurveChart, {
@@ -3143,23 +3272,32 @@ function renderRegionsAndSectors(): void {
       const gm = adv.gravity_null_model;
       const samePsc = gm.share_same_psc_pct ?? gm.share_same_municipality_pct ?? 20.1;
       const pairsTxt = gm.n_pairs_full_matrix ? `${fmtNum(gm.n_pairs_full_matrix, 0)} párů` : `${fmtNum(gm.n_edges, 0)} hran`;
-      gNote.textContent = `PPML gravitační model (${pairsTxt}, pseudo-R² = ${fmtNum(gm.r2, 3)}, β_dist = ${fmtNum(gm.beta_ln_dist1, 3)}): průměrná PSČ vzdálenost ${fmtNum(gm.weighted_mean_dist_km, 1)} km (medián ${fmtNum(gm.weighted_median_dist_km, 1)} km), ${fmtNum(samePsc, 1)} % ve stejném PSČ.`;
+      const feTxt = typeof gm.ppml_fe_beta_ln_dist1 === "number" ? ` · FE β_dist = ${fmtNum(gm.ppml_fe_beta_ln_dist1, 3)}` : "";
+      gNote.textContent = `PPML gravitační model (${pairsTxt}, pseudo-R² = corr(w, μ̂)² = ${fmtNum(gm.r2, 3)}, β_dist = ${fmtNum(gm.beta_ln_dist1, 3)}${feTxt}): průměrná PSČ vzdálenost ${fmtNum(gm.weighted_mean_dist_km, 1)} km (medián ${fmtNum(gm.weighted_median_dist_km, 1)} km), ${fmtNum(samePsc, 1)} % ve stejném PSČ. Extrémní lift také odhaluje skrytá odloučená pracoviště evidovaná pod jediným sídlem.`;
     }
     const gBody = document.querySelector("#gravity-lift-table tbody");
     if (gBody) {
       gBody.innerHTML = adv.top_15_excess_lift
         .map(
-          (r) => `
-            <tr>
-              <td>
-                <button class="flow-link" data-jump-tab="${esc(r.src_redizo)}">${esc(shortLabel(r.src_nazev, 24))}</button>
-                → <button class="flow-link" data-jump-tab="${esc(r.dst_redizo)}">${esc(shortLabel(r.dst_nazev, 24))}</button>
-              </td>
-              <td class="num">${fmtNum(r.weight, 0)}</td>
-              <td class="num"><strong>${fmtNum(r.excess_lift, 1)}×</strong></td>
-              <td class="num">${fmtNum(r.dist_km, 1)}</td>
-            </tr>
-          `
+          (r) => {
+            const krajLbl = r.src_kraj === r.dst_kraj ? r.src_kraj : `${r.src_kraj} → ${r.dst_kraj}`;
+            const badgeHtml = r.branch_note
+              ? `<div class="lift-branch-note" title="${esc(r.branch_note)}">${esc(r.branch_note)}</div>`
+              : "";
+            return `
+              <tr>
+                <td>
+                  <button class="flow-link" data-jump-tab="${esc(r.src_redizo)}">${esc(shortLabel(r.src_nazev, 24))}</button>
+                  → <button class="flow-link" data-jump-tab="${esc(r.dst_redizo)}">${esc(shortLabel(r.dst_nazev, 24))}</button>
+                  ${badgeHtml}
+                </td>
+                <td class="lift-kraj-cell">${esc(krajLbl)}</td>
+                <td class="num">${fmtNum(r.weight, 0)}</td>
+                <td class="num"><strong>${fmtNum(r.excess_lift, 1)}×</strong></td>
+                <td class="num">${fmtNum(r.dist_km, 1)}</td>
+              </tr>
+            `;
+          }
         )
         .join("");
       gBody.querySelectorAll<HTMLButtonElement>("[data-jump-tab]").forEach((btn) => {
@@ -4963,6 +5101,7 @@ function renderStressTest(): void {
   }
 
   if (stressStaticRendered) {
+    renderWhatIfSimulator();
     tabRenderKeys.stresstest = getTabStateKey("stresstest");
     return;
   }
@@ -5029,8 +5168,8 @@ function renderStressTest(): void {
         {
           lbl: "4leté, 3leté a 2leté obory (9. ročník, věk 15 let)",
           c: c15,
-          daTot: da9Tot,
-          daP2: -24.0,
+          daTot: adv.da_multi_cohort_2035["9lete_age15"]?.da_total_chg_2035_pct ?? da9Tot,
+          daP2: adv.da_multi_cohort_2035["9lete_age15"]?.da_p2plus_chg_2035_pct ?? -24.0,
         },
       ];
       cBody.innerHTML = rows
@@ -5117,8 +5256,89 @@ function renderStressTest(): void {
     });
     foundersChart.resize();
   }
+  renderWhatIfSimulator();
   stressStaticRendered = true;
   tabRenderKeys.stresstest = getTabStateKey("stresstest");
+}
+
+function renderWhatIfSimulator(): void {
+  if (!appData) return;
+  const sel = document.getElementById("whatif-school-select") as HTMLSelectElement | null;
+  const capSlider = document.getElementById("whatif-cap-slider") as HTMLInputElement | null;
+  const p1Slider = document.getElementById("whatif-p1-slider") as HTMLInputElement | null;
+  const outEl = document.getElementById("whatif-results");
+  if (!sel || !capSlider || !p1Slider || !outEl) return;
+
+  if (sel.options.length === 0) {
+    const sorted = [...appData.schools]
+      .filter((x) => x.kap > 0)
+      .sort((a, b) => a.n.localeCompare(b.n, "cs"));
+    sel.innerHTML = sorted
+      .map((sc) => `<option value="${esc(sc.id)}">${esc(shortLabel(sc.n, 48))} (${esc(sc.ob)})</option>`)
+      .join("");
+  }
+  if (!sel.dataset.userPicked && schoolById.has(selectedSchoolId)) {
+    sel.value = selectedSchoolId;
+  }
+  const s = schoolById.get(sel.value) ?? schoolById.get(selectedSchoolId);
+  if (!s) return;
+
+  const capAdjPct = Number(capSlider.value);
+  const p1BoostPct = Number(p1Slider.value);
+  const capLbl = document.getElementById("whatif-cap-label");
+  const p1Lbl = document.getElementById("whatif-p1-label");
+  if (capLbl) capLbl.textContent = fmtSigned(capAdjPct, 0, " %");
+  if (p1Lbl) p1Lbl.textContent = fmtSigned(p1BoostPct, 0, " %");
+
+  const baseCap = Math.max(s.kap, 1);
+  const basePrij = Math.max(s.prij, 0);
+  const baseP1 = Math.round(basePrij * (1 - s.dep / 100));
+  const baseP2 = Math.max(0, basePrij - baseP1);
+
+  const da35Factor = 1 + (s.da35 ?? 0) / 100;
+  const daP2Factor = s.p2_35 !== null ? 1 + s.p2_35 / 100 : Math.max(0.2, da35Factor - 0.15);
+  const baseSim35 = basePrij * da35Factor;
+  const simP2_35 = baseP2 * daP2Factor;
+  const simP1_35 = Math.max(0, baseSim35 - simP2_35);
+
+  const adjCap = Math.max(1, Math.round(baseCap * (1 + capAdjPct / 100)));
+  const simDemand35 = Math.max(0, simP1_35 * (1 + p1BoostPct / 100) + simP2_35);
+  const projPrij35 = Math.min(adjCap, Math.round(simDemand35));
+  const occ35 = (projPrij35 / adjCap) * 100;
+  const chgVs26 = basePrij > 0 ? ((projPrij35 / basePrij) - 1) * 100 : 0;
+
+  let riskBadge = "Stabilní";
+  let riskCls = "is-low";
+  if (occ35 < 75 || chgVs26 <= -15) {
+    riskBadge = "Kritické riziko";
+    riskCls = "is-high";
+  } else if (occ35 < 88 || chgVs26 <= -7) {
+    riskBadge = "Zvýšené riziko";
+    riskCls = "is-med";
+  }
+
+  outEl.innerHTML = `
+    <div class="whatif-kpi">
+      <span class="ft-kpi-lbl">Upravená kapacita 2035</span>
+      <strong class="ft-kpi-val">${fmtNum(adjCap, 0)} míst</strong>
+      <span class="ft-kpi-sub">Výchozí 2026: ${fmtNum(baseCap, 0)}</span>
+    </div>
+    <div class="whatif-kpi">
+      <span class="ft-kpi-lbl">Projekce přijatých 2035</span>
+      <strong class="ft-kpi-val">${fmtNum(projPrij35, 0)} žáků</strong>
+      <span class="ft-kpi-sub">Změna vs. 2026: ${fmtSigned(chgVs26, 1, " %")}</span>
+    </div>
+    <div class="whatif-kpi">
+      <span class="ft-kpi-lbl">Naplněnost kapacity 2035</span>
+      <strong class="ft-kpi-val">${fmtNum(occ35, 1, " %")}</strong>
+      <span class="ft-kpi-sub">Volných míst: ${fmtNum(Math.max(0, adjCap - projPrij35), 0)}</span>
+    </div>
+    <div class="whatif-kpi">
+      <span class="ft-kpi-lbl">Signál I&amp;W po zásahu</span>
+      <div><span class="iw-badge ${riskCls}">${riskBadge}</span></div>
+      <span class="ft-kpi-sub">Základní DA 2035 bez zásahu: ${fmtSigned(s.da35, 1, " %")}</span>
+    </div>
+  `;
 }
 
 function setupTooltips(): void {
@@ -5725,6 +5945,16 @@ function wireControls(): void {
   stressSlider?.addEventListener("change", () => {
     syncUrl("push");
   });
+  document.getElementById("whatif-school-select")?.addEventListener("change", (e) => {
+    (e.target as HTMLSelectElement).dataset.userPicked = "1";
+    renderWhatIfSimulator();
+  });
+  document.getElementById("whatif-cap-slider")?.addEventListener("input", () => {
+    renderWhatIfSimulator();
+  });
+  document.getElementById("whatif-p1-slider")?.addEventListener("input", () => {
+    renderWhatIfSimulator();
+  });
 
   document.getElementById("btn-share-url")?.addEventListener("click", () => {
     void copyShareUrl();
@@ -5908,19 +6138,28 @@ function wireControls(): void {
   );
 
   window.addEventListener("beforeprint", () => {
-    const iwDet = document.querySelector<HTMLDetailsElement>('.inspector-section[data-section="iw"]');
-    if (iwDet && iwDet.dataset.preprintOpen === undefined) {
-      iwDet.dataset.preprintOpen = iwDet.open ? "1" : "0";
-      iwDet.open = true;
-    }
+    if (document.body.classList.contains("is-printing-school-report")) return;
+    document.querySelectorAll<HTMLDetailsElement>(".inspector-section").forEach((det) => {
+      if (!det.open && det.dataset.preprintOpen === undefined) {
+        det.dataset.preprintOpen = "0";
+        det.open = true;
+      }
+    });
   });
 
   window.addEventListener("afterprint", () => {
-    const iwDet = document.querySelector<HTMLDetailsElement>('.inspector-section[data-section="iw"]');
-    if (iwDet && iwDet.dataset.preprintOpen !== undefined) {
-      iwDet.open = iwDet.dataset.preprintOpen === "1";
-      delete iwDet.dataset.preprintOpen;
+    if (document.body.classList.contains("is-printing-school-report")) {
+      document.body.classList.remove("is-printing-school-report");
+      const root = document.getElementById("print-report-root");
+      if (root) root.innerHTML = "";
+      syncDocumentTitle();
     }
+    document.querySelectorAll<HTMLDetailsElement>(".inspector-section").forEach((det) => {
+      if (det.dataset.preprintOpen !== undefined) {
+        det.open = det.dataset.preprintOpen === "1";
+        delete det.dataset.preprintOpen;
+      }
+    });
   });
 
   window.addEventListener("resize", () => {

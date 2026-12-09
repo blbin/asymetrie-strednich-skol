@@ -663,6 +663,7 @@
                   <thead>
                     <tr>
                       <th>Zdrojová → cílová škola</th>
+                      <th>Kraje (Z → C)</th>
                       <th class="num">Skut.</th>
                       <th class="num">
                         Lift
@@ -1074,7 +1075,7 @@
               <div>
                 <h3 class="block-title">Srovnání podle zřizovatele (Veřejný / Soukromý / Církevní · 2026 → 2035)</h3>
                 <p class="section-desc">
-                  Veřejné a církevní školy vykazují v agregátu kladné NSI i vyšší průměrné JPZ, zatímco soukromí zřizovatelé nesou vyšší závislost na uchazečích z 2.+ priorit (P2+ 29,5 %).
+                  Veřejné a církevní školy vykazují v agregátu kladné NSI i vyšší průměrné JPZ, zatímco soukromí zřizovatelé nesou vyšší závislost na uchazečích z 2.+ priorit (P2+ 30,1 %).
                 </p>
               </div>
               <button type="button" id="btn-export-founders-png" class="btn-export-png">Stáhnout PNG</button>
@@ -1107,6 +1108,38 @@
                 </table>
               </div>
             </div>
+          </div>
+
+          <div class="panel-block mt-lg" id="whatif-card">
+            <div class="block-title-row">
+              <div>
+                <h3 class="block-title">Interaktivní What-if simulátor pro ředitele školy (2035)</h3>
+                <p class="section-desc">
+                  Otestujte dopad úpravy otevřené kapacity a posílení konverze 1. priorit (P1) na naplněnost školy a semafor I&amp;W v roce 2035.
+                </p>
+              </div>
+            </div>
+            <div class="whatif-controls mt-sm">
+              <div class="control-group control-group--wide">
+                <label for="whatif-school-select" class="field-label">Vybraná škola</label>
+                <select id="whatif-school-select"></select>
+              </div>
+              <div class="slider-wrap">
+                <label for="whatif-cap-slider" class="field-label">
+                  Úprava kapacity školy: <strong id="whatif-cap-label" class="mono-accent">0 %</strong>
+                </label>
+                <input id="whatif-cap-slider" type="range" min="-30" max="20" step="5" value="0" />
+                <div class="slider-ticks"><span>−30 %</span><span>−15 %</span><span>0 %</span><span>+10 %</span><span>+20 %</span></div>
+              </div>
+              <div class="slider-wrap">
+                <label for="whatif-p1-slider" class="field-label">
+                  Posílení konverze 1. priorit (P1): <strong id="whatif-p1-label" class="mono-accent">0 %</strong>
+                </label>
+                <input id="whatif-p1-slider" type="range" min="-10" max="15" step="1" value="0" />
+                <div class="slider-ticks"><span>−10 %</span><span>0 %</span><span>+5 %</span><span>+10 %</span><span>+15 %</span></div>
+              </div>
+            </div>
+            <div id="whatif-results" class="ft-summary-strip mt-sm"></div>
           </div>
 
           <div class="panel-block mt-lg">
@@ -1369,7 +1402,7 @@
               </div>
               <div class="guide-card">
                 <div class="guide-card-title">DA stres-test 2035 a „efekt uvolněné fronty“</div>
-                <div class="guide-card-meta">20 Monte Carlo replikací DA · fixní kapacity 2026 vs. ČSÚ</div>
+                <div class="guide-card-meta">100 Monte Carlo replikací DA · fixní kapacity 2026 vs. ČSÚ</div>
                 <p class="guide-card-body">
                   Když ubudou žáci na špici, výběrové školy přijmou méně dětí na hraně, uvolní místa pro další priority a spodní část kaskády ztrácí přeliv z P2+ 3× až 5× rychleji, než klesá samotný ročník ČSÚ.
                 </p>
@@ -1385,7 +1418,7 @@
                 <div class="guide-card-title">Čistá bilance (Mapa ČR vs. Kraje) a sdílení URL</div>
                 <div class="guide-card-meta">Znaménková konvence bilance · perzistentní query parametry</div>
                 <p class="guide-card-body">
-                  V <strong>Mapě ČR</strong> je bilance počítána jako <code>výtok − přítok</code> (kladná = čistý exportér jako NSI) a odděluje meziměstský a vnitroměstský přeliv. V záložce <strong>Kraje a obory</strong> znamená záporná bilance čistý export kraje (např. Praha −737) a kladná čistý import (Středočeský +442). Každý pohled a filtr se automaticky ukládá do URL adresy pro přímé sdílení i navigaci Zpět/Vpřed.
+                  V <strong>Mapě ČR</strong> i v záložce <strong>Kraje a obory</strong> je bilance jednotně počítána jako <code>přítok − výtok</code> (záporná = čistý exportér, např. Praha −737; kladná = čistý příjemce, Středočeský +442) a v Mapě ČR odděluje meziměstský a vnitroměstský přeliv. Každý pohled a filtr se automaticky ukládá do URL adresy pro přímé sdílení i navigaci Zpět/Vpřed.
                 </p>
               </div>
             </div>
@@ -1552,7 +1585,7 @@
                   <tr data-glossary-row>
                     <td class="glossary-term">95% CI (bootstrap)</td>
                     <td>95% interval spolehlivosti</td>
-                    <td>Rozpětí nejistoty hlavních ukazatelů spočtené z 500 náhodných převzorkování dat (bootstrap) a 20 běhů simulace DA.</td>
+                    <td>Rozpětí nejistoty hlavních ukazatelů spočtené z 500 náhodných převzorkování dat (bootstrap) a 100 běhů simulace DA.</td>
                   </tr>
                   <tr data-glossary-row>
                     <td class="glossary-term">p. b.</td>
@@ -1698,6 +1731,7 @@
         </div>
       </footer>
     </div>
+    <div id="print-report-root" class="print-report-root" aria-hidden="true"></div>
     <div id="app-tooltip" class="app-tooltip" role="tooltip" hidden></div>
     <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
     <script type="module" src="/src/main.ts"></script>

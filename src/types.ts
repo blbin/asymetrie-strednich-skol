@@ -9,7 +9,7 @@ export interface KrajBalanceRow {
   bal: number;
 }
 
-/** [kap, prij, dep_pct, nsi, jpz_in, ro_ri_tot, arch_idx, cj_in, ma_in] */
+/** [kap, prij, dep_pct, nsi, jpz_in, ro_ri_tot, arch_idx, cj_in, ma_in, ri_in] */
 export type SchoolPeriodStatsTuple = [
   number | null,
   number | null,
@@ -18,6 +18,7 @@ export type SchoolPeriodStatsTuple = [
   number | null,
   number,
   number | null,
+  (number | null)?,
   (number | null)?,
   (number | null)?,
 ];
@@ -41,7 +42,7 @@ export interface KkovCatalogItem {
 
 /**
  * [kkov_code, forma, delka_let, kapacita, prijati, jpz_prumer_prijati, cj_prumer, ma_prumer,
- *  jpz_min_prijati, prihlasky_celkem, prihlasky_p1, neprijati_kapacita]
+ *  jpz_min_prijati, prihlasky_celkem, prihlasky_p1, neprijati_kapacita, da35_pct]
  */
 export type SchoolFieldTuple = [
   string,
@@ -56,6 +57,7 @@ export type SchoolFieldTuple = [
   number?,
   number?,
   number?,
+  (number | null)?,
 ];
 
 export interface FieldYearMetrics {
@@ -148,6 +150,7 @@ export interface ExcessLiftRow {
   excess_lift: number;
   dist_km: number;
   avg_jpz: number | null;
+  branch_note?: string;
 }
 
 export interface RegionalTrophicRow {
@@ -183,12 +186,29 @@ export interface AdvancedBundle {
       da_total_ci95_high?: number;
     }
   >;
+  da_validation_2026?: {
+    obs_total_admitted: number;
+    sim_total_admitted: number;
+    total_diff_pct: number;
+    n_schools: number;
+    school_pearson_r: number;
+    school_mae: number;
+    school_median_ae: number;
+    n_skolobory: number;
+    skolobor_pearson_r: number;
+    skolobor_mae: number;
+    skolobor_median_ae: number;
+  };
   gravity_null_model: {
     n_edges: number;
     n_pairs_full_matrix?: number;
     zero_flow_share_pct?: number;
     r2: number;
     ppml_pseudo_r2?: number;
+    ppml_pseudo_r2_definition?: string;
+    ppml_fe_beta_ln_dist1?: number;
+    ppml_fe_beta_same_kraj?: number;
+    ppml_fe_pseudo_r2?: number;
     ols_r2?: number;
     beta_ln_dist1: number;
     p_ln_dist1?: number;
