@@ -34,7 +34,7 @@ Podrobný postup stažení surových dat CERMAT/ČSÚ/GeoNames, naplnění grafo
 
 ## Licence
 
-Tento repozitář používá duální nekomerční licencování (podrobnosti v souboru [LICENSE](./LICENSE)):
+Tento repozitář používá duální licencování (podrobnosti v souboru [LICENSE](./LICENSE)):
 
-- **Zdrojový kód** (`src/`, `analysis/scripts/`): [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)
-- **Report, dokumentace a datové exporty** (`analysis/docs/`, `public/report_ci_cermat_csu.pdf`, `public/exports/`): [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+- **Zdrojový kód** (`src/`, `analysis/scripts/`): [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/) (pouze nekomerční užití)
+- **Report, dokumentace, exportované grafy (PNG) a datové exporty** (`analysis/docs/`, `public/report_ci_cermat_csu.pdf`, `public/exports/`): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — volně použitelné včetně médií a datové žurnalistiky při uvedení autora (*Patrik Trejtnar*) a odkazu na <https://patriktrejtnar.cz/asymetrie-strednich-skol>

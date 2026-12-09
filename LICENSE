@@ -1,16 +1,19 @@
 Copyright (c) 2026 Patrik Trejtnar
 
-This repository uses a dual non-commercial licensing structure:
+This repository uses a dual licensing structure:
 
 1. Source Code (`src/`, `analysis/scripts/`, build and configuration files):
    Licensed under the PolyForm Noncommercial License 1.0.0
    (https://polyformproject.org/licenses/noncommercial/1.0.0/).
 
-2. Academic Report, Documentation, Figures, and Derived Analytical Exports
-   (`analysis/docs/`, `public/report_ci_cermat_csu.pdf`, `public/exports/`):
-   Licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
-   International License (CC BY-NC-SA 4.0)
-   (https://creativecommons.org/licenses/by-nc-sa/4.0/).
+2. Academic Report, Documentation, Figures, Exported PNG Charts & Data Exports
+   (`analysis/docs/`, `public/report_ci_cermat_csu.pdf`, `public/exports/`,
+   including PNG charts/visualizations exported from the web application,
+   Datawrapper/Flourish CSV tables, and Gephi Lite `.gexf` exports):
+   Licensed under the Creative Commons Attribution 4.0 International License
+   (CC BY 4.0) (https://creativecommons.org/licenses/by/4.0/).
+   Freely reusable (including by media and journalists) with attribution to
+   Patrik Trejtnar and a link to https://patriktrejtnar.cz/asymetrie-strednich-skol.
 
 3. Third-Party Open Datasets Attribution:
    Underlying raw and derived public datasets originate from CERMAT
@@ -125,12 +128,17 @@ terms or the use or distribution of the software, under any legal theory.
 * **You** means the individual or entity agreeing to these terms.
 
 ================================================================================
-2. Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+2. Creative Commons Attribution 4.0 International (CC BY 4.0)
 ================================================================================
 
-The academic report, documentation, figures, and derived analytical exports in
-`analysis/docs/`, `public/report_ci_cermat_csu.pdf`, and `public/exports/` are
-licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
-International License. To view a copy of this license, visit
-https://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to Creative
+The academic report, documentation, figures, exported PNG charts/visualizations
+from the web application, Datawrapper/Flourish CSV tables, and Gephi Lite
+`.gexf` exports (`analysis/docs/`, `public/report_ci_cermat_csu.pdf`,
+`public/exports/`) are licensed under the Creative Commons Attribution 4.0
+International License (CC BY 4.0). To view a copy of this license, visit
+https://creativecommons.org/licenses/by/4.0/ or send a letter to Creative
 Commons, PO Box 1866, Mountain View, CA 94042, USA.
+
+Attribution requirement (e.g. for media and publications):
+  "Zdroj: Patrik Trejtnar – Asymetrie přelivů středních škol (CERMAT DiPSy,
+   ČSÚ), https://patriktrejtnar.cz/asymetrie-strednich-skol (CC BY 4.0)"
