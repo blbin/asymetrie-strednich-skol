@@ -10,7 +10,6 @@ on:
 permissions:
   contents: read
   packages: write
-  id-token: write
 
 jobs:
   verify:
@@ -30,24 +29,177 @@ jobs:
       - name: Build bundle
         run: npm run build
 
-  release:
+  build:
+    name: Build & Scan (asymetrie-ss / ${{ matrix.arch }})
     needs: verify
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    uses: blbin/mycelium-infra/.github/workflows/mycelium-release.yml@75cf3091e33371801744fbd286c51270a132f84c
-    with:
-      image_name: asymetrie-ss
-      context: .
-      smoke_test: true
-      smoke_port: 8080
-      smoke_path: /healthz
-      smoke_user: "101:101"
-      smoke_nginx_cache: true
-      smoke_custom_checks: |
-        curl -fsS http://127.0.0.1:8080/healthz | grep -qx "ok"
-        code=$(curl -s -o /tmp/index.html -w "%{http_code}" http://127.0.0.1:8080/)
-        test "$code" = "200" || { echo "Expected 200 on /, got $code"; exit 1; }
-        grep -q "Konkurenční asymetrie" /tmp/index.html
-        code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/data/app_data.json)
-        test "$code" = "200" || { echo "Expected 200 on /data/app_data.json, got $code"; exit 1; }
-        code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/nonexistent-check)
-        test "$code" = "404" || { echo "Expected 404 on missing path, got $code"; exit 1; }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build single-arch image for scan and release
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: ghcr.io/blbin/asymetrie-ss:arch-${{ github.run_id }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=asymetrie-ss-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=asymetrie-ss-${{ matrix.arch }}
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/blbin/asymetrie-ss:arch-${{ github.run_id }}-${{ matrix.arch }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Smoke-test container under K8s restricted security profile
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          container_name="smoke-asymetrie-ss-${ARCH}"
+          image_tag="ghcr.io/blbin/asymetrie-ss:arch-${GITHUB_RUN_ID}-${ARCH}"
+
+          docker run -d --rm \
+            --name "$container_name" \
+            --user 101:101 \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --tmpfs "/tmp:rw,noexec,nosuid,uid=101,gid=101" \
+            --tmpfs "/var/cache/nginx:rw,noexec,nosuid,uid=101,gid=101" \
+            -p 8080:8080 \
+            "$image_tag"
+          trap 'docker stop "$container_name" >/dev/null 2>&1 || true' EXIT
+
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:8080/healthz" >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" != "1" ]; then
+            echo "Container failed readiness probe on :8080/healthz; container logs:"
+            docker logs "$container_name" || true
+            exit 1
+          fi
+
+          curl -fsS http://127.0.0.1:8080/healthz | grep -qx "ok"
+          code=$(curl -s -o /tmp/index.html -w "%{http_code}" http://127.0.0.1:8080/)
+          test "$code" = "200" || { echo "Expected 200 on /, got $code"; exit 1; }
+          grep -q "Konkurenční asymetrie" /tmp/index.html
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/data/app_data.json)
+          test "$code" = "200" || { echo "Expected 200 on /data/app_data.json, got $code"; exit 1; }
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/nonexistent-check)
+          test "$code" = "404" || { echo "Expected 404 on missing path, got $code"; exit 1; }
+
+      - name: Push scanned single-arch image
+        id: push
+        env:
+          IMAGE_TAG: ghcr.io/blbin/asymetrie-ss:arch-${{ github.run_id }}-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE_TAG"
+          repo_digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE_TAG")"
+          digest="${repo_digest##*@}"
+          if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "Unexpected digest format: $repo_digest"
+            exit 1
+          fi
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Export pushed image digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+
+      - name: Upload image digest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: digests-asymetrie-ss-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish Multi-Arch Manifest (asymetrie-ss)
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Derive target metadata
+        id: meta
+        run: |
+          echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Download digest artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: digests-asymetrie-ss-*
+          path: /tmp/digests
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create multi-arch manifest list
+        env:
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          sources=()
+          for f in /tmp/digests/*; do
+            [ -f "$f" ] || continue
+            sources+=("ghcr.io/blbin/asymetrie-ss@sha256:$(basename "$f")")
+          done
+          if [ "${#sources[@]}" -lt 2 ]; then
+            echo "Expected 2 architecture digests, found ${#sources[@]}"
+            exit 1
+          fi
+
+          primary_tag="ghcr.io/blbin/asymetrie-ss:run-${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
+          docker buildx imagetools create --tag "$primary_tag" "${sources[@]}"
+          docker buildx imagetools inspect "$primary_tag"
