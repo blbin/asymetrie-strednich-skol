@@ -25,6 +25,8 @@ export interface AppUrlState {
   geoRound: RoundKey;
   geoLayer: LayerKey;
   geoCity: string;
+  geoSector: string;
+  geoKkov: string;
   mapYear: YearKey;
   mapRegion: string;
   mapFounder: string;
@@ -57,6 +59,8 @@ export const DEFAULT_STATE: AppUrlState = {
   geoRound: "1",
   geoLayer: "PRELIV_REALIZOVANY",
   geoCity: "",
+  geoSector: "ALL",
+  geoKkov: "ALL",
   mapYear: "2026",
   mapRegion: "ALL",
   mapFounder: "ALL",
@@ -174,7 +178,8 @@ export function parseUrlState(
   validRegionCodes: ReadonlySet<string>,
   validSectors: ReadonlySet<string> = new Set(),
   validKkovCodes: ReadonlySet<string> = new Set(),
-  validCityNames: ReadonlySet<string> = new Set()
+  validCityNames: ReadonlySet<string> = new Set(),
+  defaultSchoolId?: string
 ): AppUrlState {
   const params = new URLSearchParams(search);
 
@@ -182,9 +187,12 @@ export function parseUrlState(
   const tab: TabId =
     rawTab && VALID_TABS.has(rawTab as TabId) ? (rawTab as TabId) : DEFAULT_STATE.tab;
 
-  const fallbackSchool = validSchoolIds.has(DEFAULT_STATE.school)
-    ? DEFAULT_STATE.school
-    : validSchoolIds.values().next().value ?? DEFAULT_STATE.school;
+  const fallbackSchool =
+    defaultSchoolId && validSchoolIds.has(defaultSchoolId)
+      ? defaultSchoolId
+      : validSchoolIds.has(DEFAULT_STATE.school)
+        ? DEFAULT_STATE.school
+        : validSchoolIds.values().next().value ?? DEFAULT_STATE.school;
   const rawSchool = params.get("school");
   const school = rawSchool && validSchoolIds.has(rawSchool) ? rawSchool : fallbackSchool;
 
@@ -229,6 +237,16 @@ export function parseUrlState(
     tab === "geomap" && rawCity && (validCityNames.size === 0 || validCityNames.has(rawCity))
       ? rawCity
       : DEFAULT_STATE.geoCity;
+  const rawSector = params.get("sector");
+  const rawKkov = params.get("kkov");
+  const geoSector =
+    tab === "geomap" && rawSector && validSectors.has(rawSector)
+      ? rawSector
+      : DEFAULT_STATE.geoSector;
+  const geoKkov =
+    tab === "geomap" && rawKkov && validKkovCodes.has(rawKkov)
+      ? rawKkov
+      : DEFAULT_STATE.geoKkov;
   const mapYear =
     tab === "map"
       ? parseYearKey(rawYear ?? params.get("mapYear"), DEFAULT_STATE.mapYear)
@@ -252,11 +270,9 @@ export function parseUrlState(
   const mapArch =
     rawArch && SLUG_TO_ARCH[rawArch] ? SLUG_TO_ARCH[rawArch] : DEFAULT_STATE.mapArch;
 
-  const rawSector = params.get("sector");
   const mapSector =
     rawSector && validSectors.has(rawSector) ? rawSector : DEFAULT_STATE.mapSector;
 
-  const rawKkov = params.get("kkov");
   const mapKkov =
     rawKkov && validKkovCodes.has(rawKkov) ? rawKkov : DEFAULT_STATE.mapKkov;
 
@@ -317,6 +333,8 @@ export function parseUrlState(
     geoRound,
     geoLayer,
     geoCity,
+    geoSector,
+    geoKkov,
     mapYear,
     mapRegion,
     mapFounder,
@@ -343,7 +361,7 @@ export function serializeUrlState(state: AppUrlState): string {
   if (state.tab === "overview") {
     params.set("tab", "overview");
   } else if (state.tab === "explorer") {
-    if (state.school !== DEFAULT_STATE.school) {
+    if (state.school) {
       params.set("school", state.school);
     }
     if (state.field !== DEFAULT_STATE.field) {
@@ -379,6 +397,12 @@ export function serializeUrlState(state: AppUrlState): string {
     }
     if (state.geoRound !== DEFAULT_STATE.geoRound) {
       params.set("round", state.geoRound);
+    }
+    if (state.geoSector !== DEFAULT_STATE.geoSector) {
+      params.set("sector", state.geoSector);
+    }
+    if (state.geoKkov !== DEFAULT_STATE.geoKkov) {
+      params.set("kkov", state.geoKkov);
     }
   } else if (state.tab === "map") {
     params.set("tab", "map");

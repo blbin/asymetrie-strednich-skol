@@ -177,12 +177,11 @@ function composeAnnotatedExportCanvas(
 
   ctx.fillStyle = "#475569";
   ctx.font = '500 14px "Inter", system-ui, sans-serif';
-  ctx.fillText(EXPORT_ATTRIBUTION, padX, footerTop + 26, totalWidth - padX * 2 - 140);
+  ctx.fillText(EXPORT_ATTRIBUTION, padX, footerTop + 26, totalWidth - padX * 2 - 145);
 
-  const dateText = new Date().toLocaleDateString("cs-CZ");
-  ctx.fillStyle = "#94a3b8";
+  ctx.fillStyle = "#64748b";
   ctx.textAlign = "right";
-  ctx.fillText(`Export: ${dateText}`, totalWidth - padX, footerTop + 26);
+  ctx.fillText("Licence: CC BY 4.0", totalWidth - padX, footerTop + 26);
   ctx.textAlign = "left";
 
   return canvas;

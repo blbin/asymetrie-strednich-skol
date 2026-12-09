@@ -123,6 +123,8 @@ let geoYear: YearKey = DEFAULT_STATE.geoYear;
 let geoRound: RoundKey = DEFAULT_STATE.geoRound;
 let geoLayer: LayerKey = DEFAULT_STATE.geoLayer;
 let geoCity: string = DEFAULT_STATE.geoCity;
+let geoSector: string = DEFAULT_STATE.geoSector;
+let geoKkov: string = DEFAULT_STATE.geoKkov;
 type GeoCorridorsMode = "top25" | "none";
 let geoCorridorsMode: GeoCorridorsMode = "top25";
 let mapYear: YearKey = DEFAULT_STATE.mapYear;
@@ -142,6 +144,8 @@ let scoreLength: string = DEFAULT_STATE.scoreLength;
 let scoreSector: string = DEFAULT_STATE.scoreSector;
 let scoreKkov: string = DEFAULT_STATE.scoreKkov;
 let stressYear = DEFAULT_STATE.stressYear;
+
+let stressCsuMode: "variants" | "cohorts" = "variants";
 
 type TrajectoryMode = "delta" | "raw";
 type TrajectoryScope = "detail" | "all";
@@ -352,6 +356,8 @@ function getCurrentUrlState(): AppUrlState {
     geoRound,
     geoLayer,
     geoCity,
+    geoSector,
+    geoKkov,
     mapYear,
     mapRegion,
     mapFounder,
@@ -390,7 +396,8 @@ function syncDocumentTitle(): void {
     document.title = `Kraje a obory (${formatPeriodLabel(flowsYear, flowsRound)}) · ${BASE_TITLE}`;
   } else if (currentTab === "geomap") {
     const cityPrefix = geoCity ? `${geoCity} · ` : "";
-    document.title = `${cityPrefix}Mapa ČR (${formatPeriodLabel(geoYear, geoRound)}) · ${BASE_TITLE}`;
+    const fieldTag = geoKkov !== "ALL" ? ` · ${geoKkov}` : geoSector !== "ALL" ? ` · ${geoSector}` : "";
+    document.title = `${cityPrefix}Mapa ČR (${formatPeriodLabel(geoYear, geoRound)}${fieldTag}) · ${BASE_TITLE}`;
   } else if (currentTab === "map") {
     const myLbl = mapYear === "ALL" ? "2024–2026" : mapYear;
     document.title = `Mapa pozic (NSI×JPZ · ${myLbl}) · ${BASE_TITLE}`;
@@ -459,6 +466,13 @@ function syncControlsFromState(): void {
   if (geoSearchEl && document.activeElement !== geoSearchEl) {
     geoSearchEl.value = geoCity;
   }
+
+  const geoSectorEl = document.getElementById("geo-sector") as HTMLSelectElement | null;
+  if (geoSectorEl) geoSectorEl.value = geoSector;
+
+  populateKkovSelect(geoSector, "geo-kkov");
+  const geoKkovEl = document.getElementById("geo-kkov") as HTMLSelectElement | null;
+  if (geoKkovEl) geoKkovEl.value = geoKkov;
 
   const mapYearEl = document.getElementById("map-year") as HTMLSelectElement | null;
   if (mapYearEl) mapYearEl.value = mapYear;
@@ -1358,19 +1372,19 @@ function stepTrajectoryZoom(direction: "in" | "out"): void {
   trajectoryChart.dispatchAction({ type: "dataZoom", dataZoomIndex: 1, startValue: ny0, endValue: ny1 });
 }
 
-function populateKkovSelect(sectorFilter: string): void {
-  const mapKkovEl = document.getElementById("map-kkov") as HTMLSelectElement | null;
-  if (!mapKkovEl || !appData) return;
+function populateKkovSelect(sectorFilter: string, selectId = "map-kkov"): void {
+  const kkovEl = document.getElementById(selectId) as HTMLSelectElement | null;
+  if (!kkovEl || !appData) return;
 
   const catalog = appData.kkov_catalog ?? [];
-  mapKkovEl.innerHTML = "";
+  kkovEl.innerHTML = "";
 
   const allOpt = document.createElement("option");
   allOpt.value = "ALL";
 
   if (sectorFilter === "ALL") {
     allOpt.textContent = `Všech ${catalog.length} oborů KKOV`;
-    mapKkovEl.appendChild(allOpt);
+    kkovEl.appendChild(allOpt);
 
     const byMacro = new Map<string, KkovCatalogItem[]>();
     for (const item of catalog) {
@@ -1389,19 +1403,19 @@ function populateKkovSelect(sectorFilter: string): void {
         opt.textContent = `${item.k} · ${item.n} (${item.c} šk.)`;
         group.appendChild(opt);
       }
-      mapKkovEl.appendChild(group);
+      kkovEl.appendChild(group);
     }
   } else {
     const items = catalog
       .filter((item) => item.m === sectorFilter)
       .sort((a, b) => a.n.localeCompare(b.n, "cs"));
     allOpt.textContent = `Všechny obory ve skupině (${items.length})`;
-    mapKkovEl.appendChild(allOpt);
+    kkovEl.appendChild(allOpt);
     for (const item of items) {
       const opt = document.createElement("option");
       opt.value = item.k;
       opt.textContent = `${item.k} · ${item.n} (${item.c} šk.)`;
-      mapKkovEl.appendChild(opt);
+      kkovEl.appendChild(opt);
     }
   }
 }
@@ -1487,6 +1501,14 @@ function applyUrlState(state: AppUrlState): void {
   geoRound = state.geoRound;
   geoLayer = state.geoLayer;
   geoCity = state.geoCity;
+  geoSector = state.geoSector;
+  geoKkov = state.geoKkov;
+  if (geoSector !== "ALL" && geoKkov !== "ALL") {
+    const cat = kkovByCode.get(geoKkov);
+    if (cat && cat.m !== geoSector) {
+      geoSector = cat.m;
+    }
+  }
   mapYear = state.mapYear;
   mapRegion = state.mapRegion;
   mapFounder = state.mapFounder;
@@ -1528,7 +1550,9 @@ function getTabStateKey(tabId: TabId): string {
   }
   if (tabId === "regions") return `${flowsYear}|${flowsRound}`;
   if (tabId === "geomap") {
-    return `${geoYear}|${geoRound}|${geoLayer}|${geoCity}|${geoCorridorsMode}|${cityFlows && geoJsonLoaded ? "1" : "0"}`;
+    const fldFiltered = geoSector !== "ALL" || geoKkov !== "ALL";
+    const fldReady = !fldFiltered || fieldEdgesCache[geoLayer] ? "1" : "0";
+    return `${geoYear}|${geoRound}|${geoLayer}|${geoCity}|${geoSector}|${geoKkov}|${geoCorridorsMode}|${cityFlows && geoJsonLoaded ? "1" : "0"}|${fldReady}`;
   }
   if (tabId === "map") {
     const extReady = mapYear === "2026" || extendedEdges ? "1" : "0";
@@ -2223,6 +2247,147 @@ function renderInspector(
   const daClass = s.da35 !== null && s.da35 <= -8 ? "neg" : s.da35 !== null && s.da35 >= 0 ? "pos" : "";
   const nsiClass = nsiVal !== null && nsiVal > 0.25 ? "pos" : nsiVal !== null && nsiVal < -0.25 ? "neg" : "";
 
+  // Live 3-Signal Early Warning (I&W) Scorecard (Chapter 4 thresholds)
+  const iwSignals: Array<{ title: string; status: "high" | "med" | "low" | "na"; badge: string; detail: string }> = [];
+  const kdemoVal = s.kdemo ?? 0;
+  if (s.dep > 35 && s.nsi < -0.25 && kdemoVal < -8) {
+    iwSignals.push({
+      title: "1. Strukturální expozice",
+      status: "high",
+      badge: "Kritické riziko",
+      detail: `P2+ ${fmtNum(s.dep, 1, " %")} (> 35 %), NSI ${fmtSigned(s.nsi, 2)}, kraj ${fmtSigned(kdemoVal, 1, " %")}`,
+    });
+  } else if (s.dep > 35 || (s.da35 !== null && s.da35 <= -10)) {
+    iwSignals.push({
+      title: "1. Strukturální expozice",
+      status: "med",
+      badge: "Zvýšené riziko",
+      detail: `P2+ ${fmtNum(s.dep, 1, " %")} · DA 2035: ${fmtSigned(s.da35, 1, " %")}`,
+    });
+  } else {
+    iwSignals.push({
+      title: "1. Strukturální expozice",
+      status: "low",
+      badge: "Stabilní",
+      detail: `P2+ ${fmtNum(s.dep, 1, " %")} · DA 2035: ${fmtSigned(s.da35, 1, " %")}`,
+    });
+  }
+
+  if (!extendedEdges && !extendedEdgesFailed) {
+    void ensureExtendedEdges().then((loaded) => {
+      if (loaded && currentTab === "explorer" && selectedSchoolId === s.id) {
+        renderExplorer();
+      }
+    });
+  }
+  const pt24 = resolveTrajectoryPoint(s, "2024");
+  const pt25 = resolveTrajectoryPoint(s, "2025");
+  const pt26 = resolveTrajectoryPoint(s, "2026");
+  const refPt =
+    pt24?.delta !== null && pt24?.delta !== undefined
+      ? pt24
+      : pt25?.delta !== null && pt25?.delta !== undefined
+        ? pt25
+        : null;
+  const trendSpanLbl = refPt?.year === "2024" ? "24→26" : "25→26";
+  if (refPt?.delta !== null && refPt?.delta !== undefined && pt26?.delta !== null && pt26?.delta !== undefined) {
+    const dDelta = +(pt26.delta - refPt.delta).toFixed(1);
+    if (dDelta < -2.5) {
+      iwSignals.push({
+        title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+        status: "high",
+        badge: "Varování",
+        detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku (práh < −2,5 b.)`,
+      });
+    } else if (dDelta < -1.0) {
+      iwSignals.push({
+        title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+        status: "med",
+        badge: "Mírný pokles",
+        detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+      });
+    } else {
+      iwSignals.push({
+        title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+        status: "low",
+        badge: "Bez propadu",
+        detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+      });
+    }
+  } else {
+    iwSignals.push({
+      title: "2. Trend JPZ přelivu (24→26)",
+      status: "na",
+      badge: extendedEdges ? "Nehodnoceno" : "Načítám…",
+      detail: extendedEdges ? "Chybí srovnatelné JPZ přelivu v předchozích letech" : "Čekám na data 2024–2025",
+    });
+  }
+
+  const edges26V2 = appData?.edges["2026"]?.PRELIV_REALIZOVANY ?? [];
+  const inEdges26 = edges26V2.filter((e) => e[1] === s.id);
+  const wInSum = inEdges26.reduce((acc, e) => acc + e[2], 0);
+  if (wInSum >= 5) {
+    const hhi = inEdges26.reduce((acc, e) => acc + (e[2] / wInSum) ** 2, 0);
+    const cbWeight = inEdges26.reduce((acc, e) => {
+      const src = schoolById.get(e[0]);
+      return acc + (src && src.kk !== s.kk ? e[2] : 0);
+    }, 0);
+    const cbPct = (cbWeight / wInSum) * 100;
+    if (hhi > 0.4 || cbPct > 20) {
+      iwSignals.push({
+        title: "3. Koncentrace zdrojů (HHI)",
+        status: "high",
+        badge: "Koncentrované",
+        detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
+      });
+    } else if (hhi > 0.25 || cbPct > 12) {
+      iwSignals.push({
+        title: "3. Koncentrace zdrojů (HHI)",
+        status: "med",
+        badge: "Střední vazba",
+        detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
+      });
+    } else {
+      iwSignals.push({
+        title: "3. Koncentrace zdrojů (HHI)",
+        status: "low",
+        badge: "Diverzifikované",
+        detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
+      });
+    }
+  } else {
+    iwSignals.push({
+      title: "3. Koncentrace zdrojů (HHI)",
+      status: "na",
+      badge: "Nízký přítok",
+      detail: `Příchozí V2 nad prahem w ≥ 2 činí ${fmtNum(wInSum, 0)} žáků`,
+    });
+  }
+
+  const iwCardHtml = `
+    <div class="iw-card">
+      <div class="iw-card-head">
+        <span>Semafor včasného varování (I&amp;W)</span>
+        ${tipIcon("Tři prahové signály včasného varování CI: (1) P2+ > 35 % při NSI < −0,25 a poklesu kraje > 8 %; (2) pokles příchozího JPZ 2024→2026 oproti mediánu o více než 2,5 b.; (3) koncentrace příchozích zdrojů HHI > 0,40 nebo přeshraniční podíl > 20 %.", "Vysvětlení semaforu I&W")}
+      </div>
+      <div class="iw-rows">
+        ${iwSignals
+          .map(
+            (sig) => `
+          <div class="iw-row">
+            <div class="iw-row-top">
+              <span class="iw-title">${esc(sig.title)}</span>
+              <span class="iw-badge is-${sig.status}">${esc(sig.badge)}</span>
+            </div>
+            <div class="iw-detail">${esc(sig.detail)}</div>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+    </div>
+  `;
+
   const rivalsHtml =
     s.sim.length > 0
       ? s.sim
@@ -2475,12 +2640,15 @@ function renderInspector(
     ${activeFieldBannerHtml}
     <div class="inspector-actions-bar">
       <button type="button" class="btn-secondary btn-xs" id="insp-add-compare">+ Porovnat školu</button>
+      <button type="button" class="btn-secondary btn-xs" id="insp-print-profile" title="Vytisknout nebo uložit 1stránkový CI profil školy do PDF">Tisknout CI profil</button>
     </div>
     ${warningHtml}
 
     <div class="kpi-grid">
       ${kpiCardsHtml}
     </div>
+
+    ${iwCardHtml}
 
     ${scopeNoteHtml}
 
@@ -2511,10 +2679,24 @@ function renderInspector(
       <div class="inspector-section-body">
         <div class="inspector-flow-sub">Nejsilnější příchozí toky (odkud uchazeči přicházejí)</div>
         <table class="flow-mini-table">
+          <thead>
+            <tr>
+              <th>Škola</th>
+              <th class="num">Uchazečů</th>
+              <th class="num" title="Průměrné JPZ přesunutých uchazečů (ČJ + MA ze 100 b.)">Prům. JPZ</th>
+            </tr>
+          </thead>
           <tbody>${renderFlowRows(topIn, true)}</tbody>
         </table>
         <div class="inspector-flow-sub">Nejsilnější odchozí toky (kam uchazeči přetékají)</div>
         <table class="flow-mini-table">
+          <thead>
+            <tr>
+              <th>Škola</th>
+              <th class="num">Uchazečů</th>
+              <th class="num" title="Průměrné JPZ přesunutých uchazečů (ČJ + MA ze 100 b.)">Prům. JPZ</th>
+            </tr>
+          </thead>
           <tbody>${renderFlowRows(topOut, false)}</tbody>
         </table>
         ${
@@ -2646,6 +2828,9 @@ function renderInspector(
   });
   panel.querySelector("#insp-add-compare")?.addEventListener("click", () => {
     addSchoolToCompare(s.id);
+  });
+  panel.querySelector("#insp-print-profile")?.addEventListener("click", () => {
+    window.print();
   });
   panel.querySelector("#btn-export-insp-curve-png")?.addEventListener("click", () => {
     exportEChartsPng(inspectorCurveChart, {
@@ -3440,21 +3625,180 @@ function buildCityStats(cities: CityMetaTuple[], bucket: CityFlowsBucket | undef
 }
 
 let cachedGeoStatsKey = "";
+let cachedGeoBucket: CityFlowsBucket | undefined = undefined;
 let cachedGeoStats: CityAggStats | null = null;
 let cachedCityIdxByName = new Map<string, number>();
 
-function getGeoStats(): { cities: CityMetaTuple[]; bucket: CityFlowsBucket | undefined; stats: CityAggStats } | null {
-  if (!cityFlows) return null;
-  const key = `${geoRound}|${geoYear}|${geoLayer}`;
-  const bucket = cityFlows.flows[geoRound]?.[geoYear]?.[geoLayer];
-  if (cachedGeoStatsKey !== key || !cachedGeoStats) {
-    cachedGeoStats = buildCityStats(cityFlows.cities, bucket);
-    cachedGeoStatsKey = key;
-    if (cachedCityIdxByName.size !== cityFlows.cities.length) {
-      cachedCityIdxByName = new Map(cityFlows.cities.map((c, idx) => [c[0], idx]));
+function isGeoFieldFiltered(): boolean {
+  return geoSector !== "ALL" || geoKkov !== "ALL";
+}
+
+function getGeoTargetKkovs(): Set<string> | null {
+  if (geoKkov !== "ALL") return new Set([geoKkov]);
+  if (geoSector !== "ALL" && appData) {
+    const res = new Set<string>();
+    for (const item of appData.kkov_catalog ?? []) {
+      if (item.m === geoSector) res.add(item.k);
+    }
+    return res;
+  }
+  return null;
+}
+
+function getGeoFieldLabel(short = false): string {
+  if (geoKkov !== "ALL") {
+    if (short) return geoKkov;
+    const nm = getKkovName(geoKkov);
+    return nm ? `${geoKkov} (${nm})` : geoKkov;
+  }
+  if (geoSector !== "ALL") return geoSector;
+  return "";
+}
+
+interface AggPairAcc {
+  s: string;
+  d: string;
+  w: number;
+  jw: number;
+  jn: number;
+  cw: number;
+  mw: number;
+  cn: number;
+}
+
+function addToPairAcc(
+  map: Map<string, AggPairAcc>,
+  key: string,
+  s: string,
+  d: string,
+  w: number,
+  j: number | null | undefined,
+  c: number | null | undefined,
+  m: number | null | undefined
+): void {
+  let acc = map.get(key);
+  if (!acc) {
+    acc = { s, d, w: 0, jw: 0, jn: 0, cw: 0, mw: 0, cn: 0 };
+    map.set(key, acc);
+  }
+  acc.w += w;
+  if (j !== null && j !== undefined) {
+    acc.jw += j * w;
+    acc.jn += w;
+  }
+  if (c !== null && c !== undefined && m !== null && m !== undefined) {
+    acc.cw += c * w;
+    acc.mw += m * w;
+    acc.cn += w;
+  }
+}
+
+function buildFieldCityBucket(
+  cities: CityMetaTuple[],
+  layerData: FieldLayerData,
+  round: RoundKey,
+  year: YearKey,
+  targetKkovs: Set<string>
+): CityFlowsBucket {
+  if (cachedCityIdxByName.size !== cities.length) {
+    cachedCityIdxByName = new Map(cities.map((c, idx) => [c[0], idx]));
+  }
+  const yearMap = layerData[round]?.[year];
+  if (!yearMap) return { e: [], intra: {} };
+
+  const outPairs = new Map<string, AggPairAcc>();
+  const inPairs = new Map<string, AggPairAcc>();
+
+  for (const [redizo, kmap] of Object.entries(yearMap)) {
+    for (const [kkov, bucket] of Object.entries(kmap)) {
+      if (!targetKkovs.has(kkov)) continue;
+      for (const tup of bucket.o ?? []) {
+        const [peer, w, j, c, m] = tup;
+        addToPairAcc(outPairs, `${redizo}|${peer}`, redizo, peer, w, j, c, m);
+      }
+      for (const tup of bucket.i ?? []) {
+        const [peer, w, j, c, m] = tup;
+        addToPairAcc(inPairs, `${peer}|${redizo}`, peer, redizo, w, j, c, m);
+      }
     }
   }
-  return { cities: cityFlows.cities, bucket, stats: cachedGeoStats };
+
+  const allKeys = new Set<string>([...outPairs.keys(), ...inPairs.keys()]);
+  const cityPairMap = new Map<
+    string,
+    { sc: number; dc: number; w: number; jw: number; jn: number; cw: number; mw: number; cn: number }
+  >();
+  const intra: Record<string, number> = {};
+
+  for (const key of allKeys) {
+    const oAcc = outPairs.get(key);
+    const iAcc = inPairs.get(key);
+    const chosen = oAcc && iAcc ? (oAcc.w >= iAcc.w ? oAcc : iAcc) : (oAcc ?? iAcc);
+    if (!chosen || chosen.w <= 0) continue;
+    const sSchool = schoolById.get(chosen.s);
+    const dSchool = schoolById.get(chosen.d);
+    if (!sSchool || !dSchool) continue;
+    const sc = cachedCityIdxByName.get(sSchool.ob);
+    const dc = cachedCityIdxByName.get(dSchool.ob);
+    if (sc === undefined || dc === undefined) continue;
+
+    if (sc === dc) {
+      const kIdx = String(sc);
+      intra[kIdx] = (intra[kIdx] ?? 0) + chosen.w;
+    } else {
+      const cpKey = `${sc}|${dc}`;
+      let cp = cityPairMap.get(cpKey);
+      if (!cp) {
+        cp = { sc, dc, w: 0, jw: 0, jn: 0, cw: 0, mw: 0, cn: 0 };
+        cityPairMap.set(cpKey, cp);
+      }
+      cp.w += chosen.w;
+      cp.jw += chosen.jw;
+      cp.jn += chosen.jn;
+      cp.cw += chosen.cw;
+      cp.mw += chosen.mw;
+      cp.cn += chosen.cn;
+    }
+  }
+
+  const e: CityEdgeTuple[] = [];
+  for (const cp of cityPairMap.values()) {
+    const avgJ = cp.jn > 0 ? +(cp.jw / cp.jn).toFixed(1) : null;
+    const avgC = cp.cn > 0 ? +(cp.cw / cp.cn).toFixed(1) : null;
+    const avgM = cp.cn > 0 ? +(cp.mw / cp.cn).toFixed(1) : null;
+    if (avgC !== null && avgM !== null) {
+      e.push([cp.sc, cp.dc, cp.w, avgJ, avgC, avgM]);
+    } else if (avgJ !== null) {
+      e.push([cp.sc, cp.dc, cp.w, avgJ]);
+    } else {
+      e.push([cp.sc, cp.dc, cp.w]);
+    }
+  }
+  e.sort((a, b) => b[2] - a[2]);
+  return { e, intra };
+}
+
+function getGeoStats(): { cities: CityMetaTuple[]; bucket: CityFlowsBucket | undefined; stats: CityAggStats } | null {
+  if (!cityFlows) return null;
+  if (cachedCityIdxByName.size !== cityFlows.cities.length) {
+    cachedCityIdxByName = new Map(cityFlows.cities.map((c, idx) => [c[0], idx]));
+  }
+  const filtered = isGeoFieldFiltered();
+  const fieldLayerData = filtered ? fieldEdgesCache[geoLayer] : undefined;
+  if (filtered && !fieldLayerData) return null;
+
+  const key = `${geoRound}|${geoYear}|${geoLayer}|${geoSector}|${geoKkov}`;
+  if (cachedGeoStatsKey !== key || !cachedGeoStats) {
+    const targetKkovs = filtered ? getGeoTargetKkovs() : null;
+    const bucket =
+      filtered && fieldLayerData && targetKkovs
+        ? buildFieldCityBucket(cityFlows.cities, fieldLayerData, geoRound, geoYear, targetKkovs)
+        : cityFlows.flows[geoRound]?.[geoYear]?.[geoLayer];
+    cachedGeoBucket = bucket;
+    cachedGeoStats = buildCityStats(cityFlows.cities, bucket);
+    cachedGeoStatsKey = key;
+  }
+  return { cities: cityFlows.cities, bucket: cachedGeoBucket, stats: cachedGeoStats };
 }
 
 function cityColorByNsi(nsiVal: number, total: number): string {
@@ -3484,6 +3828,8 @@ function renderGeoMap(): void {
   const metaEl = document.getElementById("geo-meta");
   const clearEl = document.getElementById("geo-city-clear") as HTMLButtonElement | null;
   if (clearEl) clearEl.hidden = geoCity === "";
+  const fieldClearEl = document.getElementById("geo-field-clear") as HTMLButtonElement | null;
+  if (fieldClearEl) fieldClearEl.hidden = !isGeoFieldFiltered();
 
   if (!geoJsonLoaded || !cityFlows) {
     if (metaEl) {
@@ -3494,6 +3840,23 @@ function renderGeoMap(): void {
     if (!geoDataFailed) {
       ensureGeoData().then((ok) => {
         if (ok && currentTab === "geomap") renderGeoMap();
+      });
+    }
+    return;
+  }
+
+  const layerShort =
+    geoLayer === "PRELIV_REALIZOVANY" ? "V2" : geoLayer === "PRELIV_PREFERENCE" ? "V1" : "V3";
+
+  if (isGeoFieldFiltered() && !fieldEdgesCache[geoLayer]) {
+    if (metaEl) {
+      metaEl.textContent = fieldEdgesFailed[geoLayer]
+        ? `Nepodařilo se načíst oborová data pro vrstvu ${layerShort}.`
+        : `Načítání oborových přelivů (${layerShort})…`;
+    }
+    if (!fieldEdgesFailed[geoLayer]) {
+      ensureFieldEdgesForLayer(geoLayer).then((fd) => {
+        if (fd && currentTab === "geomap") renderGeoMap();
       });
     }
     return;
@@ -3598,15 +3961,15 @@ function renderGeoMap(): void {
 
   if (metaEl) {
     const periodLbl = formatPeriodLabel(geoYear, geoRound);
-    const layerShort =
-      geoLayer === "PRELIV_REALIZOVANY" ? "V2" : geoLayer === "PRELIV_PREFERENCE" ? "V1" : "V3";
+    const fieldLbl = getGeoFieldLabel(true);
+    const fieldPart = fieldLbl ? ` · ${fieldLbl}` : "";
     const lockIdx = geoCity ? (cachedCityIdxByName.get(geoCity) ?? null) : null;
     if (lockIdx !== null) {
-      const bal = stats.outSum[lockIdx] - stats.inSum[lockIdx];
-      metaEl.textContent = `${periodLbl} · ${layerShort} · ${geoCity}: výtok ${fmtNum(stats.outSum[lockIdx], 0)} · přítok ${fmtNum(stats.inSum[lockIdx], 0)} (bilance ${fmtSigned(bal, 0)})`;
+      const bal = stats.inSum[lockIdx] - stats.outSum[lockIdx];
+      metaEl.textContent = `${periodLbl} · ${layerShort}${fieldPart} · ${geoCity}: přítok ${fmtNum(stats.inSum[lockIdx], 0)} · výtok ${fmtNum(stats.outSum[lockIdx], 0)} (bilance ${fmtSigned(bal, 0)})`;
     } else {
       const nPairs = bucket?.e.length ?? 0;
-      metaEl.textContent = `${periodLbl} · ${layerShort} · ${fmtNum(stats.totalInterWeight, 0)} meziměstských přesunů (${fmtNum(nPairs, 0)} párů)`;
+      metaEl.textContent = `${periodLbl} · ${layerShort}${fieldPart} · ${fmtNum(stats.totalInterWeight, 0)} meziměstských přesunů (${fmtNum(nPairs, 0)} párů)`;
     }
   }
 
@@ -3765,7 +4128,7 @@ function updateGeoMapSeries(): void {
         const krName = KRAJ_NAMES[kk] ?? kk;
         const o = stats.outSum[idx];
         const iVal = stats.inSum[idx];
-        const bal = o - iVal;
+        const bal = iVal - o;
         const inSplit = jpzBreakdownHtml(stats.avgCjIn[idx], stats.avgMaIn[idx]);
         const jpzStr =
           stats.avgJpzIn[idx] !== null
@@ -3821,15 +4184,17 @@ function renderGeoInspector(): void {
   }
   const { cities, bucket, stats } = resolved;
   const periodLbl = formatPeriodLabel(geoYear, geoRound);
+  const fieldLbl = getGeoFieldLabel(false);
+  const targetKkovs = isGeoFieldFiltered() ? getGeoTargetKkovs() : null;
   const lockedIdx = geoCity ? (cachedCityIdxByName.get(geoCity) ?? null) : null;
 
   if (lockedIdx === null) {
     const topCorridors = (bucket?.e ?? []).slice(0, 12);
     const rankedByBal = cities
-      .map((c, idx) => ({ idx, name: c[0], kk: c[1], bal: stats.outSum[idx] - stats.inSum[idx], out: stats.outSum[idx], inVal: stats.inSum[idx] }))
+      .map((c, idx) => ({ idx, name: c[0], kk: c[1], bal: stats.inSum[idx] - stats.outSum[idx], out: stats.outSum[idx], inVal: stats.inSum[idx] }))
       .filter((r) => r.out + r.inVal > 0);
-    const topExporters = [...rankedByBal].sort((a, b) => b.bal - a.bal).slice(0, 6);
-    const topReceivers = [...rankedByBal].sort((a, b) => a.bal - b.bal).slice(0, 6);
+    const topExporters = [...rankedByBal].sort((a, b) => a.bal - b.bal).slice(0, 6);
+    const topReceivers = [...rankedByBal].sort((a, b) => b.bal - a.bal).slice(0, 6);
 
     const corrHtml =
       topCorridors.length > 0
@@ -3842,11 +4207,15 @@ function renderGeoInspector(): void {
               </tr>
             `)
             .join("")
-        : `<tr><td colspan="3" style="color:var(--ink-muted)">Žádné meziměstské toky pro vybrané období.</td></tr>`;
+        : `<tr><td colspan="3" style="color:var(--ink-muted)">${
+            isGeoFieldFiltered()
+              ? "Žádné meziměstské toky pro vybraný obor v této vrstvě (zkuste Vrstvu 1: Preference nebo souhrn 2024–2026)."
+              : "Žádné meziměstské toky pro vybrané období."
+          }</td></tr>`;
 
     panel.innerHTML = `
       <h2 class="inspector-title">Meziměstské přelivy ČR</h2>
-      <p class="inspector-sub">${esc(periodLbl)} · 329 obcí se středními školami</p>
+      <p class="inspector-sub">${esc(periodLbl)}${fieldLbl ? ` · ${esc(fieldLbl)}` : " · 329 obcí se středními školami"}</p>
       <div class="kpi-grid">
         <div class="kpi-item">
           <div class="kpi-label">Meziměstský přeliv</div>
@@ -3874,6 +4243,13 @@ function renderGeoInspector(): void {
 
       <h3 class="sub-heading">Nejsilnější meziměstské koridory</h3>
       <table class="flow-mini-table">
+        <thead>
+          <tr>
+            <th>Koridor</th>
+            <th class="num">Uchazečů</th>
+            <th class="num" title="Průměrné JPZ přesunutých uchazečů (ČJ + MA ze 100 b.)">Prům. JPZ</th>
+          </tr>
+        </thead>
         <tbody>${corrHtml}</tbody>
       </table>
 
@@ -3884,7 +4260,7 @@ function renderGeoInspector(): void {
           .map((r) => `
             <button type="button" class="rival-btn" data-geo-city="${esc(r.name)}">
               <span><span class="rival-name">${esc(r.name)}</span><span class="rival-meta">Výtok ${fmtNum(r.out, 0)} · Přítok ${fmtNum(r.inVal, 0)}</span></span>
-              <span class="rival-score">${fmtSigned(r.bal, 0)}</span>
+              <span class="rival-score" title="Čistá bilance (přítok − výtok)">${fmtSigned(r.bal, 0)}</span>
             </button>
           `)
           .join("")}
@@ -3893,7 +4269,7 @@ function renderGeoInspector(): void {
           .map((r) => `
             <button type="button" class="rival-btn" data-geo-city="${esc(r.name)}">
               <span><span class="rival-name">${esc(r.name)}</span><span class="rival-meta">Přítok ${fmtNum(r.inVal, 0)} · Výtok ${fmtNum(r.out, 0)}</span></span>
-              <span class="rival-score" style="color:var(--terracotta)">${fmtSigned(r.bal, 0)}</span>
+              <span class="rival-score" style="color:var(--terracotta)" title="Čistá bilance (přítok − výtok)">${fmtSigned(r.bal, 0)}</span>
             </button>
           `)
           .join("")}
@@ -3904,15 +4280,18 @@ function renderGeoInspector(): void {
     const krName = KRAJ_NAMES[kk] ?? kk;
     const outV = stats.outSum[lockedIdx];
     const inV = stats.inSum[lockedIdx];
-    const balV = outV - inV;
+    const balV = inV - outV;
     const nsiV = stats.nsi[lockedIdx];
     const intraV = stats.intra[lockedIdx];
     const nsiCls = nsiV >= 0.2 ? "pos" : nsiV <= -0.2 ? "neg" : "";
     const outList = stats.outByCity[lockedIdx];
     const inList = stats.inByCity[lockedIdx];
-    const schoolsInCity = (appData?.schools ?? [])
-      .filter((s) => s.ob === cName)
-      .sort((a, b) => b.ro + b.ri - (a.ro + a.ri));
+    const allSchoolsInCity = (appData?.schools ?? []).filter((s) => s.ob === cName);
+    const schoolsInCity = (
+      targetKkovs
+        ? allSchoolsInCity.filter((s) => (s.f ?? []).some((ft) => targetKkovs.has(ft[0])))
+        : allSchoolsInCity
+    ).sort((a, b) => b.ro + b.ri - (a.ro + a.ri));
 
     const renderCityFlowRows = (items: CityEdgeTuple[], isIn: boolean): string => {
       if (items.length === 0) {
@@ -3942,7 +4321,7 @@ function renderGeoInspector(): void {
             <span class="rival-name">${esc(shortLabel(s.n, 34))}</span>
             <span class="rival-meta">${esc(s.arch)} · NSI ${fmtSigned(s.nsi, 2)}</span>
           </span>
-          <span class="rival-score">${fmtNum(s.ro + s.ri, 0)}</span>
+          <span class="rival-score" title="Celkem realizovaných přelivů V2 (výtok + přítok)">${fmtNum(s.ro + s.ri, 0)} přel.</span>
         </button>
       `)
       .join("");
@@ -3953,7 +4332,7 @@ function renderGeoInspector(): void {
         <button type="button" class="geo-back-btn" id="geo-inspector-reset">← Celá ČR</button>
       </div>
       <h2 class="inspector-title">${esc(cName)}</h2>
-      <p class="inspector-sub">${esc(periodLbl)} · ${fmtNum(nSch, 0)} středních škol ve městě</p>
+      <p class="inspector-sub">${esc(periodLbl)}${fieldLbl ? ` · ${esc(fieldLbl)}` : ""} · ${fmtNum(nSch, 0)} středních škol ve městě</p>
       <div class="kpi-grid">
         <div class="kpi-item">
           <div class="kpi-label">Meziměstský výtok</div>
@@ -3987,7 +4366,16 @@ function renderGeoInspector(): void {
           <span class="inspector-count-pill">${fmtNum(outList.length, 0)} měst</span>
         </summary>
         <div class="inspector-section-body">
-          <table class="flow-mini-table"><tbody>${renderCityFlowRows(outList, false)}</tbody></table>
+          <table class="flow-mini-table">
+            <thead>
+              <tr>
+                <th>Město</th>
+                <th class="num">Uchazečů</th>
+                <th class="num" title="Průměrné JPZ přesunutých uchazečů (ČJ + MA ze 100 b.)">Prům. JPZ</th>
+              </tr>
+            </thead>
+            <tbody>${renderCityFlowRows(outList, false)}</tbody>
+          </table>
         </div>
       </details>
 
@@ -3997,13 +4385,22 @@ function renderGeoInspector(): void {
           <span class="inspector-count-pill">${fmtNum(inList.length, 0)} měst</span>
         </summary>
         <div class="inspector-section-body">
-          <table class="flow-mini-table"><tbody>${renderCityFlowRows(inList, true)}</tbody></table>
+          <table class="flow-mini-table">
+            <thead>
+              <tr>
+                <th>Město</th>
+                <th class="num">Uchazečů</th>
+                <th class="num" title="Průměrné JPZ přesunutých uchazečů (ČJ + MA ze 100 b.)">Prům. JPZ</th>
+              </tr>
+            </thead>
+            <tbody>${renderCityFlowRows(inList, true)}</tbody>
+          </table>
         </div>
       </details>
 
       <details class="inspector-section" data-geo-section="schools"${geoInspectorOpenState.schools ? " open" : ""}>
         <summary class="inspector-summary">
-          <span class="inspector-summary-left"><span>Střední školy ve městě</span></span>
+          <span class="inspector-summary-left"><span>${targetKkovs ? "Školy ve městě s vybraným oborem" : "Střední školy ve městě"}</span></span>
           <span class="inspector-count-pill">${fmtNum(schoolsInCity.length, 0)}</span>
         </summary>
         <div class="inspector-section-body">
@@ -4331,6 +4728,135 @@ function renderScatterMap(): void {
   tabRenderKeys.map = getTabStateKey("map");
 }
 
+function renderStressCsuChart(): void {
+  if (!appData) return;
+  const csuEl = document.getElementById("chart-csu-national");
+  if (!csuEl) return;
+  if (!csuNationalChart) csuNationalChart = echarts.init(csuEl);
+  const nc = appData.nat_curves;
+  const titleEl = document.getElementById("csu-national-title");
+
+  if (stressCsuMode === "cohorts" && nc.cohorts_11_13_15_series) {
+    const cs = nc.cohorts_11_13_15_series;
+    if (titleEl) {
+      titleEl.textContent = "Srovnání tří věkových kohort ČSÚ 2024–2040 (11 / 13 / 15 let)";
+    }
+    csuNationalChart.setOption(
+      {
+        legend: { top: 0, textStyle: { fontSize: 11.5 } },
+        grid: { left: 56, right: 18, top: 36, bottom: 28 },
+        tooltip: {
+          trigger: "axis",
+          valueFormatter: (v: unknown) => (typeof v === "number" ? `${fmtNum(v, 0)} osob` : "—"),
+        },
+        xAxis: {
+          type: "category",
+          data: cs.years.map(String),
+          axisLabel: { color: "#52606D", fontSize: 11 },
+        },
+        yAxis: {
+          type: "value",
+          min: 80000,
+          max: 135000,
+          interval: 10000,
+          axisLabel: {
+            color: "#52606D",
+            fontSize: 11,
+            formatter: (v: number) => `${Math.round(v / 1000)} tis.`,
+          },
+          splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+        },
+        series: [
+          {
+            name: "15letí (4l./3l. obory)",
+            type: "line",
+            data: cs.age15,
+            symbolSize: 5,
+            lineStyle: { color: "#0F4C5C", width: 2.5 },
+            itemStyle: { color: "#0F4C5C" },
+          },
+          {
+            name: "13letí (6letá gymn.)",
+            type: "line",
+            data: cs.age13,
+            symbolSize: 5,
+            lineStyle: { color: "#D98E2B", width: 2.2 },
+            itemStyle: { color: "#D98E2B" },
+          },
+          {
+            name: "11letí (8letá gymn.)",
+            type: "line",
+            data: cs.age11,
+            symbolSize: 5,
+            lineStyle: { color: "#9E2A2B", type: "dashed", width: 2.4 },
+            itemStyle: { color: "#9E2A2B" },
+          },
+        ],
+      },
+      true
+    );
+  } else {
+    if (titleEl) {
+      titleEl.textContent = "Národní demografická projekce ČSÚ 2024–2040 (kohorta 15letých)";
+    }
+    csuNationalChart.setOption(
+      {
+        legend: { top: 0, textStyle: { fontSize: 11.5 } },
+        grid: { left: 56, right: 18, top: 36, bottom: 28 },
+        tooltip: {
+          trigger: "axis",
+          valueFormatter: (v: unknown) => (typeof v === "number" ? `${fmtNum(v, 0)} osob` : "—"),
+        },
+        xAxis: {
+          type: "category",
+          data: nc.years.map(String),
+          axisLabel: { color: "#52606D", fontSize: 11 },
+        },
+        yAxis: {
+          type: "value",
+          min: 85000,
+          max: 135000,
+          interval: 10000,
+          axisLabel: {
+            color: "#52606D",
+            fontSize: 11,
+            formatter: (v: number) => `${Math.round(v / 1000)} tis.`,
+          },
+          splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
+        },
+        series: [
+          {
+            name: "Vysoká varianta",
+            type: "line",
+            data: nc.vysoka,
+            symbol: "none",
+            itemStyle: { color: "#2B7A78" },
+            lineStyle: { color: "#2B7A78", type: "dashed", width: 1.5 },
+          },
+          {
+            name: "Střední varianta",
+            type: "line",
+            data: nc.stredni,
+            symbolSize: 6,
+            lineStyle: { color: "#0F4C5C", width: 2.5 },
+            itemStyle: { color: "#0F4C5C" },
+          },
+          {
+            name: "Nízká varianta",
+            type: "line",
+            data: nc.nizka,
+            symbol: "none",
+            itemStyle: { color: "#C85A32" },
+            lineStyle: { color: "#C85A32", type: "dashed", width: 1.5 },
+          },
+        ],
+      },
+      true
+    );
+  }
+  csuNationalChart.resize();
+}
+
 function renderStressTest(): void {
   if (!appData) return;
 
@@ -4408,64 +4934,8 @@ function renderStressTest(): void {
     return;
   }
 
-  // National ČSÚ 3-variant chart
-  const csuEl = document.getElementById("chart-csu-national");
-  if (csuEl) {
-    if (!csuNationalChart) csuNationalChart = echarts.init(csuEl);
-    const nc = appData.nat_curves;
-    csuNationalChart.setOption({
-      legend: { top: 0, textStyle: { fontSize: 11.5 } },
-      grid: { left: 56, right: 18, top: 36, bottom: 28 },
-      tooltip: {
-        trigger: "axis",
-        valueFormatter: (v: unknown) => (typeof v === "number" ? `${fmtNum(v, 0)} osob` : "—"),
-      },
-      xAxis: {
-        type: "category",
-        data: nc.years.map(String),
-        axisLabel: { color: "#52606D", fontSize: 11 },
-      },
-      yAxis: {
-        type: "value",
-        min: 85000,
-        max: 135000,
-        interval: 10000,
-        axisLabel: {
-          color: "#52606D",
-          fontSize: 11,
-          formatter: (v: number) => `${Math.round(v / 1000)} tis.`,
-        },
-        splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
-      },
-      series: [
-        {
-          name: "Vysoká varianta",
-          type: "line",
-          data: nc.vysoka,
-          symbol: "none",
-          itemStyle: { color: "#2B7A78" },
-          lineStyle: { color: "#2B7A78", type: "dashed", width: 1.5 },
-        },
-        {
-          name: "Střední varianta",
-          type: "line",
-          data: nc.stredni,
-          symbolSize: 6,
-          lineStyle: { color: "#0F4C5C", width: 2.5 },
-          itemStyle: { color: "#0F4C5C" },
-        },
-        {
-          name: "Nízká varianta",
-          type: "line",
-          data: nc.nizka,
-          symbol: "none",
-          itemStyle: { color: "#C85A32" },
-          lineStyle: { color: "#C85A32", type: "dashed", width: 1.5 },
-        },
-      ],
-    });
-    csuNationalChart.resize();
-  }
+  // National ČSÚ 3-variant or 3-cohort chart
+  renderStressCsuChart();
 
   // Archetypes table
   const tbody = document.querySelector("#archetypes-table tbody");
@@ -4493,7 +4963,10 @@ function renderStressTest(): void {
     if (bNote && adv.bootstrap_95_ci) {
       const bA = adv.bootstrap_95_ci.l2_mean_abs_asymmetry;
       const bG = adv.bootstrap_95_ci.private_vs_public_p2plus_gap_pb;
-      bNote.textContent = `500× neparametrický bootstrap (95% CI): průměrná asymetrie V2 |A_uv| = ${fmtNum(bA.point, 4)} [${fmtNum(bA.ci95_low, 4)}–${fmtNum(bA.ci95_high, 4)}]; rozdíl P2+ soukromé vs. veřejné = +${fmtNum(bG.point, 2)} p. b. [+${fmtNum(bG.ci95_low, 2)} až +${fmtNum(bG.ci95_high, 2)}]; etický práh n ≥ 30 splňuje ${fmtNum(adv.bootstrap_95_ci.ethical_threshold_n30_schools_meeting, 0)} škol.`;
+      const nMeet = adv.bootstrap_95_ci.ethical_threshold_n30_schools_meeting;
+      const nSmall = adv.bootstrap_95_ci.ethical_threshold_n30_schools_1_to_29 ?? 280;
+      const nInact = adv.bootstrap_95_ci.ethical_threshold_n30_schools_inactive_2026 ?? 31;
+      bNote.textContent = `500× neparametrický bootstrap (95% CI): průměrná asymetrie V2 |A_uv| = ${fmtNum(bA.point, 4)} [${fmtNum(bA.ci95_low, 4)}–${fmtNum(bA.ci95_high, 4)}]; rozdíl P2+ soukromé vs. veřejné = +${fmtNum(bG.point, 2)} p. b. [+${fmtNum(bG.ci95_low, 2)} až +${fmtNum(bG.ci95_high, 2)}]; etický práh n ≥ 30 splňuje ${fmtNum(nMeet, 0)} škol (${fmtNum(nSmall, 0)} pod prahem, ${fmtNum(nInact, 0)} bez přijatých v 1. kole 2026).`;
     }
     const cBody = document.querySelector("#cohorts-3-table tbody");
     if (cBody) {
@@ -5028,6 +5501,33 @@ function wireControls(): void {
     geoCorridorsMode = (e.target as HTMLSelectElement).value as GeoCorridorsMode;
     renderGeoMap();
   });
+  document.getElementById("geo-sector")?.addEventListener("change", (e) => {
+    geoSector = (e.target as HTMLSelectElement).value;
+    populateKkovSelect(geoSector, "geo-kkov");
+    if (geoKkov !== "ALL") {
+      const cat = kkovByCode.get(geoKkov);
+      if (geoSector !== "ALL" && (!cat || cat.m !== geoSector)) {
+        geoKkov = "ALL";
+      }
+    }
+    const geoKkovEl = document.getElementById("geo-kkov") as HTMLSelectElement | null;
+    if (geoKkovEl) geoKkovEl.value = geoKkov;
+    renderGeoMap();
+    syncUrl("push");
+  });
+  document.getElementById("geo-kkov")?.addEventListener("change", (e) => {
+    geoKkov = (e.target as HTMLSelectElement).value;
+    renderGeoMap();
+    syncUrl("push");
+  });
+  document.getElementById("geo-field-clear")?.addEventListener("click", () => {
+    if (!isGeoFieldFiltered()) return;
+    geoSector = "ALL";
+    geoKkov = "ALL";
+    syncControlsFromState();
+    renderGeoMap();
+    syncUrl("push");
+  });
   document.getElementById("geo-city-clear")?.addEventListener("click", () => {
     if (geoCity === "") return;
     geoCity = "";
@@ -5251,10 +5751,11 @@ function wireControls(): void {
   });
 
   document.getElementById("btn-export-geomap-png")?.addEventListener("click", () => {
+    const fieldLbl = getGeoFieldLabel(false);
     void exportEChartsPng(geoChart, {
-      filename: `mapa-cr-prelivy-${geoYear}-k${geoRound}.png`,
+      filename: `mapa-cr-prelivy-${geoYear}-k${geoRound}${geoKkov !== "ALL" ? `-${geoKkov.replace(/[^0-9A-Za-z]+/g, "")}` : ""}.png`,
       title: "Meziměstská mapa přelivů uchazečů v ČR",
-      subtitle: `${geoCity ? `Město: ${geoCity} · ` : ""}${LAYER_LABELS[geoLayer] ?? geoLayer} · ${formatPeriodLabel(geoYear, geoRound)}`,
+      subtitle: `${geoCity ? `Město: ${geoCity} · ` : ""}${fieldLbl ? `Obor: ${fieldLbl} · ` : ""}${LAYER_LABELS[geoLayer] ?? geoLayer} · ${formatPeriodLabel(geoYear, geoRound)}`,
       legendItems: [
         { label: "Čistý exportér", color: "#0F4C5C" },
         { label: "Vyvážený uzel", color: "#D98E2B" },
@@ -5295,11 +5796,31 @@ function wireControls(): void {
     });
   });
 
+  document.querySelectorAll<HTMLButtonElement>("[data-csu-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.csuMode as "variants" | "cohorts" | undefined;
+      if (!mode || mode === stressCsuMode) return;
+      stressCsuMode = mode;
+      document.querySelectorAll<HTMLButtonElement>("[data-csu-mode]").forEach((b) => {
+        const active = b.dataset.csuMode === stressCsuMode;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      renderStressCsuChart();
+    });
+  });
+
   document.getElementById("btn-export-csu-national-png")?.addEventListener("click", () => {
     void exportEChartsPng(csuNationalChart, {
-      filename: "csu-projekce-15leti-2024-2040.png",
-      title: "Národní demografická projekce ČSÚ 2024–2040 (kohorta 15letých)",
-      subtitle: "Střední, nízká a vysoká varianta projekce ČSÚ 130052-24",
+      filename: stressCsuMode === "cohorts" ? "csu-kohorty-11-13-15-2024-2040.png" : "csu-projekce-15leti-2024-2040.png",
+      title:
+        stressCsuMode === "cohorts"
+          ? "Srovnání tří věkových kohort ČSÚ 2024–2040 (11 / 13 / 15 let)"
+          : "Národní demografická projekce ČSÚ 2024–2040 (kohorta 15letých)",
+      subtitle:
+        stressCsuMode === "cohorts"
+          ? "Krajský součet ČSÚ 130052-24 pro 8letá (11), 6letá (13) a 4leté obory (15 let)"
+          : "Střední, nízká a vysoká varianta projekce ČSÚ",
     });
   });
 
@@ -5324,7 +5845,8 @@ function wireControls(): void {
       validRegionCodes,
       validSectors,
       validKkovCodes,
-      validCityNames
+      validCityNames,
+      selectedSchoolId
     );
     applyUrlState(nextState);
     selectTab(currentTab, "none");
@@ -5364,6 +5886,13 @@ function wireControls(): void {
   });
 }
 
+function pickRandomRichSchoolId(schools: SchoolRecord[]): string {
+  const rich = schools.filter((s) => s.ro + s.ri >= 25 && s.jpz_i !== null);
+  const pool = rich.length > 0 ? rich : schools;
+  if (pool.length === 0) return DEFAULT_STATE.school;
+  return pool[Math.floor(Math.random() * pool.length)].id;
+}
+
 async function init(): Promise<void> {
   wireControls();
   const loading = document.getElementById("loading-banner");
@@ -5395,17 +5924,26 @@ async function init(): Promise<void> {
     }
 
     const mapSectorEl = document.getElementById("map-sector") as HTMLSelectElement | null;
+    const geoSectorEl = document.getElementById("geo-sector") as HTMLSelectElement | null;
+    const sortedSectors = [...validSectors].sort((a, b) => a.localeCompare(b, "cs"));
     if (mapSectorEl) {
-      [...validSectors]
-        .sort((a, b) => a.localeCompare(b, "cs"))
-        .forEach((sec) => {
-          const opt = document.createElement("option");
-          opt.value = sec;
-          opt.textContent = sec;
-          mapSectorEl.appendChild(opt);
-        });
+      sortedSectors.forEach((sec) => {
+        const opt = document.createElement("option");
+        opt.value = sec;
+        opt.textContent = sec;
+        mapSectorEl.appendChild(opt);
+      });
     }
-    populateKkovSelect("ALL");
+    if (geoSectorEl) {
+      sortedSectors.forEach((sec) => {
+        const opt = document.createElement("option");
+        opt.value = sec;
+        opt.textContent = sec;
+        geoSectorEl.appendChild(opt);
+      });
+    }
+    populateKkovSelect("ALL", "map-kkov");
+    populateKkovSelect("ALL", "geo-kkov");
 
     const initialState = parseUrlState(
       window.location.search,
@@ -5413,7 +5951,8 @@ async function init(): Promise<void> {
       validRegionCodes,
       validSectors,
       validKkovCodes,
-      validCityNames
+      validCityNames,
+      pickRandomRichSchoolId(appData.schools)
     );
     applyUrlState(initialState);
 

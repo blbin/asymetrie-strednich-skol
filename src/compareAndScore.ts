@@ -259,7 +259,7 @@ function renderSchoolsComparison(host: CompareHost): void {
     { label: "Kapacita / přijatí (2026)", render: (s) => `${fmtNum(s.kap, 0)} / ${fmtNum(s.prij, 0)}` },
     { label: "Závislost na P2+ (%)", render: (s) => fmtNum(s.dep, 1, " %") },
     {
-      label: "Index NSI (čistý přítok)",
+      label: "Index NSI (čistý odtok / export)",
       render: (s) =>
         `<strong class="${s.nsi >= 0 ? "text-teal" : "text-coral"}">${fmtSigned(s.nsi, 2)}</strong>`,
     },

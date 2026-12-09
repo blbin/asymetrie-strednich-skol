@@ -51,7 +51,7 @@ export const FORMA_LABELS: Record<string, string> = {
 export const LAYER_LABELS: Record<LayerKey, string> = {
   PRELIV_REALIZOVANY: "Realizovaný přeliv (V2)",
   PRELIV_PREFERENCE: "Preferenční spád (V1)",
-  PRELIV_VYSAVANI: "Kanonické vysávání (V3)",
+  PRELIV_VYSAVANI: "Konkurenční vysávání (V3)",
 };
 
 export function esc(str: unknown): string {

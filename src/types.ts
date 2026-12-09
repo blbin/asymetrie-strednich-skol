@@ -204,6 +204,8 @@ export interface AdvancedBundle {
     l2_mean_abs_asymmetry: { point: number; ci95_low: number; ci95_high: number; n_pairs: number };
     private_vs_public_p2plus_gap_pb: { point: number; ci95_low: number; ci95_high: number };
     ethical_threshold_n30_schools_meeting: number;
+    ethical_threshold_n30_schools_1_to_29?: number;
+    ethical_threshold_n30_schools_inactive_2026?: number;
     ethical_threshold_n30_schools_below: number;
   };
 }
@@ -332,6 +334,12 @@ export interface AppData {
     stredni: number[];
     nizka: number[];
     vysoka: number[];
+    cohorts_11_13_15_series?: {
+      years: number[];
+      age11: number[];
+      age13: number[];
+      age15: number[];
+    };
   };
   kraj_flows: Partial<Record<YearKey, FlowItem[]>>;
   kkov_flows: Partial<Record<YearKey, FlowItem[]>>;

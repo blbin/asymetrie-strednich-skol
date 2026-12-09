@@ -693,7 +693,7 @@
 
         <!-- TAB 3: GEOGRAPHIC INTER-CITY SPILLOVER MAP (CZECHIA) -->
         <section id="view-geomap" class="view-section" aria-label="Mapa ČR – přelivy mezi městy">
-          <div class="controls-strip">
+          <div class="controls-strip controls-strip--geo">
             <div class="search-wrap">
               <label for="geo-city-search" class="field-label">Vyhledat město (obec nebo kraj)</label>
               <div class="search-box">
@@ -765,6 +765,36 @@
                 <option value="none">Pouze body měst (toky po výběru)</option>
               </select>
             </div>
+
+            <div class="control-group geo-filter-sector">
+              <div class="label-with-tip">
+                <label for="geo-sector" class="field-label">Skupina oborů (KKOV)</label>
+                <button
+                  type="button"
+                  class="tip-btn"
+                  data-tip="Omezí meziměstské přelivy na toky související s vybranou oborovou skupinou (výtok ze škol v této skupině i přítok do nich, bez dvojího započtení)."
+                  aria-label="Vysvětlení filtru skupin KKOV na mapě ČR"
+                >?</button>
+              </div>
+              <select id="geo-sector">
+                <option value="ALL">Všech 20 skupin KKOV</option>
+              </select>
+            </div>
+
+            <div class="control-group geo-filter-kkov">
+              <div class="label-with-tip">
+                <label for="geo-kkov" class="field-label">Konkrétní obor (KKOV)</label>
+                <button
+                  type="button"
+                  class="tip-btn"
+                  data-tip="Klasifikace kmenových oborů vzdělání (např. 18-20-M/01 Informační technologie). Data se načítají z vrstvy oborových hran podle zvolené vrstvy V1–V3."
+                  aria-label="Vysvětlení filtru konkrétních oborů KKOV na mapě ČR"
+                >?</button>
+              </div>
+              <select id="geo-kkov">
+                <option value="ALL">Všech 253 oborů KKOV</option>
+              </select>
+            </div>
           </div>
 
           <div class="explorer-grid">
@@ -783,6 +813,9 @@
                       <button type="button" class="traj-zoom-btn" data-geo-zoom="out" title="Oddálit mapu" aria-label="Oddálit mapu">−</button>
                       <button type="button" class="traj-zoom-btn geo-reset-btn" data-geo-zoom="reset" title="Zobrazit celou ČR">Celá ČR</button>
                     </div>
+                    <button type="button" id="geo-field-clear" class="inline-guide-link stage-field-clear" hidden>
+                      Všechny obory ×
+                    </button>
                     <button type="button" id="geo-city-clear" class="inline-guide-link stage-field-clear" hidden>
                       Zrušit výběr ×
                     </button>
@@ -957,8 +990,14 @@
             </div>
             <div class="panel-block">
               <div class="block-title-row">
-                <h3 class="block-title">Národní demografická projekce ČSÚ 2024–2040 (kohorta 15letých)</h3>
-                <button type="button" id="btn-export-csu-national-png" class="btn-export-png">Stáhnout PNG</button>
+                <h3 class="block-title" id="csu-national-title">Národní demografická projekce ČSÚ 2024–2040 (kohorta 15letých)</h3>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <div class="traj-mode-toggle" role="group" aria-label="Režim demografického grafu">
+                    <button type="button" class="traj-mode-btn is-active" data-csu-mode="variants" aria-pressed="true">15letí (3 varianty)</button>
+                    <button type="button" class="traj-mode-btn" data-csu-mode="cohorts" aria-pressed="false">Kohorty 11 / 13 / 15 let</button>
+                  </div>
+                  <button type="button" id="btn-export-csu-national-png" class="btn-export-png">Stáhnout PNG</button>
+                </div>
               </div>
               <div id="chart-csu-national" class="chart-medium"></div>
               <h3 class="block-title mt-lg">Dopad na 5 archetypů škol (2026 → 2035)</h3>
@@ -1188,7 +1227,7 @@
               <div class="guide-card">
                 <div class="guide-card-title">Mapa ČR</div>
                 <p class="guide-card-body">
-                  Geografická mapa meziměstských přelivů napříč všemi 329 obcemi se SŠ (práh ≥ 1 uchazeč, vrstvy V1–V3, ročníky 2024–2026 / souhrn, 1./2. kolo), Top 25 koridorů ČR, vyhledání a zamknutí města, zoom/posun a boční panel s vnitroměstským přelivem i seznamem škol.
+                  Geografická mapa meziměstských přelivů napříč všemi 329 obcemi se SŠ (práh ≥ 1 uchazeč, vrstvy V1–V3, ročníky 2024–2026 / souhrn, 1./2. kolo, filtr 20 skupin i 253 oborů KKOV), Top 25 koridorů ČR, vyhledání a zamknutí města, zoom/posun a boční panel s vnitroměstským přelivem i seznamem škol.
                 </p>
                 <button type="button" class="guide-jump-btn" data-goto-tab="geomap">Otevřít záložku →</button>
               </div>
@@ -1518,7 +1557,7 @@
                   <tr data-glossary-row>
                     <td class="glossary-term">p. b.</td>
                     <td>Procentní bod</td>
-                    <td>Rozdíl dvou procentních hodnot (např. rozdíl mezi 29,5 % a 22,4 % činí 7,1 p. b.).</td>
+                    <td>Rozdíl dvou procentních hodnot (např. rozdíl mezi 30,1 % a 22,8 % činí 7,3 p. b.).</td>
                   </tr>
                   <tr data-glossary-row>
                     <td class="glossary-term">n ≥ 30</td>
@@ -1567,8 +1606,8 @@
                   </tr>
                   <tr data-glossary-row>
                     <td class="glossary-term">Čistá bilance</td>
-                    <td>Rozdíl odchozích a příchozích toků</td>
-                    <td>V <em>Mapě ČR</em> jde o <code>výtok − přítok</code> (+ znamená exportér), v záložce <em>Kraje a obory</em> o <code>import − export</code> (− znamená exportér, např. Praha −737).</td>
+                    <td>Rozdíl příchozích a odchozích toků</td>
+                    <td>Jednotně <code>přítok − výtok</code> v <em>Mapě ČR</em> i v záložce <em>Kraje a obory</em>: záporná hodnota znamená čistého exportéra (např. Praha −737), kladná čistého příjemce přelivu (např. Středočeský +442).</td>
                   </tr>
                   <tr data-glossary-row>
                     <td class="glossary-term">PageRank / Betweenness</td>
@@ -1608,7 +1647,7 @@
               <div class="guide-card">
                 <div class="guide-card-title">Neveřejné proměnné CERMAT</div>
                 <p class="guide-card-body">
-                  Veřejné mikrodata neobsahují adresu bydliště uchazeče, kmenovou ZŠ ani body ze školní části přijímací zkoušky (až 40 %, u sportovních gymnázií 60 %). Prostorové toky proto vycházejí z obcí škol.
+                  Veřejná mikrodata neobsahují adresu bydliště uchazeče, kmenovou ZŠ ani body ze školní části přijímací zkoušky (až 40 %, u sportovních gymnázií 60 %). Prostorové toky proto vycházejí z obcí škol.
                 </p>
               </div>
               <div class="guide-card">
@@ -1654,8 +1693,8 @@
 
       <footer class="site-footer">
         <div class="footer-inner">
-          <span>Autor analýzy a vizualizací: <a class="footer-link" href="https://patriktrejtnar.cz/">Patrik Trejtnar</a> · <a class="footer-link" href="mailto:email@patriktrejtnar.cz">email@patriktrejtnar.cz</a></span>
-          <span>Zdroje: Otevřená data CERMAT (2017–2026), ČSÚ DataStat &amp; 130052-24, Neo4j GDS 2026.10.2</span>
+          <span>Autor analýzy a vizualizací: <a class="footer-link" href="https://patriktrejtnar.cz/">Patrik Trejtnar</a> · <a class="footer-link" href="mailto:email@patriktrejtnar.cz">email@patriktrejtnar.cz</a> · 4IT550 FIS VŠE</span>
+          <span>Zdroje: Otevřená data CERMAT (2017–2026), ČSÚ DataStat &amp; 130052-24, Neo4j GDS 2026.10.2 · <a class="footer-link" href="https://github.com/blbin/asymetrie-ss" target="_blank" rel="noopener noreferrer">GitHub</a></span>
         </div>
       </footer>
     </div>

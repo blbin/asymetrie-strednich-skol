@@ -18,10 +18,10 @@ interface CaseStudySpec {
 const CASE_STUDIES: CaseStudySpec[] = [
   {
     id: "600005542",
-    tag: "Mezileiérový most · Btw #1",
+    tag: "Mezioborový most · Btw #1",
     headline: "Smíchovská SPŠ, gymnázium a hotelová škola",
     insight:
-      "Nejvyšší zprostředkovatelská centralita (Betweenness) v ČR: propojuje gymnaziální a IT klastry napříč Prahou i Středočeským krajem.",
+      "Nejvyšší zprostředkovatelská centralita (Betweenness) v ČR: jako Gravitační tahoun (NSI +0,74) propojuje gymnaziální a IT klastry napříč Prahou i Středočeským krajem.",
   },
   {
     id: "600005691",
@@ -46,10 +46,10 @@ const CASE_STUDIES: CaseStudySpec[] = [
   },
   {
     id: "600005267",
-    tag: "Záchranná síť / P2+ expozice",
+    tag: "Elitní sběrač · P2+ expozice",
     headline: "Klasické gymnázium Modřany a ZŠ",
     insight:
-      "Výrazný podíl uchazečů přijatých ze sekundárních priorit znamená nadprůměrnou citlivost na slábnutí ročníků po roce 2030.",
+      "Výrazný podíl uchazečů přijatých ze sekundárních priorit (70,2 %) při nadmediánovém JPZ (60,7 b.) znamená nadprůměrnou citlivost na slábnutí ročníků po roce 2030.",
   },
   {
     id: "600009301",
@@ -101,21 +101,35 @@ export function renderOverviewView(
           totalAdmitted
         : -5.66;
 
+  const totalP2Founders = foundersList.reduce(
+    (acc, f) => acc + f.prijati_2026 * (f.podil_p2plus_2026_pct / 100),
+    0
+  );
+  const totalP2Arch = appData.archetypes.reduce(
+    (acc, a) => acc + a.prijati_2026_sim * (a.prum_zavislost_p2plus_pct / 100),
+    0
+  );
+
   const daP2Pct =
-    foundersList.length > 0 && totalAdmitted > 0
-      ? foundersList.reduce((acc, f) => acc + f.prijati_2026 * f.da_zmena_p2plus_2035_pct, 0) /
-        totalAdmitted
-      : appData.archetypes.length > 0 && totalAdmitted > 0
+    foundersList.length > 0 && totalP2Founders > 0
+      ? foundersList.reduce(
+          (acc, f) =>
+            acc + f.prijati_2026 * (f.podil_p2plus_2026_pct / 100) * f.da_zmena_p2plus_2035_pct,
+          0
+        ) / totalP2Founders
+      : appData.archetypes.length > 0 && totalP2Arch > 0
         ? appData.archetypes.reduce(
-            (acc, a) => acc + a.prijati_2026_sim * a.da_zmena_p2plus_2035_pct,
+            (acc, a) =>
+              acc +
+              a.prijati_2026_sim * (a.prum_zavislost_p2plus_pct / 100) * a.da_zmena_p2plus_2035_pct,
             0
-          ) / totalAdmitted
-        : -23.9;
+          ) / totalP2Arch
+        : -24.0;
 
   const publicP2 =
-    foundersList.find((f) => f.zrizovatel_skupina === "Veřejný")?.podil_p2plus_2026_pct ?? 22.4;
+    foundersList.find((f) => f.zrizovatel_skupina === "Veřejný")?.podil_p2plus_2026_pct ?? 22.75;
   const privateP2 =
-    foundersList.find((f) => f.zrizovatel_skupina === "Soukromý")?.podil_p2plus_2026_pct ?? 29.46;
+    foundersList.find((f) => f.zrizovatel_skupina === "Soukromý")?.podil_p2plus_2026_pct ?? 30.07;
 
   const csu15Pct = appData.advanced?.csu_cohorts_11_13_15?.["15"]?.chg_2026_2035_pct ?? -10.0;
   const oneWayPct = asym?.share_strictly_one_way_pct ?? 76.55;
@@ -148,16 +162,17 @@ export function renderOverviewView(
   root.innerHTML = `
     <section class="ov-hero">
       <div class="ov-hero-copy">
-        <span class="ov-eyebrow">Výzkumný přehled · Konkurenční inteligence SŠ (2024–2035)</span>
+        <span class="ov-eyebrow">Výzkumný přehled · Competitive Intelligence v českém školství (2024–2035)</span>
         <h2>Asymetrie přelivů středních škol: kdo přetahuje poptávku a koho zasáhne demografický zlom</h2>
         <p>
           Interaktivní analýza ${fmtNum(appData.meta.schools_count, 0)} středních škol v ČR na datech
           CERMAT DiPSy (2024–2026) a populační projekce ČSÚ (2026–2035). Sleduje trojvrstvý graf přelivu
-          uchazečů: preferenční spád (V1), realizovaný přeliv neúspěšných (V2) a kanonické vysávání z nižších priorit (V3).
+          uchazečů: preferenční spád (V1), realizovaný přeliv neúspěšných (V2) a konkurenční vysávání z nižších priorit (V3).
         </p>
         <div class="ov-hero-cta">
           <button type="button" class="btn-primary" id="ov-go-explorer">Otevřít Průzkumník školy</button>
           <button type="button" class="btn-secondary" id="ov-go-compare">Porovnávač &amp; JPZ</button>
+          <a class="btn-secondary" href="https://github.com/blbin/asymetrie-ss" target="_blank" rel="noopener noreferrer">Kód &amp; repozitář (GitHub)</a>
         </div>
       </div>
       <div class="ov-kpi-grid">
@@ -198,7 +213,7 @@ export function renderOverviewView(
         <button type="button" class="ov-finding-card" data-ov-tab="stresstest">
           <span class="ov-num">02</span>
           <strong>Nelineární propad náhradní poptávky P2+ (${fmtSigned(daP2Pct, 1, " %")})</strong>
-          <p>Ačkoliv 15letá kohorta do roku 2035 klesne zhruba o ${fmtNum(Math.abs(csu15Pct), 1, " %")}, nejžádanější školy si naplní 1. prioritu — přeliv z 2.+ priorit proto vysychá více než dvojnásobně.</p>
+          <p>Ačkoliv 15letá kohorta do roku 2035 klesne o ${fmtNum(Math.abs(csu15Pct), 1, " %")}, nejžádanější školy si naplní 1. prioritu — přeliv z 2.+ priorit proto vysychá třikrát až pětkrát rychleji.</p>
         </button>
         <button type="button" class="ov-finding-card" data-ov-tab="geomap">
           <span class="ov-num">03</span>
@@ -207,8 +222,8 @@ export function renderOverviewView(
         </button>
         <button type="button" class="ov-finding-card" data-ov-tab="map" data-ov-arch="Záchranná síť">
           <span class="ov-num">04</span>
-          <strong>Strukturální rozdělení do 4 aktivních archetypů</strong>
-          <p>Gravitační tahouni a elitní sběrači přelivu čelí minimálnímu riziku neobsazených tříd, zatímco Záchranná síť nese většinu rizika po roce 2030.</p>
+          <strong>Strukturální rozdělení do 5 empirických archetypů</strong>
+          <p>Gravitační tahouni čelí nejnižšímu poklesu (−2,5 %), zatímco Elitní sběrači přelivu (−7,1 %) i Záchranné sítě (−7,9 %) nesou hlavní tíhu úbytku po roce 2030.</p>
         </button>
         <button type="button" class="ov-finding-card" data-ov-tab="stresstest">
           <span class="ov-num">05</span>
