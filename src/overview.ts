@@ -162,7 +162,7 @@ export function renderOverviewView(
   root.innerHTML = `
     <section class="ov-hero">
       <div class="ov-hero-copy">
-        <span class="ov-eyebrow">Výzkumný přehled · Competitive Intelligence v českém školství (2024–2035)</span>
+        <span class="ov-eyebrow">Výzkumný přehled · Síťová analýza středního školství ČR (2024–2035)</span>
         <h2>Asymetrie přelivů středních škol: kdo přetahuje poptávku a koho zasáhne demografický zlom</h2>
         <p>
           Interaktivní analýza ${fmtNum(appData.meta.schools_count, 0)} středních škol v ČR na datech

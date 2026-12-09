@@ -1,6 +1,6 @@
 # Konkurenční asymetrie na trhu středního vzdělávání ČR (2024–2035)
 
-Interaktivní webová aplikace, analytický řetězec a kompletní výzkumný report ke studii **Modelování konkurenční asymetrie na trhu středního vzdělávání: Síťová analýza přelivu uchazečů nad otevřenými daty Cermatu a ČSÚ v praxi CI** (4IT550 – Competitive Intelligence, FIS VŠE v Praze, ZS 2026/2027).
+Interaktivní webová aplikace, analytický řetězec a kompletní výzkumný report ke studii **Modelování konkurenční asymetrie na trhu středního vzdělávání: Síťová analýza přelivu uchazečů nad otevřenými daty Cermatu a ČSÚ v praxi CI** (FIS VŠE v Praze, 2026).
 
 - **Živá webová aplikace:** <https://patriktrejtnar.cz/asymetrie-strednich-skol>
 - **Plný text reportu (PDF):** [public/report_ci_cermat_csu.pdf](./public/report_ci_cermat_csu.pdf)
