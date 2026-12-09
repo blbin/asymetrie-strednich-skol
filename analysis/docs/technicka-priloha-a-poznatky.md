@@ -11,7 +11,7 @@ Během automatizovaného stahování (`scripts/01_fetch_open_data.py`) a čišt�
 1. **Rozšíření schématu mezi 1. a 2. kolem 2026 (40 vs. 41 sloupců):** Soubory `PZ2024_kolo1`, `PZ2024_kolo2`, `PZ2025_kolo1`, `PZ2025_kolo2` a `PZ2026_kolo1` mají 40 sloupců a neobsahují sloupec `rocnik`. Až `PZ2026_kolo2_uchazeci_prihlasky_vysledky.xlsx` přidává sloupec `rocnik` (celkem 41 sloupců: 12 252 žáků 9. ročníku, 503 z 5. ročníku, 283 ze 7. ročníku). Pro sjednocené rozlišení vzdělávacího proudu napříč lety 2024–2026 je nutné odvozovat délku studia ze struktury kódu KKOV (`79-41-K/81` = osmileté, `79-41-K/61` a `79-42-K/61` = šestileté, `-H/` a `-E/` = učební, `-L/5` = nástavbové).
 2. **Zpětvzetí 1. priority při zachování vyšších slotů (`ss1_redizo` prázdné):** V každém kole existuje skupina platných záznamů, kde uchazeč vzal zpět přihlášku na 1. prioritě, takže sloupce `ss1_*` jsou prázdné, zatímco `ss2_*` až `ss5_*` zůstávají vyplněny (255 záznamů v 2024 K1, 251 v 2025 K1, 279 v 2026 K1; v 2. kolech 110, 98 a 117 záznamů). Naivní extrakce párů `(ss1, ss2)` tyto uchazeče ztrácí; korektní ETL normalizuje aktivní sloty podle vzestupného pořadí neprazdných priorit.
 3. **Literálové řetězce `'NULL'` v datech roku 2025:** Pouze ročník 2025 obsahuje doslovný textový řetězec `"NULL"` v poli `duvod_neprijeti` (81 výskytů v 1. kole, 4 ve 2. kole) a v `prijat` (5 výskytů v 1. kole). Standardní typové konverze bez explicitní sanitizace `"NULL"` selhávají.
-4. **Vícekampusová anomálie `REDIZO` (`PORG 600006018`):** V roce 2026 existuje v celé ČR přesně jeden subjekt, který pod jediným `REDIZO` (a dokonce pod jediným `IZO` `izo_000550591`) provozuje obory ve třech různých krajích: `PORG - gymnázium, ZŠ a MŠ, o.p.s.` (Praha: 104 přijatých, Brno: 35 přijatých, Ostrava: 18 přijatých). Při naivním napojení prvního výskytu z tabulky kapacit získá `PORG` příznak Jihomoravského kraje, což vytvoří fantomový mezikrajský koridor `Jihomoravský → Hl. m. Praha` o objemu 71 uchazečů (průměrné JPZ 75 b.). Teprve přiřazení primárního kampusu podle většinového počtu přijatých (`argmax(prijati)`) odstraňuje tento artefakt, vyčistí bilanci Jihomoravského kraje z −131 na skutečných −66 a zvýší shodu komunit Leiden s kraji z NMI 0,8072 na 0,8355. Do budoucna by CERMAT měl v anonymizovaných mikrodatech publikovat identifikátor místa poskytování vzdělávání.
+4. **Vícekampusová anomálie `REDIZO` (`PORG 600006018`):** V roce 2026 existuje v celé ČR přesně jeden subjekt, který pod jediným `REDIZO` (a dokonce pod jediným `IZO` `izo_000550591`) provozuje obory ve třech různých krajích: `PORG - gymnázium, ZŠ a MŠ, o.p.s.` (Praha: 104 přijatých, Brno: 35 přijatých, Ostrava: 18 přijatých). Při naivním napojení prvního výskytu z tabulky kapacit získá `PORG` příznak Jihomoravského kraje, což vytvoří fantomový mezikrajský koridor `Jihomoravský → Hl. m. Praha` o objemu 71 uchazečů (průměrné JPZ 75 b.). Teprve přiřazení primárního kampusu podle většinového počtu přijatých (`argmax(prijati)`) odstraňuje tento artefakt, vyčistí bilanci Jihomoravského kraje z −131 na skutečných −66 a zvýší shodu komunit Leiden s kraji z NMI 0,8072 na 0,8355. Do budoucna by CERMAT měl v anonymizovaných mikrodatech publikovat identifikátor místa poskytování vzdělávání – vedle *PORG* totiž analýza odchylek gravitačního modelu (Oddíl 8B) odhalila i skrytá odloučená pracoviště pod jedním `REDIZO` s jedinou evidovanou obcí (např. `610450671` Akademie Kolín s výukou v Brně či `651014271` Bezpečnostně právní akademie Malé Svatoňovice s výukou v Praze 9).
 5. **Rozpad starých LKOD XML odkazů MŠMT:** Historické koncové body Rejstříku škol na `lkod.msmt.cz` vracejí HTTP 404 v důsledku migrace resortního portálu na `isv.gov.cz`. V praxi CI proto jako nejkompletnější, 100% sladěný číselník škol (vč. ORP, okresu, kraje a zřizovatele) slouží 91sloupcové soubory CERMAT `PZ{rok}_kolo1_skolobory_vysledky.xlsx`.
 6. **Limity synchronního API ČSÚ DataStat pro krajské projekce:** Tabulka `OBY02PROJ2A` (244 188 řádků) přesahuje limit synchronního rozhraní ČSÚ DataStat (HTTP 400) a předdefinovaný výběr `OBY02PROJ2AKT01` vrací pouze 16 řádků pro Hl. m. Prahu. Plnou jednoletou věkovou strukturu 15letých pro všech 14 krajů (2024–2080) je nutné extrahovat z oficiálního datového archivu ČSÚ `13005224_data.zip` (publikace *Projekce obyvatelstva v krajích ČR do roku 2080*, kód 130052-24).
 
@@ -42,24 +42,24 @@ V 1. kole 2026 tvořily maturitní obory SOŠ (`-M/`) 58 993 uchazečů, učebn�
 
 ---
 
-## 2. Kompletní srovnávací matice všech 14 krajů ČR (2026 a projekce 2035)
+## 2. Kompletní srovnávací matice všech 14 krajů ČR (2026 a projekce 2035 / 2040)
 
-| Kraj | Škol | Kapacita 2026 | Přijatí 2026 | Podíl P2+ (%) | Přeshr. V1 (%) | V2 export | V2 import | V2 bilance | ČSÚ 15letí 2026 | ČSÚ 15letí 2035 | ČSÚ změna 2035 (%) | DA přijatí 2035 (%) | DA přeliv P2+ 2035 (%) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Hl. m. Praha | 222 | 23 979 | 19 596 | 30,96 | 10,40 | 1 016 | 279 | −737 | 14 743 | 13 469 | −8,64 | −5,24 | −20,56 |
-| Středočeský | 153 | 16 160 | 12 806 | 27,03 | 25,25 | 481 | 923 | +442 | 18 532 | 18 220 | −1,69 | −2,09 | −19,76 |
-| Ústecký | 99 | 13 418 | 9 702 | 17,34 | 8,56 | 33 | 232 | +199 | 9 468 | 8 233 | −13,04 | −12,50 | −44,66 |
-| Vysočina | 66 | 9 038 | 6 382 | 15,36 | 14,48 | 66 | 202 | +136 | 5 601 | 5 626 | +0,44 | +0,14 | −8,66 |
-| Olomoucký | 92 | 10 246 | 7 731 | 22,95 | 11,75 | 115 | 193 | +78 | 7 013 | 6 507 | −7,21 | −6,63 | −35,23 |
-| Moravskoslezský | 140 | 17 407 | 13 317 | 21,24 | 5,14 | 77 | 151 | +74 | 12 991 | 11 899 | −8,41 | −7,66 | −35,99 |
-| Karlovarský | 30 | 3 572 | 3 012 | 25,63 | 11,02 | 43 | 81 | +38 | 3 345 | 2 879 | −13,93 | −12,34 | −37,87 |
-| Královéhradecký | 76 | 8 488 | 6 467 | 20,01 | 20,27 | 214 | 250 | +36 | 6 247 | 5 602 | −10,32 | −9,29 | −29,15 |
-| Jihočeský | 92 | 11 591 | 8 187 | 19,07 | 8,75 | 101 | 124 | +23 | 7 323 | 6 862 | −6,29 | −5,90 | −26,15 |
-| Pardubický | 76 | 8 618 | 6 364 | 19,67 | 23,18 | 221 | 213 | −8 | 6 087 | 5 866 | −3,63 | −3,14 | −23,23 |
-| Liberecký | 48 | 5 897 | 5 075 | 25,18 | 14,39 | 148 | 131 | −17 | 5 355 | 4 717 | −11,91 | −8,57 | −38,81 |
-| Plzeňský | 57 | 9 217 | 7 225 | 24,60 | 7,75 | 101 | 82 | −19 | 6 764 | 6 354 | −6,06 | −5,32 | −20,42 |
-| Jihomoravský | 136 | 17 776 | 13 765 | 25,26 | 7,25 | 221 | 155 | −66 | 13 447 | 13 317 | −0,97 | −0,91 | −6,18 |
-| Zlínský | 74 | 9 338 | 6 956 | 19,85 | 17,10 | 323 | 144 | −179 | 6 260 | 5 789 | −7,51 | −6,48 | −35,67 |
+| Kraj | Škol | Kapacita 2026 | Přijatí 2026 | Podíl P2+ (%) | Přeshr. V1 (%) | V2 bilance | ČSÚ 2035 (%) | DA celk. 2035 (%) | DA P2+ 2035 (%) | ČSÚ 2040 (%) | DA celk. 2040 (%) | DA P2+ 2040 (%) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Středočeský | 153 | 16 160 | 12 806 | 27,03 | 25,25 | +442 | −1,69 | −2,06 | −15,18 | −25,62 | −22,25 | −72,56 |
+| Ústecký | 99 | 13 418 | 9 702 | 17,34 | 8,56 | +199 | −13,04 | −11,09 | −40,46 | −36,47 | −34,36 | −87,31 |
+| Vysočina | 66 | 9 038 | 6 382 | 15,36 | 14,48 | +136 | +0,44 | −0,13 | −4,42 | −26,41 | −24,99 | −81,02 |
+| Olomoucký | 92 | 10 246 | 7 731 | 22,95 | 11,75 | +78 | −7,21 | −5,71 | −22,68 | −30,88 | −28,20 | −79,37 |
+| Moravskoslezský | 140 | 17 407 | 13 317 | 21,24 | 5,14 | +74 | −8,41 | −6,71 | −27,19 | −35,30 | −32,38 | −85,29 |
+| Karlovarský | 30 | 3 572 | 3 012 | 25,63 | 11,02 | +38 | −13,93 | −10,14 | −32,61 | −42,03 | −37,77 | −83,89 |
+| Královéhradecký | 76 | 8 488 | 6 467 | 20,01 | 20,27 | +36 | −10,32 | −8,01 | −27,93 | −33,64 | −30,40 | −82,60 |
+| Jihočeský | 92 | 11 591 | 8 187 | 19,07 | 8,75 | +23 | −6,29 | −4,93 | −20,67 | −31,62 | −28,65 | −80,15 |
+| Pardubický | 76 | 8 618 | 6 364 | 19,67 | 23,18 | −8 | −3,63 | −2,93 | −16,29 | −30,90 | −27,13 | −83,62 |
+| Liberecký | 48 | 5 897 | 5 075 | 25,18 | 14,39 | −17 | −11,91 | −7,71 | −30,89 | −38,68 | −32,60 | −83,29 |
+| Plzeňský | 57 | 9 217 | 7 225 | 24,60 | 7,75 | −19 | −6,06 | −4,70 | −16,62 | −27,99 | −23,88 | −68,15 |
+| Jihomoravský | 136 | 17 776 | 13 765 | 25,26 | 7,25 | −66 | −0,97 | −0,83 | −4,44 | −28,31 | −23,70 | −71,88 |
+| Zlínský | 74 | 9 338 | 6 956 | 19,85 | 17,10 | −179 | −7,51 | −5,11 | −25,38 | −31,14 | −26,66 | −86,46 |
+| Hl. m. Praha | 222 | 23 979 | 19 596 | 30,96 | 10,40 | −737 | −8,64 | −4,64 | −18,78 | −28,12 | −19,39 | −61,89 |
 
 *Zdroj: `exports/tables/kraje_14_souhrn_2026_2035.csv` (po vyřešení více-kampusového REDIZO `600006018` PORG ve prospěch Hl. m. Prahy). Celkem mezikrajský přeliv Vrstvy 2 činí 3 160 z 25 150 (12,56 %) a na Vrstvě 1 tvoří 51 176 ze 409 183 (12,51 %).*
 
@@ -115,30 +115,30 @@ Algoritmus Leiden nad Vrstvou 1 (`PRELIV_PREFERENCE`, 2026, 1. kolo) rozčlenil 
 
 ### Mezioborová bilance všech 20 skupin KKOV
 
-| Oborová skupina KKOV | Odchozí meziobor. | Příchozí meziobor. | Čistá bilance | NSI meziobor. | Prům. JPZ odchozí (b.) | Prům. JPZ příchozí (b.) | DA změna 2035 (%) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Gymnázia (4letá) | 2 750 | 451 | −2 299 | +0,718 | 60,9 | 63,5 | −5,32 |
-| Právo a veřejná správa (68) | 1 055 | 575 | −480 | +0,295 | 40,4 | 47,2 | −2,68 |
-| Zemědělství a veterina (41/43) | 450 | 250 | −200 | +0,286 | 38,3 | 41,2 | −4,41 |
-| Elektrotechnika (26) | 1 063 | 924 | −139 | +0,070 | 36,6 | 36,9 | −3,92 |
-| Stavebnictví a geodézie (36) | 441 | 303 | −138 | +0,186 | 46,1 | 50,5 | −3,87 |
-| Lycea (78-42-M) | 1 566 | 1 442 | −124 | +0,041 | 49,1 | 54,8 | −4,54 |
-| Pedagogika a sociální (75) | 621 | 501 | −120 | +0,107 | 37,0 | 40,1 | −4,57 |
-| Umění a design (82) | 261 | 190 | −71 | +0,157 | 40,6 | 42,1 | −5,23 |
-- **Učební obory služby (`H/E`):** DA 2035 `−9,11 %`; **Učební obory technické (`H/E`):** `+948`; **Víceletá gymnázia (9. roč.):** `−10,21 %` (přehled všech 20 skupin viz `exports/tables/kkov_souhrn_2026_2035.csv`).
-| Ekonomika a administrativa (63) | 1 509 | 1 494 | −15 | +0,005 | 44,0 | 49,7 | −4,35 |
-| Nástavbové studium (L/5) | 12 | 13 | +1 | −0,040 | 30,0 | 29,8 | — |
-| Informatika a IT (18) | 417 | 457 | +40 | −0,046 | 48,9 | 50,6 | −6,32 |
-| Zdravotnictví (53) | 799 | 863 | +64 | −0,039 | 34,7 | 41,7 | −2,35 |
-| Ostatní obory | 444 | 542 | +98 | −0,099 | 31,6 | 42,0 | −3,97 |
-| Učební obory ostatní (H/E) | 755 | 871 | +116 | −0,071 | 20,1 | 24,7 | −4,57 |
-| Učební obory zemědělství/lesn. | 163 | 390 | +227 | −0,411 | 20,9 | 24,5 | −6,23 |
-| Strojírenství a technika | 844 | 1 345 | +501 | −0,229 | 36,0 | 43,7 | −6,19 |
-| Gastronomie, obchod a služby | 610 | 1 117 | +507 | −0,294 | 29,3 | 37,2 | −6,90 |
-| Učební obory technické (H/E) | 520 | 1 468 | +948 | −0,477 | 21,0 | 25,3 | −6,61 |
-| Učební obory služby (H/E) | 123 | 1 277 | +1 154 | −0,824 | 20,8 | 22,3 | −9,13 |
+| Oborová skupina KKOV | Odchozí meziobor. | Příchozí meziobor. | Čistá bilance | NSI meziobor. | Prům. JPZ odchozí (b.) | Prům. JPZ příchozí (b.) | DA 2035 (%) | DA 2040 (%) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gymnázia (4letá) | 2 750 | 451 | −2 299 | +0,718 | 60,9 | 63,5 | −2,63 | −19,06 |
+| Právo a veřejná správa (68) | 1 055 | 575 | −480 | +0,295 | 40,4 | 47,2 | −2,07 | −16,10 |
+| Zemědělství a veterina (41/43) | 450 | 250 | −200 | +0,286 | 38,3 | 41,2 | −4,24 | −25,25 |
+| Elektrotechnika (26) | 1 063 | 924 | −139 | +0,070 | 36,6 | 36,9 | −4,15 | −24,27 |
+| Stavebnictví a geodézie (36) | 441 | 303 | −138 | +0,186 | 46,1 | 50,5 | −3,27 | −22,85 |
+| Lycea (78-42-M) | 1 566 | 1 442 | −124 | +0,041 | 49,1 | 54,8 | −4,88 | −27,00 |
+| Pedagogika a sociální (75) | 621 | 501 | −120 | +0,107 | 37,0 | 40,1 | −4,44 | −26,15 |
+| Umění a design (82) | 261 | 190 | −71 | +0,157 | 40,6 | 42,1 | −5,71 | −27,58 |
+| Víceletá gymnázia | 121 | 51 | −70 | +0,407 | 58,3 | 58,0 | −3,36 | −21,16 |
+| Ekonomika a administrativa (63) | 1 509 | 1 494 | −15 | +0,005 | 44,0 | 49,7 | −3,64 | −25,42 |
+| Nástavbové studium (L/5) | 12 | 13 | +1 | −0,040 | 30,0 | 29,8 | — | — |
+| Informatika a IT (18) | 417 | 457 | +40 | −0,046 | 48,9 | 50,6 | −6,16 | −29,71 |
+| Zdravotnictví (53) | 799 | 863 | +64 | −0,039 | 34,7 | 41,7 | −2,43 | −19,88 |
+| Ostatní obory | 444 | 542 | +98 | −0,099 | 31,6 | 42,0 | −6,03 | −29,93 |
+| Učební obory ostatní (H/E) | 755 | 871 | +116 | −0,071 | 20,1 | 24,7 | −4,52 | −27,56 |
+| Učební obory zemědělství/lesn. | 163 | 390 | +227 | −0,411 | 20,9 | 24,5 | −6,24 | −32,90 |
+| Strojírenství a technika | 844 | 1 345 | +501 | −0,229 | 36,0 | 43,7 | −5,57 | −29,05 |
+| Gastronomie, obchod a služby | 610 | 1 117 | +507 | −0,294 | 29,3 | 37,2 | −6,39 | −31,62 |
+| Učební obory technické (H/E) | 520 | 1 468 | +948 | −0,477 | 21,0 | 25,3 | −6,10 | −30,39 |
+| Učební obory služby (H/E) | 123 | 1 277 | +1 154 | −0,824 | 20,8 | 22,3 | −8,40 | −33,03 |
 
-*Zdroj: `exports/tables/kkov_souhrn_2026_2035.csv`. Pozn.: u skupiny Víceletá gymnázia reflektuje `DA změna 2035` pouze deváťácké obory škol, u nichž je víceleté gymnázium dominantním oborem (nikoli 5. a 7. ročník).*
+*Zdroj: `exports/tables/kkov_souhrn_2026_2035.csv`. Pozn.: u skupiny Víceletá gymnázia reflektuje `DA 2035 / 2040` pouze deváťácké obory škol, u nichž je víceleté gymnázium dominantním oborem (nikoli 5. a 7. ročník).*
 
 ### Matice přelivu mezi typy zřizovatelů (Vrstva 2, 2026, 1. kolo)
 
@@ -168,20 +168,18 @@ Algoritmus Leiden nad Vrstvou 1 (`PRELIV_PREFERENCE`, 2026, 1. kolo) rozčlenil 
   4. SZdŠ a VOŠ zdravotnická Ostrava (`600020070`, betweenness 60 532, odchozí 122 / příchozí 19)
   5. SŠ služeb, obchodu a gastronomie, Hradec Králové (`600011712`, betweenness 54 451, odchozí 50 / příchozí 72)
 - **Top 5 elitních sběračů přelivu (vysoký příjem + JPZ nad mediánem 44,73 b.):**
-  1. SOŠ – COP a Gymnázium, Praha (`600170063`, příchozí 160, JPZ 46,1 b., závislost P2+ 46,1 %, DA 2035: 0,0 %)
-  2. SPŠ dopravní, a.s., Praha (`600005658`, soukromá, příchozí 117, JPZ 46,3 b., P2+ 37,5 %, DA 2035: −12,1 %)
+  1. SOŠ – COP a Gymnázium, Praha (`600170063`, příchozí 160, JPZ 46,1 b., závislost P2+ 46,1 %, DA 2035: −6,25 %)
+  2. SPŠ dopravní, a.s., Praha (`600005658`, soukromá, příchozí 117, JPZ 46,3 b., P2+ 37,5 %, DA 2035: −3,75 %)
   3. Obchodní akademie Vinohradská, Praha (`600004775`, příchozí 97, JPZ 58,0 b., P2+ 67,8 %, DA 2035: 0,0 %)
-  4. SŠ informatiky, poštovnictví a finančnictví, Brno (`600013782`, příchozí 86, JPZ 50,8 b., P2+ 39,1 %, DA 2035: −2,3 %)
-  5. Klasické gymnázium Modřany a ZŠ, Praha (`600005267`, soukromá, příchozí 70, JPZ 60,7 b., P2+ 70,2 %, DA 2035: −6,9 %)
-- **Nejzranitelnější velké školy (9. ročník ≥ 80 přijatých v 2026) v demografickém stres-testu 2035:**
-  1. SŠ logistická Dalovice (`600009301`, Karlovarský, Záchranná síť): −22,26 % (síťové zesílení −8,33 p. b. nad krajskou demografií −13,93 %)
-  2. SOŠ stavební Karlovy Vary (`600009319`, Karlovarský, Záchranná síť): −19,96 % (zesílení −6,03 p. b.)
-  3. Evropská obchodní akademie Děčín (`600010171`, Ústecký, Přestupní uzel): −19,03 % (zesílení −5,99 p. b.)
-  4. SŠ obchodu a služeb Teplice (`600011291`, Ústecký, Přestupní uzel): −18,49 % (zesílení −5,45 p. b.)
-  5. Hotelová škola Mariánské Lázně (`600009033`, Karlovarský, Záchranná síť): −18,03 % (zesílení −4,10 p. b.)
-  6. SŠ obchodu, řemesel, služeb a ZŠ Ústí n. L. (`600011429`, Ústecký, Záchranná síť): −17,27 % (zesílení −4,23 p. b., pokles z 282 na 233 přijatých)
-  7. SŠ managementu a služeb a ZŠ s.r.o., Praha (`600005275`, soukromá, Záchranná síť): −16,10 % (zesílení −7,46 p. b. nad pražskou demografií −8,64 %)
-  8. SPŠ a Gymnázium Na Třebešíně, Praha (`600006565`, veřejná, Elitní sběrač přelivu): −15,21 % (zesílení −6,57 p. b.)
+  4. SŠ informatiky, poštovnictví a finančnictví, Brno (`600013782`, příchozí 86, JPZ 50,8 b., P2+ 39,1 %, DA 2035: −2,03 %)
+  5. Klasické gymnázium Modřany a ZŠ, Praha (`600005267`, soukromá, příchozí 70, JPZ 60,7 b., P2+ 70,2 %, DA 2035: −21,93 %)
+- **Nejzranitelnější velké školy (9. ročník $n_9 \ge 80$ simulovaných přijatých v 2026) v demografickém stres-testu 2035 / 2040:**
+  1. Hotelová škola Mariánské Lázně (`600009033`, Karlovarský, Veřejný, Záchranná síť, $n_9 = 106{,}5$): **−20,18 %** v 2035 / **−51,54 %** v 2040 (síťové zesílení −6,25 p. b. nad ČSÚ −13,93 %)
+  2. OA a SOŠ zemědělská a ekologická, Žatec (`600011011`, Ústecký, Veřejný, Záchranná síť, $n_9 = 85{,}4$): **−19,03 %** v 2035 / **−43,84 %** v 2040 (zesílení −5,99 p. b.)
+  3. SOŠ stavební Karlovy Vary (`600009319`, Karlovarský, Veřejný, Záchranná síť, $n_9 = 142{,}1$): **−18,81 %** v 2035 / **−51,94 %** v 2040 (zesílení −4,88 p. b.)
+  4. Gymnázium, Ústí nad Labem (`600011321`, Ústecký, Veřejný, Smíšený uzel, $n_9 = 120{,}0$): **−18,37 %** v 2035 / **−44,90 %** v 2040 (zesílení −5,33 p. b.)
+  5. Střední odborná škola Olomouc s.r.o. (`600017141`, Olomoucký, Soukromý, Elitní sběrač přelivu, $n_9 = 86{,}6$): **−17,91 %** v 2035 / **−51,25 %** v 2040 (zesílení −10,70 p. b. nad ČSÚ −7,21 %)
+  6. SPŠ a Gymnázium Na Třebešíně, Praha (`600006565`, Hl. m. Praha, Veřejný, Záchranná síť, $n_9 = 140{,}9$): **−16,86 %** v 2035 / **−49,23 %** v 2040 (zesílení −8,22 p. b. nad ČSÚ −8,64 %)
 
 ### B) Odhalení skrytých konkurentů pomocí Neo4j GDS Node Similarity
 
@@ -246,7 +244,7 @@ Všechny tabulky, grafy, soubory pro datovou žurnalistiku a interaktivní webov
 
 - **Gephi Lite (`.gexf`):** `exports/gephi_lite/skoly_preliv_2026.gexf` (1 042 škol, 3 666 hran Vrstvy 2 s váhou $w \ge 2$ včetně metrik `pr_pull`, `pr_sink`, `nsi_real`, `leiden_comm`, `da_zmena_2035_pct`) – lze okamžitě otevřít na `gephi.org/gephi-lite/`.
 - **Datawrapper / Flourish (`.csv`, UTF-8-BOM):** 10 připravených datových sad v `exports/datawrapper_csv/` (`dw_kraje_14_bilance_a_strestest.csv`, `dw_top_koridory_kraje_2026.csv`, `dw_kkov_sankey_preliv_2026.csv`, `dw_archetypy_strestest_2026_2035.csv`, `dw_zrizovatele_asymetrie_2026_2035.csv`, `dw_csu_demografie_cr_2024_2040.csv`, `dw_csu_kohorty_11_13_15_2024_2040.csv`, `dw_gravitacni_excess_lift_2026.csv`, `dw_kraje_hierarchie_trophic_2026.csv`, `dw_obory_zajem_v_case_2024_2026.csv`).
-- **Veřejná interaktivní webová aplikace (`https://patriktrejtnar.cz/asymetrie-strednich-skol`, zdrojový repozitář `https://github.com/blbin/asymetrie-strednich-skol`):** Vite + TypeScript + Sigma.js + Apache ECharts nad `exports/app_data.json` (5,24 MB), nabízející 8 modulů včetně průzkumníku 1 361 škol, přepínače 3 vrstev přelivu a ročníků 2024–2026, porovnávače rivalů z Neo4j GDS, mapy ČR, přepínače tří věkových kohort ČSÚ (11, 13, 15 let), komplexního vícestránkového PDF/tiskového profilu školy a živého třísignálového semaforu I&W s etickým prahem $n \ge 30$.
+- **Veřejná interaktivní webová aplikace (`https://patriktrejtnar.cz/asymetrie-strednich-skol`, zdrojový repozitář `https://github.com/blbin/asymetrie-strednich-skol`):** Vite + TypeScript + Sigma.js + Apache ECharts nad `exports/app_data.json` (5,38 MB), nabízející 8 modulů včetně průzkumníku 1 361 škol, rozpadu DA 2035/2040 po jednotlivých oborech, přepínače 3 vrstev přelivu a ročníků 2024–2026, porovnávače rivalů z Neo4j GDS, mapy ČR, přepínače tří věkových kohort ČSÚ (11, 13, 15 let), interaktivního What-if simulátoru (2035/2040, s oddělením proudů u smíšených gymnázií), krajského CSV exportu registru I&W, přímého stažení PDF studie, komplexního vícestránkového PDF/tiskového profilu školy a živého třísignálového semaforu I&W s ochranou změny portfolia (`|Δkapacita| ≥ 25 %`), malého vzorku (`wIn < 10`) a etickým prahem $n \ge 30$ (včetně sub-kohort $n_9 \ge 30$).
 
 ---
 
@@ -266,33 +264,33 @@ ORDER BY interni_preliv DESC LIMIT 10;
 
 ### B) PSČ geokódování, PPML gravitační nulový model a OLS kontrola robustnosti
 
-Všech 1 361 škol bylo geokódováno podle 5místného PSČ přes GeoNames CZ (`1 358` přímých shod přes 438 unikátních PSČ = **99,78 %**, 3 fallbacky na obecní centroid). Vážená průměrná PSČ vzdálenost realizovaného přelivu (Vrstva 2, $N = 10\,270$ meziškolních hran) činí **18,09 km**, vážený medián **9,16 km** (**20,07 %** realizovaných přelivů probíhá v tomtéž PSČ), podíl toků nad 25 km dosahuje **23,30 %** a medián mezikrajského přelivu **42,14 km**. Plnomaticový PPML model (*Santos Silva & Tenreyro, 2006*) nad všemi $N = 1\,039\,486$ aktivními páry (99,01 % nul) dosahuje pseudo-$R^2 = 0{,}1639$ ($\beta_0 = -7{,}0497$, $\beta_1 = +0{,}7371$, $\beta_2 = +0{,}7268$, $\beta_3 = -0{,}5867$, $HC0\ SE = 0{,}0128$, $p < 0{,}001$, $\beta_4 = +2{,}2613$). Srovnávací log-lineární OLS nad nenulovými hranami dává $R^2 = 0{,}1641$ ($\beta_3 = -0{,}1112$, $p = 9{,}14 \times 10^{-101}$).
+Všech 1 361 škol bylo geokódováno podle 5místného PSČ přes GeoNames CZ (`1 358` přímých shod přes 438 unikátních PSČ = **99,78 %**, 3 fallbacky na obecní centroid). Vážená průměrná PSČ vzdálenost realizovaného přelivu (Vrstva 2, $N = 10\,270$ meziškolních hran) činí **18,09 km**, vážený medián **9,16 km** (**20,07 %** realizovaných přelivů probíhá v tomtéž PSČ), podíl toků nad 25 km dosahuje **23,30 %** a medián mezikrajského přelivu **42,14 km**. Plnomaticový PPML model (*Santos Silva & Tenreyro, 2006*) nad všemi $N = 1\,039\,486$ aktivními páry (99,01 % nul) dosahuje $\text{pseudo-}R^2 = \mathrm{corr}(w_{uv}, \hat{\mu}_{uv})^2 = 0{,}1639$ ($\beta_0 = -7{,}0497$, $\beta_1 = +0{,}7371$, $\beta_2 = +0{,}7268$, $\beta_3 = -0{,}5867$, $HC0\ SE = 0{,}0128$, $p < 0{,}001$, $\beta_4 = +2{,}2613$). Robustnostní PPML specifikace s fixními efekty zdrojové a cílové školy (Origin–Destination FE) potvrzuje ještě výraznější útlum vzdáleností ($\beta_3^{\text{FE}} = -0{,}8007$, $\beta_4^{\text{FE}} = +2{,}5325$, $\text{pseudo-}R^2 = 0{,}2602$); srovnávací log-lineární OLS nad nenulovými hranami dává $R^2 = 0{,}1641$ ($\beta_3 = -0{,}1112$, $p = 9{,}14 \times 10^{-101}$).
 
-| Poř. | Zdrojová škola → cílová škola | Kraj | Skutečný tok | Oček. PPML | Excess Lift | PSČ (km) | Prům. JPZ (b.) |
+| Poř. | Zdrojová škola → cílová škola | Kraje (Z → C) | Skutečný tok | Oček. PPML | Excess Lift | PSČ (km) | Prům. JPZ (b.) |
 | ---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| 1 | Cyrilometodějské gymnázium, SPedŠ a MŠ Brno → Akademie ped., soc. a hot. - SOŠ | Jihomoravský | 10 | 0,01 | 797,47× | 137,1 | 48,6 |
-| 2 | Krkonošské gymnázium a SOŠ → Gymn., SOŠ a SZdŠ | Královéhradecký | 8 | 0,01 | 710,63× | 6,6 | 37,3 |
-| 3 | Vyšší a Střední policejní škola MV, Praha → Bezpečnostně právní akademie | Praha | 12 | 0,02 | 628,63× | 120,8 | 53,7 |
-| 4 | Bezpečnostně právní akademie → TRIVIS-SŠ veřejnoprávní a VOŠ | Královéhradecký | 8 | 0,01 | 613,85× | 121,7 | 41,0 |
-| 5 | Vyšší a Střední policejní škola MV, Holešov → SOŠ ochrany osob a majetku | Zlínský | 11 | 0,02 | 586,17× | 89,6 | 50,0 |
-| 6 | SOŠ civilního letectví, Praha - Ruzyně → SŠ letecké a výpočetní techniky | Praha | 12 | 0,06 | 210,10× | 16,8 | 53,3 |
-| 7 | Střední rybářská škola a VOŠ → SŠ rybářská a vodohospodářská | Jihočeský | 8 | 0,04 | 187,96× | 47,9 | 27,0 |
-| 8 | Gymnázium, Benešov → Gymnázium, Vlašim | Středočeský | 9 | 0,06 | 156,61× | 15,8 | 59,4 |
-| 9 | SKOLAEUPRAHA → Obchodní akademie, Lysá nad Labem | Praha | 11 | 0,08 | 141,25× | 19,9 | 61,2 |
-| 10 | SOŠ Josefa Sousedíka Vsetín → SOU Valašské Klobouky | Zlínský | 8 | 0,07 | 110,12× | 19,4 | 26,5 |
+| 1 | Cyrilometodějské gymnázium, SPedŠ a MŠ Brno → Akademie ped., soc. a hot. - SOŠ (Kolín/Brno)* | Jihomoravský → Středočeský | 10 | 0,01 | 797,47× | 137,1 | 48,6 |
+| 2 | Krkonošské gymnázium a SOŠ (Vrchlabí) → Gymn., SOŠ a SZdŠ (Jilemnice)† | Královéhradecký → Liberecký | 8 | 0,01 | 710,63× | 6,6 | 37,3 |
+| 3 | VPŠ a SPŠ MV, Praha → Bezpečnostně právní akademie (M. Svatoňovice/Praha 9)* | Hl. m. Praha → Královéhradecký | 12 | 0,02 | 628,63× | 120,8 | 53,7 |
+| 4 | Bezpečnostně právní akademie (M. Svatoňovice/Praha 9) → TRIVIS-SŠ veřejnoprávní a VOŠ* | Královéhradecký → Hl. m. Praha | 8 | 0,01 | 613,85× | 121,7 | 41,0 |
+| 5 | VPŠ a SPŠ MV, Holešov → SOŠ ochrany osob a majetku | Zlínský → Moravskoslezský | 11 | 0,02 | 586,17× | 89,6 | 50,0 |
+| 6 | SOŠ civilního letectví, Praha - Ruzyně → SŠ letecké a výpočetní techniky | Hl. m. Praha → Středočeský | 12 | 0,06 | 210,10× | 16,8 | 53,3 |
+| 7 | Střední rybářská škola a VOŠ → SŠ rybářská a vodohospodářská | Jihočeský → Jihočeský | 8 | 0,04 | 187,96× | 47,9 | 27,0 |
+| 8 | Gymnázium, Benešov → Gymnázium, Vlašim | Středočeský → Středočeský | 9 | 0,06 | 156,61× | 15,8 | 59,4 |
+| 9 | SKOLAEUPRAHA → Obchodní akademie, Lysá nad Labem | Hl. m. Praha → Středočeský | 11 | 0,08 | 141,25× | 19,9 | 61,2 |
+| 10 | SOŠ Josefa Sousedíka Vsetín → SOU Valašské Klobouky | Zlínský → Zlínský | 8 | 0,07 | 110,12× | 19,4 | 26,5 |
 
-*Zdroj: `exports/tables/gravitacni_excess_lift_2026.csv`.*
+*Zdroj: `exports/tables/gravitacni_excess_lift_2026.csv`. Poznámka: `*` skryté odloučené pracoviště pod jedním `REDIZO` (výuka v jiném kraji než sídlo v rejstříku); `†` sousední města přes krajskou hranici (efekt krajové dummy $\beta_4$).*
 
 ### C) Globální směrová hierarchie: SpringRank a trofická koherence 14 krajů (`1 − F₀`)
 
 Na celostátní úrovni vykazuje Vrstva 2 (realizovaný přeliv) trofickou inkoherenci $F_0 = 0{,}3469$ (koherence **$1 - F_0 = 0{,}6531$**) oproti Vrstvě 1 (deklarované preference: $F_0 = 0{,}8512$, koherence **$0{,}1488$**) — kapacitní filtr DiPSy tedy zvyšuje hierarchickou směrovost sítě **4,4×**. V žebříčku SpringRank na Vrstvě 2 vedou Gymnázium Jana Keplera Praha (`1,960`, trofická úroveň `4,64`), Gymnázium, Na Vítězné pláni, Praha (`600005143`; `1,826`, `4,51`), Církevní gymnázium německého řádu Olomouc (`1,660`, `4,25`), Gymnázium, Křenová, Brno (`600013464`; `1,659`, `4,30`) a Gymnázium Matyáše Lercha Brno (`1,629`, `4,28`). Nejvyšší trofickou koherenci napříč kraji mají Karlovarský (`0,728`), Královéhradecký (`0,696`), Hl. m. Praha (`0,691`, nejnižší reciprocita v ČR `10,16 %`) a Jihomoravský (`0,686`), nejnižší naopak Vysočina (`0,553`, reciprocita `25,49 %`), Liberecký (`0,585`) a Plzeňský (`0,588`; kompletní tabulka v `exports/tables/kraje_hierarchie_trophic_2026.csv`).
 
-### D) Srovnání tří oddělených věkových kohort ČSÚ (11, 13 a 15 let) a 500× bootstrap 95% CI
+### D) Srovnání tří oddělených věkových kohort ČSÚ (11, 13 a 15 let), 2040 horizont, OOS backtest a 500× bootstrap 95% CI
 
-| Vzdělávací proud (kohorta ČSÚ 130052-24) | ČSÚ 2026 | ČSÚ 2035 | ČSÚ 2026→35 | ČSÚ 2026→40 | DA celkem 2035 (95% CI) | DA P2+ 2035 |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 8letá gymnázia (5. ročník, věk 11 let) | 116 263 | 92 688 | −20,28 % | −27,55 % | −2,55 % [−2,77; −2,28] | −14,90 % |
-| 6letá gymnázia (7. ročník, věk 13 let) | 115 525 | 116 431 | +0,78 % | −27,06 % | +0,12 % [−0,05; +0,27] | +0,08 % |
-| 4leté, 3leté a 2leté (9. ročník, věk 15 let) | 123 176 | 115 341 | −6,36 % | −30,85 % | −5,60 % | −24,03 % |
+| Vzdělávací proud (kohorta ČSÚ 130052-24) | ČSÚ 2026 | ČSÚ 2035 | ČSÚ 26→35 | ČSÚ 26→40 | DA celk. 2035 (95% CI) | DA P2+ 2035 | DA celk. 2040 (95% CI) | DA P2+ 2040 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8letá gymnázia (5. ročník, věk 11 let) | 116 263 | 92 688 | −20,28 % | −27,55 % | −2,55 % [−2,82; −2,33] | −15,96 % | −4,67 % [−5,03; −4,28] | −23,80 % |
+| 6letá gymnázia (7. ročník, věk 13 let) | 115 525 | 116 431 | +0,78 % | −27,06 % | +0,08 % [−0,10; +0,24] | −0,19 % | −5,86 % [−6,42; −5,29] | −25,22 % |
+| 4leté, 3leté a 2leté (9. ročník, věk 15 let) | 123 176 | 115 341 | −6,36 % | −30,85 % | −4,92 % | −20,04 % | −26,72 % | −75,89 % |
 
-*Pozn.: 100× Monte Carlo DA simulace. Součet 14 krajů z projekce ČSÚ 130052-24 (2024) predikuje v roce 2040 hlubší pokles 15letých (−30,85 % na 85 177 osob) než starší celostátní tabulka DataStat `OBY02PROJ1A` (−23,14 % na 94 561 osob) v důsledku nižší aktualizované vstupní plodnosti. 500× neparametrický bootstrap potvrzuje extrémně úzké 95% intervaly spolehlivosti: průměrná asymetrie Vrstvy 2 $|A_{uv}| = 0{,}8651$ (`95% CI: 0,8529–0,8765`, $n = 2\,038$ párů) a rozdíl aktivně normalizovaného podílu P2+ mezi soukromými (30,07 % z 18 320) a veřejnými (22,75 % ze 107 599) školami $+7{,}31$ p. b. (`95% CI: +6,61 až +7,92` p. b. napříč všemi 125 919 přijatými v obou sektorech). Etický práh velikosti vzorku ($n \ge 30$ přijatých v 1. kole 2026) splňuje 1 050 škol; 311 škol pod prahem (280 škol s 1–29 přijatými a 31 bez přijatých v 1. kole 2026) je ve webové aplikaci explicitně označeno upozorněním.*
+*Pozn.: 100× Monte Carlo DA simulace nad konkrétními školobory (`REDIZO × KKOV`, `rocnik == 9`) se semenným náhodným rozlomením shod JPZ (20 replikací na bázi 2026). Kalibrace 1. kola 2026 vykazuje `117 006` simulovaných oproti `117 014` skutečně přijatým (`−0,01 %`), s Pearsonovou korelací `r = 0,9989` (`MAE = 1,84`, `MedAE = 0,55`, $n = 1\,279$) na úrovni škol a `r = 0,9962` (`MAE = 0,69`, `MedAE = 0,00`, $n = 5\,168$) na úrovni školoborů. Přísný out-of-sample backtest `2025 → 2026` (50 replikací z dat 128 545 uchazečů 2025) predikuje `115 314` přijatých oproti `117 014` reálně přijatým v roce 2026 (`−1,45 %`) se školní korelací `r = 0,9842` (`MAE = 8,55`, `MedAE = 4,08`, $n = 1\,299$) a školoborovou `r = 0,9544` (`MAE = 3,57`, `MedAE = 1,90`, $n = 5\,350$). Součet 14 krajů z projekce ČSÚ 130052-24 (2024) predikuje v roce 2040 hlubší pokles 15letých (−30,85 % na 85 177 osob) než tabulka DataStat `OBY02PROJ1A` (−23,14 % na 94 561 osob) v důsledku nižší aktualizované vstupní plodnosti. 500× neparametrický bootstrap potvrzuje úzké 95% intervaly spolehlivosti: průměrná asymetrie Vrstvy 2 $|A_{uv}| = 0{,}8651$ (`95% CI: 0,8529–0,8765`, $n = 2\,038$ párů) a rozdíl aktivně normalizovaného podílu P2+ mezi soukromými (30,07 % z 18 320) a veřejnými (22,75 % ze 107 599) školami $+7{,}31$ p. b. (`95% CI: +6,61 až +7,92` p. b. napříč všemi 125 919 přijatými). Etický práh vzorku ($n \ge 30$) splňuje 1 050 škol; 311 škol pod prahem (280 s 1–29 přijatými a 31 bez přijatých v 1. kole 2026) i sub-kohorty devátého ročníku $n_9 < 30$ jsou ve webové aplikaci explicitně označeny upozorněním.*

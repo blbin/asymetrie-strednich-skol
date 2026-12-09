@@ -3,7 +3,7 @@
 Strict data-engineering separation:
   data/raw/      -> immutable primary CERMAT (2017-2026) & CSU DataStat downloads
   data/staging/  -> cleaned Parquet/CSV staging tables
-  Neo4j (`asymetrie` DB only; NEVER touches `filmy` or default `neo4j`) -> full national 3-layer multiplex directed graph + GDS
+  Neo4j (`asymetrie` DB, `NEO4J_DB`) -> full national 3-layer multiplex directed graph + GDS
   exports/tables/ & exports/summary_metrics.json -> verified analytical marts
 """
 
@@ -748,18 +748,28 @@ def parse_all_applicants_and_edges(
                             acc(kkov_edges, (yr, kolo, "PRELIV_VYSAVANI", u[3], v[3]), jpz, jpz_cj, jpz_ma)
                             acc(zriz_edges, (yr, kolo, "PRELIV_VYSAVANI", u[5], v[5]), jpz, jpz_cj, jpz_ma)
 
-                # Store 2026 Round 1 9th-grade applicants for exact DA counterfactual stress-test
+                # Store 2026 Round 1 9th-grade applicants for exact :Skolobor-level DA counterfactual stress-test
                 if yr == 2026 and kolo == 1 and trk not in ("vicelete_8", "vicelete_6"):
-                    # Keep only slots where student did NOT fail academic threshold (pro_nesplneni_podminek)
-                    qual_slots = [s[1] for s in slots if s[7] != "pro_nesplneni_podminek"]
-                    if qual_slots:
+                    # Keep only 9th-grade slots where student did NOT fail academic threshold (pro_nesplneni_podminek)
+                    qual_sb_slots = [
+                        f"{s[1]}|{s[2].strip()}"
+                        for s in slots
+                        if s[7] != "pro_nesplneni_podminek" and classify_track(s[2]) not in ("vicelete_8", "vicelete_6")
+                    ]
+                    if qual_sb_slots:
                         home_kraj = slots[0][4]
+                        adm_sb = (
+                            f"{admitted_slot[1]}|{admitted_slot[2].strip()}"
+                            if admitted_slot and classify_track(admitted_slot[2]) not in ("vicelete_8", "vicelete_6")
+                            else None
+                        )
                         sim_2026_applicants.append(
                             {
                                 "kraj": home_kraj,
                                 "jpz": jpz if jpz is not None else 25.0,
-                                "schools": qual_slots,
-                                "admitted_school": admitted_slot[1] if admitted_slot else None,
+                                "skolobory": qual_sb_slots,
+                                "admitted_skolobor": adm_sb,
+                                "admitted_school": admitted_slot[1] if adm_sb else None,
                                 "admitted_prio": admitted_slot[0] if admitted_slot else 0,
                                 "cap_spill": bool(
                                     admitted_slot
@@ -832,13 +842,9 @@ def run_neo4j_load_and_gds(
     df_se: pd.DataFrame,
     df_reg_15: pd.DataFrame,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Populate Neo4j `neo4j` database (preserving `filmy` untouched) and run native GDS 2026.10.2 algorithms."""
+    """Populate Neo4j (`asymetrie` / `NEO4J_DB`) database and run native GDS 2026.10.2 algorithms."""
     driver = GraphDatabase.driver(NEO4J_URI, auth=NEO4J_AUTH)
     gds_summary: dict[str, Any] = {}
-
-    with driver.session(database="filmy") as sf:
-        filmy_before = sf.run("MATCH (n) RETURN count(n) AS c").single()["c"]
-        print(f"[NEO4J] Safety check: filmy DB nodes before = {filmy_before}")
 
     with driver.session(database=NEO4J_DB) as s:
         # Drop any leftover GDS projections
@@ -846,7 +852,7 @@ def run_neo4j_load_and_gds(
         for gp in existing_projs:
             s.run("CALL gds.graph.drop($g, false)", g=gp)
 
-        # Clean target DB ONLY (`neo4j`)
+        # Clean target DB ONLY
         s.run("MATCH (n) DETACH DELETE n")
 
         # Constraints
@@ -1159,11 +1165,6 @@ def run_neo4j_load_and_gds(
         gds_summary["neo4j_kraj_nodes"] = s.run("MATCH (n:Kraj) RETURN count(n) AS c").single()["c"]
         gds_summary["neo4j_total_edges"] = s.run("MATCH ()-[r]->() RETURN count(r) AS c").single()["c"]
 
-    with driver.session(database="filmy") as sf:
-        filmy_after = sf.run("MATCH (n) RETURN count(n) AS c").single()["c"]
-        assert filmy_before == filmy_after == 321, f"filmy DB altered! {filmy_before} -> {filmy_after}"
-        print(f"[NEO4J] Safety check passed: filmy DB untouched ({filmy_after} nodes)")
-
     driver.close()
     df_gds = pd.DataFrame([{"redizo": k, **v} for k, v in gds_records.items()])
     print("[GDS] Summary:", json.dumps(gds_summary, ensure_ascii=False))
@@ -1172,30 +1173,38 @@ def run_neo4j_load_and_gds(
 
 def run_da_demographic_stresstest(
     sim_applicants: list[dict[str, Any]],
+    df_so: pd.DataFrame,
     df_meta: pd.DataFrame,
     df_reg_15: pd.DataFrame,
     n_replications: int = 100,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Run Monte Carlo counterfactual Deferred Acceptance (Gale-Shapley) stress-test for 2026-2035.
 
-    For each horizon year t in [2026..2035], scales regional applicant pools by CSU OBY02PROJ2AKT01
-    age-15 trajectory (gamma_r(t)) and executes exact student-proposing Deferred Acceptance against
-    fixed 2026 school capacities. Compares linear proportional decline vs network-amplified DA decline.
+    Executes exact student-proposing Deferred Acceptance at the :Skolobor (REDIZO|KKOV) level
+    against strictly 9th-grade 2026 capacities (rocnik == 9, excluding 6- and 8-year gymnasia)
+    and aggregates results back to :Skola (REDIZO) while also exporting per-skolobor projections.
     """
-    # Calibrate 2026 9th-grade effective Round 1 capacity per school = max(official 9th-grade cap, 2026 admitted count)
-    adm_2026_obs = defaultdict(int)
+    obs_adm_sb: dict[str, int] = defaultdict(int)
+    obs_adm_school: dict[str, int] = defaultdict(int)
     for app in sim_applicants:
-        if app["admitted_school"]:
-            adm_2026_obs[app["admitted_school"]] += 1
+        sb = app.get("admitted_skolobor")
+        sc = app.get("admitted_school")
+        if sb:
+            obs_adm_sb[sb] += 1
+        if sc:
+            obs_adm_school[sc] += 1
 
-    kap_map = df_meta.set_index("redizo")["kap_2026"].fillna(0).to_dict()
+    so26_9 = df_so[(df_so["rok"] == 2026) & (df_so["rocnik"] == 9)].copy()
+    so26_9["sb_key"] = so26_9["redizo"].astype(str) + "|" + so26_9["kkov"].astype(str).str.strip()
+    kap_sb_map = so26_9.groupby("sb_key")["kapacita"].sum().to_dict()
+
     eff_cap: dict[str, int] = {}
-    for red, obs_a in adm_2026_obs.items():
-        k_val = int(kap_map.get(red, obs_a))
-        eff_cap[red] = max(k_val, obs_a, 1)
-    for red, k_val in kap_map.items():
-        if red not in eff_cap and k_val > 0:
-            eff_cap[red] = int(k_val)
+    for sb_key, obs_a in obs_adm_sb.items():
+        k_val = int(kap_sb_map.get(sb_key, obs_a))
+        eff_cap[sb_key] = max(k_val, obs_a, 1)
+    for sb_key, k_val in kap_sb_map.items():
+        if sb_key not in eff_cap and k_val > 0:
+            eff_cap[sb_key] = int(k_val)
 
     # Group applicants by region
     by_kraj: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -1204,66 +1213,210 @@ def run_da_demographic_stresstest(
 
     kraj_index = df_reg_15.set_index(["kraj_kod", "rok"])["index_2026"].to_dict()
 
-    def run_single_da(pool: list[dict[str, Any]]) -> dict[str, tuple[int, int, int]]:
-        """Exact student-proposing Deferred Acceptance using JPZ score priority."""
-        # Pre-sort students by JPZ score desc (tie-broken by original index)
+    def run_single_da(
+        pool: list[dict[str, Any]],
+        tie_rng: np.random.Generator | None = None,
+    ) -> dict[str, tuple[int, int, int]]:
+        """Exact student-proposing Deferred Acceptance at :Skolobor level using JPZ score priority + random tie-breaking."""
         n = len(pool)
         scores = np.array([a["jpz"] for a in pool], dtype=np.float64)
-        # Small deterministic jitter for exact tie-breaking
+        if tie_rng is not None and n > 0:
+            scores = scores + tie_rng.uniform(0.0, 1e-6, size=n)
         next_ptr = [0] * n
-        held: dict[str, list[tuple[float, int]]] = defaultdict(list)  # school -> list of (score, student_idx)
+        held: dict[str, list[tuple[float, int]]] = defaultdict(list)
         free = list(range(n))
 
         while free:
             new_free = []
             touched = set()
             for si in free:
-                prefs = pool[si]["schools"]
+                prefs = pool[si]["skolobory"]
                 p = next_ptr[si]
                 if p >= len(prefs):
                     continue
-                sc = prefs[p]
+                sb = prefs[p]
                 next_ptr[si] = p + 1
-                held[sc].append((float(scores[si]), si))
-                touched.add(sc)
-            for sc in touched:
-                cap = eff_cap.get(sc, 10)
-                lst = held[sc]
+                held[sb].append((float(scores[si]), si))
+                touched.add(sb)
+            for sb in touched:
+                cap = eff_cap.get(sb, 10)
+                lst = held[sb]
                 if len(lst) > cap:
                     lst.sort(key=lambda x: x[0], reverse=True)
                     rejected = lst[cap:]
-                    held[sc] = lst[:cap]
+                    held[sb] = lst[:cap]
                     for _, rej_si in rejected:
-                        if next_ptr[rej_si] < len(pool[rej_si]["schools"]):
+                        if next_ptr[rej_si] < len(pool[rej_si]["skolobory"]):
                             new_free.append(rej_si)
             free = new_free
 
-        # Summarize per school: (total_admitted, adm_from_p1, adm_from_p2plus)
+        # Summarize per :Skolobor: (total_admitted, adm_from_p1, adm_from_p2plus)
         out: dict[str, tuple[int, int, int]] = {}
-        for sc, lst in held.items():
+        for sb, lst in held.items():
             tot = len(lst)
             p1 = sum(1 for _, si in lst if next_ptr[si] == 1)
-            out[sc] = (tot, p1, tot - p1)
+            out[sb] = (tot, p1, tot - p1)
         return out
 
-    # Baseline 2026 DA run (gamma = 1.0)
-    base_res = run_single_da(sim_applicants)
-    rng = np.random.default_rng(20260550)
+    # Baseline 2026 DA run (gamma = 1.0, averaged over 20 seeded random tie-break runs for unbiased baseline)
+    base_rng = np.random.default_rng(20260001)
+    n_base_reps = 20
+    base_accum_tot: dict[str, float] = defaultdict(float)
+    base_accum_p1: dict[str, float] = defaultdict(float)
+    base_accum_p2: dict[str, float] = defaultdict(float)
+    for _ in range(n_base_reps):
+        res_b = run_single_da(sim_applicants, tie_rng=base_rng)
+        for sb, (tot, p1, p2) in res_b.items():
+            base_accum_tot[sb] += tot / n_base_reps
+            base_accum_p1[sb] += p1 / n_base_reps
+            base_accum_p2[sb] += p2 / n_base_reps
+    base_res_sb: dict[str, tuple[float, float, float]] = {
+        sb: (base_accum_tot[sb], base_accum_p1[sb], base_accum_p2[sb])
+        for sb in set(base_accum_tot.keys()) | set(eff_cap.keys())
+        if base_accum_tot[sb] > 0
+    }
 
-    school_year_rows = []
-    horizon_years = [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035]
+    # In-sample 2026 calibration check against observed Round 1 9th-grade admissions
+    all_sb_keys = sorted(set(obs_adm_sb.keys()) | set(base_res_sb.keys()))
+    obs_sb_arr = np.array([obs_adm_sb.get(k, 0) for k in all_sb_keys], dtype=np.float64)
+    sim_sb_arr = np.array([base_res_sb.get(k, (0.0, 0.0, 0.0))[0] for k in all_sb_keys], dtype=np.float64)
+
+    sim_adm_school_2026: dict[str, float] = defaultdict(float)
+    for sb, (tot, _, _) in base_res_sb.items():
+        red = sb.split("|", 1)[0]
+        sim_adm_school_2026[red] += tot
+    all_schools = sorted(set(obs_adm_school.keys()) | set(sim_adm_school_2026.keys()))
+    obs_sc_arr = np.array([obs_adm_school.get(s, 0) for s in all_schools], dtype=np.float64)
+    sim_sc_arr = np.array([sim_adm_school_2026.get(s, 0.0) for s in all_schools], dtype=np.float64)
+
+    obs_tot_adm = int(sum(obs_adm_school.values()))
+    sim_tot_adm = int(round(sum(sim_adm_school_2026.values())))
+    da_validation: dict[str, Any] = {
+        "obs_total_admitted": obs_tot_adm,
+        "sim_total_admitted": sim_tot_adm,
+        "total_diff_pct": round((sum(sim_adm_school_2026.values()) / max(obs_tot_adm, 1) - 1.0) * 100.0, 2),
+        "n_schools": len(all_schools),
+        "school_pearson_r": round(float(np.corrcoef(obs_sc_arr, sim_sc_arr)[0, 1]), 4),
+        "school_mae": round(float(np.mean(np.abs(sim_sc_arr - obs_sc_arr))), 2),
+        "school_median_ae": round(float(np.median(np.abs(sim_sc_arr - obs_sc_arr))), 2),
+        "n_skolobory": len(all_sb_keys),
+        "skolobor_pearson_r": round(float(np.corrcoef(obs_sb_arr, sim_sb_arr)[0, 1]), 4),
+        "skolobor_mae": round(float(np.mean(np.abs(sim_sb_arr - obs_sb_arr))), 2),
+        "skolobor_median_ae": round(float(np.median(np.abs(sim_sb_arr - obs_sb_arr))), 2),
+    }
+
+    # Out-of-sample backtest: 2025 Round 1 9th-grade applicants scaled by 2025->2026 CSU cohort -> predict 2026
+    fn25 = RAW_DIR / "PZ2025_kolo1_uchazeci_prihlasky_vysledky.xlsx"
+    if fn25.exists():
+        school_kraj_map = df_meta.set_index("redizo")["kraj_kod"].to_dict()
+        pool_2025: list[dict[str, Any]] = []
+        wb25 = openpyxl.load_workbook(fn25, read_only=True, data_only=True)
+        ws25 = wb25[wb25.sheetnames[0]]
+        it25 = ws25.iter_rows(values_only=True)
+        hdr25 = [clean_str(x) or "" for x in next(it25)]
+        idx25 = {c: i for i, c in enumerate(hdr25)}
+        for row25 in it25:
+            if row25 is None or all(v is None for v in row25):
+                continue
+            jpz25 = to_jpz_points(row25[idx25["c_m_procentni_skor"]]) if "c_m_procentni_skor" in idx25 else None
+            slots25 = []
+            for k in (1, 2, 3, 4, 5):
+                red25 = clean_redizo(row25[idx25[f"ss{k}_redizo"]]) if f"ss{k}_redizo" in idx25 else None
+                if not red25:
+                    continue
+                kkov25 = clean_str(row25[idx25[f"ss{k}_kkov"]]) or ""
+                duv25 = clean_str(row25[idx25[f"ss{k}_duvod_neprijeti"]]) or ""
+                slots25.append((k, red25, kkov25, school_kraj_map.get(red25, "UNK"), duv25))
+            if not slots25:
+                continue
+            if classify_track(slots25[0][2]) in ("vicelete_8", "vicelete_6"):
+                continue
+            qual25 = [
+                f"{s[1]}|{s[2].strip()}"
+                for s in slots25
+                if s[4] != "pro_nesplneni_podminek" and classify_track(s[2]) not in ("vicelete_8", "vicelete_6")
+            ]
+            if qual25:
+                pool_2025.append(
+                    {
+                        "kraj": slots25[0][3],
+                        "jpz": jpz25 if jpz25 is not None else 25.0,
+                        "skolobory": qual25,
+                    }
+                )
+        wb25.close()
+
+        by_kraj_25: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for app25 in pool_2025:
+            by_kraj_25[app25["kraj"]].append(app25)
+        reg_25_map = df_reg_15[df_reg_15["rok"] == 2025].set_index("kraj_kod")["pocet"].to_dict()
+        reg_26_map = df_reg_15[df_reg_15["rok"] == 2026].set_index("kraj_kod")["pocet"].to_dict()
+        oos_rng = np.random.default_rng(20252026)
+        n_oos_reps = 50
+        oos_sb_acc: dict[str, float] = defaultdict(float)
+        for _ in range(n_oos_reps):
+            sampled25: list[dict[str, Any]] = []
+            for kr, apps in by_kraj_25.items():
+                sc25_26 = float(reg_26_map.get(kr, 1.0) / max(reg_25_map.get(kr, 1.0), 1.0)) if kr in reg_25_map and kr in reg_26_map else 1.0
+                target_n = max(1, int(round(len(apps) * sc25_26)))
+                if target_n <= len(apps):
+                    idxs = oos_rng.choice(len(apps), size=target_n, replace=False)
+                else:
+                    extra = oos_rng.choice(len(apps), size=target_n - len(apps), replace=True)
+                    idxs = np.concatenate([np.arange(len(apps)), extra])
+                for ii in idxs:
+                    sampled25.append(apps[int(ii)])
+            res_oos = run_single_da(sampled25, tie_rng=oos_rng)
+            for sb, (tot, _, _) in res_oos.items():
+                oos_sb_acc[sb] += tot / n_oos_reps
+
+        oos_school_acc: dict[str, float] = defaultdict(float)
+        for sb, val in oos_sb_acc.items():
+            oos_school_acc[sb.split("|", 1)[0]] += val
+        oos_all_sb = sorted(set(obs_adm_sb.keys()) | set(oos_sb_acc.keys()))
+        oos_obs_sb_arr = np.array([obs_adm_sb.get(k, 0) for k in oos_all_sb], dtype=np.float64)
+        oos_sim_sb_arr = np.array([oos_sb_acc.get(k, 0.0) for k in oos_all_sb], dtype=np.float64)
+        oos_all_sc = sorted(set(obs_adm_school.keys()) | set(oos_school_acc.keys()))
+        oos_obs_sc_arr = np.array([obs_adm_school.get(s, 0) for s in oos_all_sc], dtype=np.float64)
+        oos_sim_sc_arr = np.array([oos_school_acc.get(s, 0.0) for s in oos_all_sc], dtype=np.float64)
+        oos_tot = float(sum(oos_school_acc.values()))
+        da_validation["oos_2025_to_2026"] = {
+            "n_applicants_2025": len(pool_2025),
+            "n_replications": n_oos_reps,
+            "obs_total_admitted": obs_tot_adm,
+            "sim_total_admitted": int(round(oos_tot)),
+            "total_diff_pct": round((oos_tot / max(obs_tot_adm, 1) - 1.0) * 100.0, 2),
+            "n_schools": len(oos_all_sc),
+            "school_pearson_r": round(float(np.corrcoef(oos_obs_sc_arr, oos_sim_sc_arr)[0, 1]), 4),
+            "school_mae": round(float(np.mean(np.abs(oos_sim_sc_arr - oos_obs_sc_arr))), 2),
+            "school_median_ae": round(float(np.median(np.abs(oos_sim_sc_arr - oos_obs_sc_arr))), 2),
+            "n_skolobory": len(oos_all_sb),
+            "skolobor_pearson_r": round(float(np.corrcoef(oos_obs_sb_arr, oos_sim_sb_arr)[0, 1]), 4),
+            "skolobor_mae": round(float(np.mean(np.abs(oos_sim_sb_arr - oos_obs_sb_arr))), 2),
+            "skolobor_median_ae": round(float(np.median(np.abs(oos_sim_sb_arr - oos_obs_sb_arr))), 2),
+        }
+
+    (STAGING_DIR / "da_validation_2026.json").write_text(
+        json.dumps(da_validation, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(f"[STRESSTEST VALIDATION 2026] {json.dumps(da_validation, ensure_ascii=False)}")
+
+    rng = np.random.default_rng(20260550)
+    sb_year_rows = []
+    horizon_years = list(range(2026, 2041))
 
     for yr in horizon_years:
         if yr == 2026:
-            for sc, (tot, p1, p2) in base_res.items():
-                school_year_rows.append(
-                    {"redizo": sc, "rok": yr, "sim_prijati": float(tot), "sim_p1": float(p1), "sim_p2plus": float(p2)}
+            for sb, (tot, p1, p2) in base_res_sb.items():
+                red, kkov = sb.split("|", 1)
+                sb_year_rows.append(
+                    {"sb_key": sb, "redizo": red, "kkov": kkov, "rok": yr, "sim_prijati": round(float(tot), 2), "sim_p1": round(float(p1), 2), "sim_p2plus": round(float(p2), 2)}
                 )
             continue
 
-        accum_tot = defaultdict(float)
-        accum_p1 = defaultdict(float)
-        accum_p2 = defaultdict(float)
+        accum_tot: dict[str, float] = defaultdict(float)
+        accum_p1: dict[str, float] = defaultdict(float)
+        accum_p2: dict[str, float] = defaultdict(float)
         for _ in range(n_replications):
             sampled_pool: list[dict[str, Any]] = []
             for kr, apps in by_kraj.items():
@@ -1277,25 +1430,45 @@ def run_da_demographic_stresstest(
                     idxs = np.concatenate([np.arange(len(apps)), extra])
                 for ii in idxs:
                     sampled_pool.append(apps[int(ii)])
-            res = run_single_da(sampled_pool)
-            for sc, (tot, p1, p2) in res.items():
-                accum_tot[sc] += tot / n_replications
-                accum_p1[sc] += p1 / n_replications
-                accum_p2[sc] += p2 / n_replications
+            res = run_single_da(sampled_pool, tie_rng=rng)
+            for sb, (tot, p1, p2) in res.items():
+                accum_tot[sb] += tot / n_replications
+                accum_p1[sb] += p1 / n_replications
+                accum_p2[sb] += p2 / n_replications
 
-        for sc in base_res:
-            school_year_rows.append(
+        for sb in base_res_sb:
+            red, kkov = sb.split("|", 1)
+            sb_year_rows.append(
                 {
-                    "redizo": sc,
+                    "sb_key": sb,
+                    "redizo": red,
+                    "kkov": kkov,
                     "rok": yr,
-                    "sim_prijati": round(accum_tot[sc], 2),
-                    "sim_p1": round(accum_p1[sc], 2),
-                    "sim_p2plus": round(accum_p2[sc], 2),
+                    "sim_prijati": round(accum_tot[sb], 2),
+                    "sim_p1": round(accum_p1[sb], 2),
+                    "sim_p2plus": round(accum_p2[sb], 2),
                 }
             )
-        print(f"[STRESSTEST] DA Monte Carlo year {yr} done ({n_replications} runs)")
+        print(f"[STRESSTEST] :Skolobor DA Monte Carlo year {yr} done ({n_replications} runs)")
 
-    df_sim = pd.DataFrame(school_year_rows)
+    df_sim_sb = pd.DataFrame(sb_year_rows)
+    base_sb_map = df_sim_sb[df_sim_sb["rok"] == 2026].set_index("sb_key")["sim_prijati"].to_dict()
+    df_sim_sb["pct_vs_2026"] = df_sim_sb.apply(
+        lambda r: round((r["sim_prijati"] / base_sb_map[r["sb_key"]] - 1.0) * 100.0, 2) if base_sb_map.get(r["sb_key"], 0) > 0 else 0.0,
+        axis=1,
+    )
+    df_sim_sb[df_sim_sb["rok"].isin([2026, 2030, 2035, 2040])][
+        ["sb_key", "redizo", "kkov", "rok", "sim_prijati", "sim_p1", "sim_p2plus", "pct_vs_2026"]
+    ].to_parquet(STAGING_DIR / "staging_da_stresstest_skolobor_2026_2035.parquet", index=False)
+
+    # Aggregate back to :Skola (redizo)
+    df_sim = (
+        df_sim_sb.groupby(["redizo", "rok"], as_index=False)
+        .agg(sim_prijati=("sim_prijati", "sum"), sim_p1=("sim_p1", "sum"), sim_p2plus=("sim_p2plus", "sum"))
+    )
+    df_sim["sim_prijati"] = df_sim["sim_prijati"].round(2)
+    df_sim["sim_p1"] = df_sim["sim_p1"].round(2)
+    df_sim["sim_p2plus"] = df_sim["sim_p2plus"].round(2)
     base_map = df_sim[df_sim["rok"] == 2026].set_index("redizo")["sim_prijati"].to_dict()
     df_sim["pct_vs_2026"] = df_sim.apply(
         lambda r: round((r["sim_prijati"] / base_map[r["redizo"]] - 1.0) * 100.0, 2) if base_map.get(r["redizo"], 0) > 0 else 0.0,
@@ -1308,9 +1481,9 @@ def run_da_demographic_stresstest(
     )
     df_sim.to_parquet(STAGING_DIR / "staging_da_stresstest_2026_2035.parquet", index=False)
 
-    # Regional comparison: Linear CSU decline vs DA Network-Amplified decline in 2030 & 2035
+    # Regional comparison: Linear CSU decline vs DA Network-Amplified decline in 2030, 2035 & 2040
     reg_st = (
-        df_sim[df_sim["rok"].isin([2026, 2030, 2035])]
+        df_sim[df_sim["rok"].isin([2026, 2030, 2035, 2040])]
         .groupby(["kraj_kod", "kraj_nazev", "rok"], as_index=False)
         .agg(sim_prijati=("sim_prijati", "sum"), sim_p1=("sim_p1", "sum"), sim_p2plus=("sim_p2plus", "sum"))
     )
@@ -1430,16 +1603,29 @@ def compute_all_analytical_marts(
         0.0,
     ).round(4)
 
-    # Attach 2035 DA Stress-Test delta & Structural Vulnerability Index (ISZ)
+    # Attach 2026 9th-grade simulated base & 2030/2035/2040 DA Stress-Test deltas
+    sim26 = df_sim[df_sim["rok"] == 2026][["redizo", "sim_prijati"]].rename(
+        columns={"sim_prijati": "da_prijati_2026_sim"}
+    )
+    sim30 = df_sim[df_sim["rok"] == 2030][["redizo", "pct_vs_2026"]].rename(columns={"pct_vs_2026": "da_zmena_2030_pct"})
     sim35 = df_sim[df_sim["rok"] == 2035][["redizo", "sim_prijati", "sim_p1", "sim_p2plus", "pct_vs_2026"]].rename(
         columns={"sim_prijati": "sim_prijati_2035", "sim_p2plus": "sim_p2plus_2035", "pct_vs_2026": "da_zmena_2035_pct"}
     )
-    sim30 = df_sim[df_sim["rok"] == 2030][["redizo", "pct_vs_2026"]].rename(columns={"pct_vs_2026": "da_zmena_2030_pct"})
-    df_schools = df_schools.merge(sim30, on="redizo", how="left").merge(sim35, on="redizo", how="left")
+    sim40 = df_sim[df_sim["rok"] == 2040][["redizo", "sim_prijati", "sim_p2plus", "pct_vs_2026"]].rename(
+        columns={"sim_prijati": "sim_prijati_2040", "sim_p2plus": "sim_p2plus_2040", "pct_vs_2026": "da_zmena_2040_pct"}
+    )
+    df_schools = (
+        df_schools.merge(sim26, on="redizo", how="left")
+        .merge(sim30, on="redizo", how="left")
+        .merge(sim35, on="redizo", how="left")
+        .merge(sim40, on="redizo", how="left")
+    )
 
-    # Regional linear demographic change 2026->2035
+    # Regional linear demographic change 2026->2035 & 2026->2040
     reg_chg = df_reg_15[df_reg_15["rok"] == 2035].set_index("kraj_kod")["index_2026"].apply(lambda x: round((x - 1.0) * 100.0, 2)).to_dict()
+    reg_chg_40 = df_reg_15[df_reg_15["rok"] == 2040].set_index("kraj_kod")["index_2026"].apply(lambda x: round((x - 1.0) * 100.0, 2)).to_dict()
     df_schools["kraj_demo_2035_pct"] = df_schools["kraj_kod"].map(reg_chg)
+    df_schools["kraj_demo_2040_pct"] = df_schools["kraj_kod"].map(reg_chg_40)
     # Excess Network Amplification (how many percentage points WORSE than regional linear decline)
     df_schools["sitove_zesileni_2035_pb"] = (df_schools["da_zmena_2035_pct"] - df_schools["kraj_demo_2035_pct"]).round(2)
 
@@ -1542,10 +1728,13 @@ def compute_all_analytical_marts(
         p26 = float(df_reg_15[(df_reg_15["kraj_kod"] == kk) & (df_reg_15["rok"] == 2026)]["pocet"].iloc[0])
         p30 = float(df_reg_15[(df_reg_15["kraj_kod"] == kk) & (df_reg_15["rok"] == 2030)]["pocet"].iloc[0])
         p35 = float(df_reg_15[(df_reg_15["kraj_kod"] == kk) & (df_reg_15["rok"] == 2035)]["pocet"].iloc[0])
+        p40 = float(df_reg_15[(df_reg_15["kraj_kod"] == kk) & (df_reg_15["rok"] == 2040)]["pocet"].iloc[0])
         s26 = float(df_sim[(df_sim["kraj_kod"] == kk) & (df_sim["rok"] == 2026)]["sim_prijati"].sum())
         s35 = float(df_sim[(df_sim["kraj_kod"] == kk) & (df_sim["rok"] == 2035)]["sim_prijati"].sum())
+        s40 = float(df_sim[(df_sim["kraj_kod"] == kk) & (df_sim["rok"] == 2040)]["sim_prijati"].sum())
         s26_p2 = float(df_sim[(df_sim["kraj_kod"] == kk) & (df_sim["rok"] == 2026)]["sim_p2plus"].sum())
         s35_p2 = float(df_sim[(df_sim["kraj_kod"] == kk) & (df_sim["rok"] == 2035)]["sim_p2plus"].sum())
+        s40_p2 = float(df_sim[(df_sim["kraj_kod"] == kk) & (df_sim["rok"] == 2040)]["sim_p2plus"].sum())
         kraj_rows.append(
             {
                 "kraj_kod": kk,
@@ -1566,9 +1755,13 @@ def compute_all_analytical_marts(
                 "csu_vek15_2026": round(p26, 0),
                 "csu_vek15_2030": round(p30, 0),
                 "csu_vek15_2035": round(p35, 0),
+                "csu_vek15_2040": round(p40, 0),
                 "csu_zmena_2026_2035_pct": round((p35 / p26 - 1.0) * 100.0, 2),
+                "csu_zmena_2026_2040_pct": round((p40 / p26 - 1.0) * 100.0, 2),
                 "da_zmena_prijatych_2035_pct": round((s35 / s26 - 1.0) * 100.0, 2) if s26 > 0 else 0.0,
                 "da_zmena_p2plus_2035_pct": round((s35_p2 / s26_p2 - 1.0) * 100.0, 2) if s26_p2 > 0 else 0.0,
+                "da_zmena_prijatych_2040_pct": round((s40 / s26 - 1.0) * 100.0, 2) if s26 > 0 else 0.0,
+                "da_zmena_p2plus_2040_pct": round((s40_p2 / s26_p2 - 1.0) * 100.0, 2) if s26_p2 > 0 else 0.0,
             }
         )
     df_kraje_summary = pd.DataFrame(kraj_rows).sort_values("l2_cista_bilance", ascending=False)
@@ -1605,7 +1798,7 @@ def compute_all_analytical_marts(
 
     # 6. Founder-type (Veřejný vs Soukromý vs Církevní) & Archetype stress-test comparison
     founder_st = (
-        df_sim[df_sim["rok"].isin([2026, 2030, 2035])]
+        df_sim[df_sim["rok"].isin([2026, 2030, 2035, 2040])]
         .groupby(["zrizovatel_skupina", "rok"], as_index=False)
         .agg(sim_prijati=("sim_prijati", "sum"), sim_p1=("sim_p1", "sum"), sim_p2plus=("sim_p2plus", "sum"))
     )
@@ -1616,8 +1809,10 @@ def compute_all_analytical_marts(
         p26 = float(founder_piv.loc[zg, ("sim_prijati", 2026)]) if zg in founder_piv.index else 0
         p30 = float(founder_piv.loc[zg, ("sim_prijati", 2030)]) if zg in founder_piv.index else 0
         p35 = float(founder_piv.loc[zg, ("sim_prijati", 2035)]) if zg in founder_piv.index else 0
+        p40 = float(founder_piv.loc[zg, ("sim_prijati", 2040)]) if zg in founder_piv.index else 0
         sp26 = float(founder_piv.loc[zg, ("sim_p2plus", 2026)]) if zg in founder_piv.index else 0
         sp35 = float(founder_piv.loc[zg, ("sim_p2plus", 2035)]) if zg in founder_piv.index else 0
+        sp40 = float(founder_piv.loc[zg, ("sim_p2plus", 2040)]) if zg in founder_piv.index else 0
         mc_tot, mc_p2 = founder_micro_counts.get(zg, [0, 0])
         pri_val = mc_tot if mc_tot > 0 else int(sc_z["prijati_2026"].sum())
         p2_pct_val = (
@@ -1641,6 +1836,8 @@ def compute_all_analytical_marts(
                 "da_zmena_2030_pct": round((p30 / p26 - 1.0) * 100.0, 2) if p26 > 0 else 0.0,
                 "da_zmena_2035_pct": round((p35 / p26 - 1.0) * 100.0, 2) if p26 > 0 else 0.0,
                 "da_zmena_p2plus_2035_pct": round((sp35 / sp26 - 1.0) * 100.0, 2) if sp26 > 0 else 0.0,
+                "da_zmena_2040_pct": round((p40 / p26 - 1.0) * 100.0, 2) if p26 > 0 else 0.0,
+                "da_zmena_p2plus_2040_pct": round((sp40 / sp26 - 1.0) * 100.0, 2) if sp26 > 0 else 0.0,
             }
         )
     df_founder = pd.DataFrame(founder_rows)
@@ -1649,7 +1846,7 @@ def compute_all_analytical_marts(
     # 7. Archetype Stress-Test Summary (PROVES the nonlinear spillover collapse!)
     arch_sim = df_sim.merge(df_schools[["redizo", "archetyp_2026", "spillover_dep_2026"]], on="redizo", how="left")
     arch_agg = (
-        arch_sim[arch_sim["rok"].isin([2026, 2030, 2035])]
+        arch_sim[arch_sim["rok"].isin([2026, 2030, 2035, 2040])]
         .groupby(["archetyp_2026", "rok"], as_index=False)
         .agg(sim_prijati=("sim_prijati", "sum"), sim_p1=("sim_p1", "sum"), sim_p2plus=("sim_p2plus", "sum"))
     )
@@ -1660,8 +1857,10 @@ def compute_all_analytical_marts(
         p26 = float(arch_piv.loc[arch, ("sim_prijati", 2026)]) if arch in arch_piv.index else 0
         p30 = float(arch_piv.loc[arch, ("sim_prijati", 2030)]) if arch in arch_piv.index else 0
         p35 = float(arch_piv.loc[arch, ("sim_prijati", 2035)]) if arch in arch_piv.index else 0
+        p40 = float(arch_piv.loc[arch, ("sim_prijati", 2040)]) if arch in arch_piv.index else 0
         sp26 = float(arch_piv.loc[arch, ("sim_p2plus", 2026)]) if arch in arch_piv.index else 0
         sp35 = float(arch_piv.loc[arch, ("sim_p2plus", 2035)]) if arch in arch_piv.index else 0
+        sp40 = float(arch_piv.loc[arch, ("sim_p2plus", 2040)]) if arch in arch_piv.index else 0
         arch_rows.append(
             {
                 "archetyp": arch,
@@ -1672,14 +1871,16 @@ def compute_all_analytical_marts(
                 "da_zmena_2030_pct": round((p30 / p26 - 1.0) * 100.0, 2) if p26 > 0 else 0.0,
                 "da_zmena_2035_pct": round((p35 / p26 - 1.0) * 100.0, 2) if p26 > 0 else 0.0,
                 "da_zmena_p2plus_2035_pct": round((sp35 / sp26 - 1.0) * 100.0, 2) if sp26 > 0 else 0.0,
+                "da_zmena_2040_pct": round((p40 / p26 - 1.0) * 100.0, 2) if p26 > 0 else 0.0,
+                "da_zmena_p2plus_2040_pct": round((sp40 / sp26 - 1.0) * 100.0, 2) if sp26 > 0 else 0.0,
             }
         )
     df_arch = pd.DataFrame(arch_rows).sort_values("da_zmena_2035_pct")
     df_arch.to_csv(TABLES_DIR / "archetypy_strestest_2026_2035.csv", index=False, encoding="utf-8-sig")
 
-    # 8. KKOV Macro-Sector Summary Table (2026 + DA 2035)
+    # 8. KKOV Macro-Sector Summary Table (2026 + DA 2035 & 2040)
     oe26_l2 = df_oe[(df_oe["rok"] == 2026) & (df_oe["kolo"] == 1) & (df_oe["vrstva"] == "PRELIV_REALIZOVANY")]
-    kkov_sim = df_sim[df_sim["rok"].isin([2026, 2035])].groupby(["dominantni_obor", "rok"], as_index=False)["sim_prijati"].sum().pivot(index="dominantni_obor", columns="rok", values="sim_prijati")
+    kkov_sim = df_sim[df_sim["rok"].isin([2026, 2035, 2040])].groupby(["dominantni_obor", "rok"], as_index=False)["sim_prijati"].sum().pivot(index="dominantni_obor", columns="rok", values="sim_prijati")
     kkov_rows = []
     for ob in sorted(set(oe26_l2["src_obor"]) | set(oe26_l2["dst_obor"])):
         out_all = int(oe26_l2[oe26_l2["src_obor"] == ob]["weight"].sum())
@@ -1692,6 +1893,7 @@ def compute_all_analytical_marts(
         out_sub = oe26_l2[(oe26_l2["src_obor"] == ob) & (oe26_l2["avg_jpz"].notna())]
         avg_out_jpz = float(np.average(out_sub["avg_jpz"], weights=out_sub["weight"])) if not out_sub.empty else np.nan
         da35 = round((kkov_sim.loc[ob, 2035] / kkov_sim.loc[ob, 2026] - 1.0) * 100.0, 2) if (ob in kkov_sim.index and kkov_sim.loc[ob, 2026] > 0) else np.nan
+        da40 = round((kkov_sim.loc[ob, 2040] / kkov_sim.loc[ob, 2026] - 1.0) * 100.0, 2) if (ob in kkov_sim.index and kkov_sim.loc[ob, 2026] > 0) else np.nan
         kkov_rows.append(
             {
                 "obor_skupina": ob,
@@ -1705,6 +1907,7 @@ def compute_all_analytical_marts(
                 "avg_jpz_out": round(avg_out_jpz, 2) if pd.notna(avg_out_jpz) else None,
                 "avg_jpz_in": round(avg_in_jpz, 2) if pd.notna(avg_in_jpz) else None,
                 "da_zmena_2035_pct": da35 if pd.notna(da35) else None,
+                "da_zmena_2040_pct": da40 if pd.notna(da40) else None,
             }
         )
     df_kkov_summary = pd.DataFrame(kkov_rows).sort_values("cista_bilance_meziobor")
@@ -1785,6 +1988,8 @@ def compute_all_analytical_marts(
         "top_10_kkov_flows_2026": top_kkov_flows.head(10)[["src_obor", "dst_obor", "weight", "avg_jpz", "median_jpz"]].to_dict(orient="records"),
     }
 
+    if (STAGING_DIR / "da_validation_2026.json").exists():
+        summary["da_validation_2026"] = json.loads((STAGING_DIR / "da_validation_2026.json").read_text(encoding="utf-8"))
     if (EXPORTS_DIR / "summary_metrics.json").exists():
         _prev_sm = json.loads((EXPORTS_DIR / "summary_metrics.json").read_text(encoding="utf-8"))
         if "advanced_extensions" in _prev_sm:
@@ -1910,8 +2115,6 @@ def update_neo4j_kraje_and_read_gds(df_reg_15: pd.DataFrame) -> tuple[pd.DataFra
         if sim_csv.exists():
             gds_summary["node_similarity_2026_pairs"] = sum(1 for _ in sim_csv.open(encoding="utf-8-sig")) - 1
 
-    with driver.session(database="filmy") as sf:
-        assert sf.run("MATCH (n) RETURN count(n) AS c").single()["c"] == 321
     driver.close()
     return pd.DataFrame([{"redizo": k, **v} for k, v in gds_records.items()]), gds_summary
 
@@ -2268,15 +2471,25 @@ def main() -> None:
             trk = classify_track(slots[0][2])
             if trk in ("vicelete_8", "vicelete_6"):
                 continue
-            qual_slots = [s[1] for s in slots if s[5] != "pro_nesplneni_podminek"]
+            qual_sb_slots = [
+                f"{s[1]}|{s[2].strip()}"
+                for s in slots
+                if s[5] != "pro_nesplneni_podminek" and classify_track(s[2]) not in ("vicelete_8", "vicelete_6")
+            ]
             admitted_slot = next((s for s in slots if s[4] == 1), None)
-            if qual_slots:
+            if qual_sb_slots:
+                adm_sb = (
+                    f"{admitted_slot[1]}|{admitted_slot[2].strip()}"
+                    if admitted_slot and classify_track(admitted_slot[2]) not in ("vicelete_8", "vicelete_6")
+                    else None
+                )
                 sim_applicants.append(
                     {
                         "kraj": slots[0][3],
                         "jpz": jpz if jpz is not None else 25.0,
-                        "schools": qual_slots,
-                        "admitted_school": admitted_slot[1] if admitted_slot else None,
+                        "skolobory": qual_sb_slots,
+                        "admitted_skolobor": adm_sb,
+                        "admitted_school": admitted_slot[1] if adm_sb else None,
                         "admitted_prio": admitted_slot[0] if admitted_slot else 0,
                         "cap_spill": bool(admitted_slot and any(s[0] < admitted_slot[0] and s[5] == "pro_nedostacujici_kapacitu" for s in slots)),
                     }
@@ -2305,7 +2518,7 @@ def main() -> None:
             gds_summary = json.loads((EXPORTS_DIR / "summary_metrics.json").read_text(encoding="utf-8")).get("gds_summary", {})
         else:
             df_gds, gds_summary = update_neo4j_kraje_and_read_gds(df_reg_15)
-        df_sim, _ = run_da_demographic_stresstest(sim_applicants, df_meta, df_reg_15, n_replications=100)
+        df_sim, _ = run_da_demographic_stresstest(sim_applicants, df_so, df_meta, df_reg_15, n_replications=100)
         compute_all_analytical_marts(
             df_so, df_meta, df_se, df_ke, df_oe, df_gds, df_sim, df_reg_15, df_nat_proj, round_stats, gds_summary
         )
@@ -2313,7 +2526,7 @@ def main() -> None:
         df_so, df_meta = load_skolobory_master()
         round_stats, df_se, df_ke, df_oe, sim_applicants = parse_all_applicants_and_edges(df_meta)
         df_gds, gds_summary = run_neo4j_load_and_gds(df_meta, df_se, df_reg_15)
-        df_sim, _ = run_da_demographic_stresstest(sim_applicants, df_meta, df_reg_15, n_replications=100)
+        df_sim, _ = run_da_demographic_stresstest(sim_applicants, df_so, df_meta, df_reg_15, n_replications=100)
         compute_all_analytical_marts(
             df_so, df_meta, df_se, df_ke, df_oe, df_gds, df_sim, df_reg_15, df_nat_proj, round_stats, gds_summary
         )

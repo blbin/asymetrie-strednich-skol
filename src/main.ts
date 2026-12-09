@@ -70,7 +70,7 @@ const MAP_ARCH_ORDER = [
   "Záchranná síť",
 ] as const;
 
-const BASE_TITLE = "Konkurenční asymetrie středních škol ČR (2024–2035)";
+const BASE_TITLE = "Konkurenční asymetrie středních škol ČR (2024–2040)";
 
 let appData: AppData | null = null;
 let schoolById = new Map<string, SchoolRecord>();
@@ -142,6 +142,7 @@ let scoreLength: string = DEFAULT_STATE.scoreLength;
 let scoreSector: string = DEFAULT_STATE.scoreSector;
 let scoreKkov: string = DEFAULT_STATE.scoreKkov;
 let stressYear = DEFAULT_STATE.stressYear;
+let whatIfYear: 2035 | 2040 = 2035;
 
 let stressCsuMode: "variants" | "cohorts" = "variants";
 
@@ -2315,6 +2316,249 @@ async function printCurrentSchoolProfile(
   }
 }
 
+interface EvaluatedSchoolIW {
+  signals: Array<{
+    title: string;
+    status: "high" | "med" | "low" | "na";
+    badge: string;
+    detail: string;
+    tip: string;
+  }>;
+  overallStatus: "high" | "med" | "low" | "na";
+  overallBadge: string;
+}
+
+function evaluateSchoolIW(s: SchoolRecord): EvaluatedSchoolIW {
+  // Live 3-Signal Early Warning (I&W) Scorecard (Chapter 4 thresholds)
+  const iwSignals: EvaluatedSchoolIW["signals"] = [];
+  const kdemoVal = s.kdemo ?? 0;
+  const subCohortTag =
+    s.n30 && typeof s.n9 === "number" && s.n9 > 0 && s.n9 < 30
+      ? ` · Malý vzorek 9. r. (n₉ = ${fmtNum(s.n9, 0)})`
+      : "";
+  if (s.dep > 35 && s.nsi < -0.25 && kdemoVal < -8) {
+    iwSignals.push({
+      title: "1. Strukturální expozice",
+      status: "high",
+      badge: "Kritické riziko",
+      detail: `P2+ ${fmtNum(s.dep, 1, " %")} (> 35 %), NSI ${fmtSigned(s.nsi, 2)}, kraj ${fmtSigned(kdemoVal, 1, " %")}${subCohortTag}`,
+      tip: `${fmtNum(s.dep, 1, " %")} přijatých sem šlo až jako na náhradní (2.–5.) volbu a škola hlavně sbírá žáky odmítnuté jinde (NSI ${fmtSigned(s.nsi, 2)}). V kraji navíc do roku 2035 ubyde ${fmtNum(Math.abs(kdemoVal), 1, " %")} deváťáků, takže okolní školy pojmou více uchazečů samy a této škole hrozí výrazný propad zájmu${s.da35 !== null ? ` (projekce DA 2035: ${fmtSigned(s.da35, 1, " %")})` : ""}.`,
+    });
+  } else if (s.dep > 35 || (s.da35 !== null && s.da35 <= -10)) {
+    const depHigh = s.dep > 35;
+    const daLow = s.da35 !== null && s.da35 <= -10;
+    const daDropAbs = fmtNum(Math.abs(s.da35 ?? 0), 1, " %");
+    const medTip =
+      depHigh && daLow
+        ? `${fmtNum(s.dep, 1, " %")} přijatých tvoří uchazeči z 2.–5. volby a demografický model do roku 2035 pro tuto školu čeká pokles přijatých o ${daDropAbs}. Škola je citlivá na úbytek ročníků a měla by posilovat zájem na 1. prioritě.`
+        : depHigh
+          ? `${fmtNum(s.dep, 1, " %")} přijatých sem šlo až jako na náhradní (2.–5.) volbu${s.da35 !== null ? ` (projekce přijatých 2035: ${fmtSigned(s.da35, 1, " %")})` : ""}. Pokud okolní preferovanější školy uvolní kapacity, může tato škola snáz ztrácet část uchazečů.`
+          : `Přestože většina žáků volí školu jako 1. prioritu (z 2.–5. volby jen ${fmtNum(s.dep, 1, " %")}), demografický model do roku 2035 u ní čeká pokles přijatých o ${daDropAbs} kvůli slábnoucím ročníkům v regionu.`;
+    iwSignals.push({
+      title: "1. Strukturální expozice",
+      status: "med",
+      badge: "Zvýšené riziko",
+      detail: `P2+ ${fmtNum(s.dep, 1, " %")} · DA 2035: ${fmtSigned(s.da35, 1, " %")}${subCohortTag}`,
+      tip: medTip,
+    });
+  } else {
+    const depPart =
+      s.dep <= 15
+        ? `Jen ${fmtNum(s.dep, 1, " %")} přijatých přišlo z náhradních (2.–5.) voleb — naprostá většina uchazečů volí školu jako 1. prioritu.`
+        : `Z náhradních (2.–5.) voleb přišlo ${fmtNum(s.dep, 1, " %")} přijatých (pod rizikovou hranicí 35 %), takže škola stojí převážně na vlastní 1. prioritě.`;
+    const daPart =
+      s.da35 !== null
+        ? ` Projekce do roku 2035 u ní ukazuje ${s.da35 >= 0 ? `stabilitu (${fmtSigned(s.da35, 1, " %")})` : `jen mírnou změnu (${fmtSigned(s.da35, 1, " %")})`}.`
+        : "";
+    iwSignals.push({
+      title: "1. Strukturální expozice",
+      status: "low",
+      badge: "Stabilní",
+      detail: `P2+ ${fmtNum(s.dep, 1, " %")} · DA 2035: ${fmtSigned(s.da35, 1, " %")}${subCohortTag}`,
+      tip: `${depPart}${daPart}`,
+    });
+  }
+
+  const pt24 = resolveTrajectoryPoint(s, "2024");
+  const pt25 = resolveTrajectoryPoint(s, "2025");
+  const pt26 = resolveTrajectoryPoint(s, "2026");
+  const refPt =
+    pt24?.delta !== null && pt24?.delta !== undefined
+      ? pt24
+      : pt25?.delta !== null && pt25?.delta !== undefined
+        ? pt25
+        : null;
+  const trendSpanLbl = refPt?.year === "2024" ? "24→26" : "25→26";
+  if (refPt?.delta !== null && refPt?.delta !== undefined && pt26?.delta !== null && pt26?.delta !== undefined) {
+    const kapChgPct =
+      refPt.kap && refPt.kap > 0 && pt26.kap !== null
+        ? ((pt26.kap - refPt.kap) / refPt.kap) * 100
+        : 0;
+    const wInRef = refPt.ri;
+    const wIn26 = s.ri;
+    if (Math.abs(kapChgPct) >= 25) {
+      iwSignals.push({
+        title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+        status: "na",
+        badge: "Změna portfolia",
+        detail: `Kapacita ${fmtSigned(kapChgPct, 0, " %")} (${fmtNum(refPt.kap, 0)} → ${fmtNum(pt26.kap, 0)}) – sloučení / změna oborů`,
+        tip: `Otevřená kapacita školy mezi lety ${refPt.year} a 2026 ${kapChgPct > 0 ? "vzrostla" : "klesla"} o ${fmtNum(Math.abs(kapChgPct), 0, " %")} (${fmtNum(refPt.kap, 0)} → ${fmtNum(pt26.kap, 0)} míst), typicky kvůli sloučení škol nebo změně oborů. Kvalitu přelitých uchazečů v čase proto nejde férově srovnat — nejde o varování.`,
+      });
+    } else if (wInRef < 10 || wIn26 < 10) {
+      iwSignals.push({
+        title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+        status: "na",
+        badge: "Malý vzorek",
+        detail: `Příchozí přeliv pod prahem spolehlivosti (${refPt.year}: n = ${fmtNum(wInRef, 0)}, 2026: n = ${fmtNum(wIn26, 0)}; min. 10)`,
+        tip: `Do školy přišlo přelivem v roce ${refPt.year} jen ${fmtNum(wInRef, 0)} a v roce 2026 jen ${fmtNum(wIn26, 0)} žáků. Při tak malém počtu by průměr JPZ zkreslili jednotlivci, takže trend kvality přelivu se u této školy nehodnotí (nejde o varování).`,
+      });
+    } else {
+      const dDelta = +(pt26.delta - refPt.delta).toFixed(1);
+      if (dDelta < -2.5) {
+        iwSignals.push({
+          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+          status: "high",
+          badge: "Varování",
+          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku (práh < −2,5 b.)`,
+          tip: `Žáci, kteří sem přišli přelivem z jiných škol, si mezi lety ${refPt.year} a 2026 oproti celostátnímu mediánu pohoršili o ${fmtNum(Math.abs(dDelta), 1, " b.")} JPZ. Škola tak nabírá znatelně slabší přelitý ročník než dříve.`,
+        });
+      } else if (dDelta < -1.0) {
+        iwSignals.push({
+          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+          status: "med",
+          badge: "Mírný pokles",
+          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+          tip: `Výsledky JPZ u žáků přelitých z jiných škol mezi lety ${refPt.year} a 2026 mírně klesly o ${fmtNum(Math.abs(dDelta), 1, " b.")} oproti celostátnímu mediánu. Zatím nejde o kritický propad, ale trend stojí za sledování.`,
+        });
+      } else {
+        const noDropTip =
+          dDelta >= 1.0
+            ? `Žáci přicházející přelivem z jiných škol si mezi lety ${refPt.year} a 2026 oproti celostátnímu mediánu polepšili o ${fmtNum(dDelta, 1, " b.")} JPZ — škola si kvalitu příchozích uchazečů zlepšuje.`
+            : `Výsledky JPZ u přelitých žáků se mezi lety ${refPt.year} a 2026 oproti celostátnímu mediánu prakticky nezměnily (${fmtSigned(dDelta, 1, " b.")}). Kvalita příchozích uchazečů zůstává stabilní.`;
+        iwSignals.push({
+          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+          status: "low",
+          badge: "Bez propadu",
+          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+          tip: noDropTip,
+        });
+      }
+    }
+  } else {
+    iwSignals.push({
+      title: "2. Trend JPZ přelivu (24→26)",
+      status: "na",
+      badge: extendedEdges ? "Nehodnoceno" : "Načítám…",
+      detail: extendedEdges ? "Chybí srovnatelné JPZ přelivu v předchozích letech" : "Čekám na data 2024–2025",
+      tip: extendedEdges
+        ? "Pro tuto školu nejsou v datech 2024–2025 srovnatelná data o JPZ přelitých uchazečů, proto meziroční trend kvality nelze vyhodnotit."
+        : "Historická data přelivů za roky 2024–2025 se právě načítají — po dokončení se zobrazí vyhodnocení pro tuto školu.",
+    });
+  }
+
+  const edges26V2 = appData?.edges["2026"]?.PRELIV_REALIZOVANY ?? [];
+  const inEdges26 = getIndexedEdges(edges26V2).inBySchool.get(s.id) ?? [];
+  const wInSum = inEdges26.reduce((acc, e) => acc + e[2], 0);
+  if (wInSum >= 5) {
+    const hhi = inEdges26.reduce((acc, e) => acc + (e[2] / wInSum) ** 2, 0);
+    const cbWeight = inEdges26.reduce((acc, e) => {
+      const src = schoolById.get(e[0]);
+      return acc + (src && src.kk !== s.kk ? e[2] : 0);
+    }, 0);
+    const cbPct = (cbWeight / wInSum) * 100;
+    const srcCount = inEdges26.length;
+    const srcLbl =
+      srcCount === 1
+        ? "1 zdrojová škola"
+        : srcCount <= 4
+          ? `${srcCount} zdrojové školy`
+          : `${srcCount} zdrojových škol`;
+    const topInEdge = inEdges26.reduce<EdgeTuple | null>(
+      (best, e) => (!best || e[2] > best[2] ? e : best),
+      null
+    );
+    const topSrcSchool = topInEdge ? schoolById.get(topInEdge[0]) : undefined;
+    const topSrcPct = topInEdge && wInSum > 0 ? (topInEdge[2] / wInSum) * 100 : 0;
+    const topSrcInfo = topSrcSchool
+      ? `${shortLabel(topSrcSchool.n, 38)} (${fmtNum(topSrcPct, 0, " %")})`
+      : `${fmtNum(topSrcPct, 0, " %")}`;
+    if (hhi > 0.4 || cbPct > 20) {
+      const highTip =
+        hhi > 0.4 && cbPct > 20
+          ? `Škola silně závisí na úzkém okruhu škol (HHI = ${fmtNum(hhi, 2)}; ${srcLbl}, hlavní zdroj: ${topSrcInfo}) a ${fmtNum(cbPct, 1, " %")} přelivu přichází z jiných krajů. Změna kapacity u těchto škol ji může citelně zasáhnout.`
+          : hhi > 0.4
+            ? `Příchozí přeliv školy silně závisí na malém počtu zdrojových škol (HHI = ${fmtNum(hhi, 2)}; ${srcLbl}, nejvíce: ${topSrcInfo}). Pokud hlavní zdroj upraví kapacitu nebo poptávku, tato škola to rychle pocítí.`
+            : `Přeliv sice přichází z více škol (${srcLbl}, HHI = ${fmtNum(hhi, 2)}), ale ${fmtNum(cbPct, 1, " %")} těchto žáků pochází z jiných krajů. Škola je tak citlivá na demografii a kapacity mimo vlastní kraj.`;
+      iwSignals.push({
+        title: "3. Koncentrace zdrojů (HHI)",
+        status: "high",
+        badge: "Koncentrované",
+        detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
+        tip: highTip,
+      });
+    } else if (hhi > 0.25 || cbPct > 12) {
+      const medTip =
+        hhi > 0.25 && cbPct > 12
+          ? `Příchozí přeliv má střední koncentraci (HHI = ${fmtNum(hhi, 2)}; ${srcLbl}, hlavní zdroj: ${topSrcInfo}) a ${fmtNum(cbPct, 1, " %")} žáků přichází z jiných krajů. Závislost zatím není kritická, ale vyplatí se ji sledovat.`
+          : hhi > 0.25
+            ? `Část příchozího přelivu se soustředí do několika hlavních škol (HHI = ${fmtNum(hhi, 2)}; ${srcLbl}, nejvíce: ${topSrcInfo}), zatím však pod varovnou hranicí silné závislosti.`
+            : `Zdroje přelivu jsou rozložené (${srcLbl}, HHI = ${fmtNum(hhi, 2)}), ale ${fmtNum(cbPct, 1, " %")} žáků přichází z jiných krajů — škola má střední vazbu na dění za hranicí kraje.`;
+      iwSignals.push({
+        title: "3. Koncentrace zdrojů (HHI)",
+        status: "med",
+        badge: "Střední vazba",
+        detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
+        tip: medTip,
+      });
+    } else {
+      const divTip =
+        cbPct < 0.05
+          ? `Příchozí přeliv je rovnoměrně rozložený (${srcLbl}, HHI = ${fmtNum(hhi, 2)}; největší zdroj tvoří ${fmtNum(topSrcPct, 0, " %")}) a pochází výhradně z vlastního kraje. Výpadek jediné okolní školy tuto školu neohrozí.`
+          : `Příchozí přeliv je dobře rozložený (${srcLbl}, HHI = ${fmtNum(hhi, 2)}; největší zdroj tvoří ${fmtNum(topSrcPct, 0, " %")}) a jen ${fmtNum(cbPct, 1, " %")} přichází z jiných krajů. Škola není závislá na jediném zdroji.`;
+      iwSignals.push({
+        title: "3. Koncentrace zdrojů (HHI)",
+        status: "low",
+        badge: "Diverzifikované",
+        detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
+        tip: divTip,
+      });
+    }
+  } else {
+    const lowInTip =
+      wInSum === 0
+        ? "Do této školy v roce 2026 nepřišel žádný přeliv na hranách s alespoň 2 žáky. Škola stojí na vlastních 1. prioritách, takže riziko koncentrace zdrojů se jí netýká."
+        : `Do této školy přišlo v roce 2026 přelivem (hrany ≥ 2 žáci) jen ${fmtNum(wInSum, 0)} ${wInSum === 1 ? "žák" : "žáci"} (pod prahem 5). Na přelivu z jiných škol tedy prakticky nezávisí a koncentraci zdrojů není třeba řešit.`;
+    iwSignals.push({
+      title: "3. Koncentrace zdrojů (HHI)",
+      status: "na",
+      badge: "Nízký přítok",
+      detail: `Příchozí V2 nad prahem w ≥ 2 činí ${fmtNum(wInSum, 0)} žáků`,
+      tip: lowInTip,
+    });
+  }
+
+  const iwHighCount = iwSignals.filter((sig) => sig.status === "high").length;
+  const iwMedCount = iwSignals.filter((sig) => sig.status === "med").length;
+  const iwNaCount = iwSignals.filter((sig) => sig.status === "na").length;
+  const iwOverallStatus: "high" | "med" | "low" | "na" =
+    iwHighCount > 0
+      ? "high"
+      : iwMedCount > 0
+        ? "med"
+        : iwNaCount === iwSignals.length
+          ? "na"
+          : "low";
+  const iwOverallBadge =
+    iwHighCount > 0
+      ? `${iwHighCount}/3 varování`
+      : iwMedCount > 0
+        ? `${iwMedCount}/3 zvýšené`
+        : iwNaCount === iwSignals.length
+          ? "Nehodnoceno"
+          : "Stabilní (0/3)";
+  return { signals: iwSignals, overallStatus: iwOverallStatus, overallBadge: iwOverallBadge };
+}
+
 function renderInspector(
   s: SchoolRecord,
   topIn: EdgeTuple[],
@@ -2520,235 +2764,8 @@ function renderInspector(
   const daClass = s.da35 !== null && s.da35 <= -8 ? "neg" : s.da35 !== null && s.da35 >= 0 ? "pos" : "";
   const nsiClass = nsiVal !== null && nsiVal > 0.25 ? "pos" : nsiVal !== null && nsiVal < -0.25 ? "neg" : "";
 
-  // Live 3-Signal Early Warning (I&W) Scorecard (Chapter 4 thresholds)
-  const iwSignals: Array<{
-    title: string;
-    status: "high" | "med" | "low" | "na";
-    badge: string;
-    detail: string;
-    tip: string;
-  }> = [];
-  const kdemoVal = s.kdemo ?? 0;
-  if (s.dep > 35 && s.nsi < -0.25 && kdemoVal < -8) {
-    iwSignals.push({
-      title: "1. Strukturální expozice",
-      status: "high",
-      badge: "Kritické riziko",
-      detail: `P2+ ${fmtNum(s.dep, 1, " %")} (> 35 %), NSI ${fmtSigned(s.nsi, 2)}, kraj ${fmtSigned(kdemoVal, 1, " %")}`,
-      tip: `${fmtNum(s.dep, 1, " %")} přijatých sem šlo až jako na náhradní (2.–5.) volbu a škola hlavně sbírá žáky odmítnuté jinde (NSI ${fmtSigned(s.nsi, 2)}). V kraji navíc do roku 2035 ubyde ${fmtNum(Math.abs(kdemoVal), 1, " %")} deváťáků, takže okolní školy pojmou více uchazečů samy a této škole hrozí výrazný propad zájmu${s.da35 !== null ? ` (projekce DA 2035: ${fmtSigned(s.da35, 1, " %")})` : ""}.`,
-    });
-  } else if (s.dep > 35 || (s.da35 !== null && s.da35 <= -10)) {
-    const depHigh = s.dep > 35;
-    const daLow = s.da35 !== null && s.da35 <= -10;
-    const daDropAbs = fmtNum(Math.abs(s.da35 ?? 0), 1, " %");
-    const medTip =
-      depHigh && daLow
-        ? `${fmtNum(s.dep, 1, " %")} přijatých tvoří uchazeči z 2.–5. volby a demografický model do roku 2035 pro tuto školu čeká pokles přijatých o ${daDropAbs}. Škola je citlivá na úbytek ročníků a měla by posilovat zájem na 1. prioritě.`
-        : depHigh
-          ? `${fmtNum(s.dep, 1, " %")} přijatých sem šlo až jako na náhradní (2.–5.) volbu${s.da35 !== null ? ` (projekce přijatých 2035: ${fmtSigned(s.da35, 1, " %")})` : ""}. Pokud okolní preferovanější školy uvolní kapacity, může tato škola snáz ztrácet část uchazečů.`
-          : `Přestože většina žáků volí školu jako 1. prioritu (z 2.–5. volby jen ${fmtNum(s.dep, 1, " %")}), demografický model do roku 2035 u ní čeká pokles přijatých o ${daDropAbs} kvůli slábnoucím ročníkům v regionu.`;
-    iwSignals.push({
-      title: "1. Strukturální expozice",
-      status: "med",
-      badge: "Zvýšené riziko",
-      detail: `P2+ ${fmtNum(s.dep, 1, " %")} · DA 2035: ${fmtSigned(s.da35, 1, " %")}`,
-      tip: medTip,
-    });
-  } else {
-    const depPart =
-      s.dep <= 15
-        ? `Jen ${fmtNum(s.dep, 1, " %")} přijatých přišlo z náhradních (2.–5.) voleb — naprostá většina uchazečů volí školu jako 1. prioritu.`
-        : `Z náhradních (2.–5.) voleb přišlo ${fmtNum(s.dep, 1, " %")} přijatých (pod rizikovou hranicí 35 %), takže škola stojí převážně na vlastní 1. prioritě.`;
-    const daPart =
-      s.da35 !== null
-        ? ` Projekce do roku 2035 u ní ukazuje ${s.da35 >= 0 ? `stabilitu (${fmtSigned(s.da35, 1, " %")})` : `jen mírnou změnu (${fmtSigned(s.da35, 1, " %")})`}.`
-        : "";
-    iwSignals.push({
-      title: "1. Strukturální expozice",
-      status: "low",
-      badge: "Stabilní",
-      detail: `P2+ ${fmtNum(s.dep, 1, " %")} · DA 2035: ${fmtSigned(s.da35, 1, " %")}`,
-      tip: `${depPart}${daPart}`,
-    });
-  }
-
-  const pt24 = resolveTrajectoryPoint(s, "2024");
-  const pt25 = resolveTrajectoryPoint(s, "2025");
-  const pt26 = resolveTrajectoryPoint(s, "2026");
-  const refPt =
-    pt24?.delta !== null && pt24?.delta !== undefined
-      ? pt24
-      : pt25?.delta !== null && pt25?.delta !== undefined
-        ? pt25
-        : null;
-  const trendSpanLbl = refPt?.year === "2024" ? "24→26" : "25→26";
-  if (refPt?.delta !== null && refPt?.delta !== undefined && pt26?.delta !== null && pt26?.delta !== undefined) {
-    const kapChgPct =
-      refPt.kap && refPt.kap > 0 && pt26.kap !== null
-        ? ((pt26.kap - refPt.kap) / refPt.kap) * 100
-        : 0;
-    const wInRef = refPt.ri;
-    const wIn26 = s.ri;
-    if (Math.abs(kapChgPct) >= 25) {
-      iwSignals.push({
-        title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-        status: "na",
-        badge: "Změna portfolia",
-        detail: `Kapacita ${fmtSigned(kapChgPct, 0, " %")} (${fmtNum(refPt.kap, 0)} → ${fmtNum(pt26.kap, 0)}) – sloučení / změna oborů`,
-        tip: `Otevřená kapacita školy mezi lety ${refPt.year} a 2026 ${kapChgPct > 0 ? "vzrostla" : "klesla"} o ${fmtNum(Math.abs(kapChgPct), 0, " %")} (${fmtNum(refPt.kap, 0)} → ${fmtNum(pt26.kap, 0)} míst), typicky kvůli sloučení škol nebo změně oborů. Kvalitu přelitých uchazečů v čase proto nejde férově srovnat — nejde o varování.`,
-      });
-    } else if (wInRef < 10 || wIn26 < 10) {
-      iwSignals.push({
-        title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-        status: "na",
-        badge: "Malý vzorek",
-        detail: `Příchozí přeliv pod prahem spolehlivosti (${refPt.year}: n = ${fmtNum(wInRef, 0)}, 2026: n = ${fmtNum(wIn26, 0)}; min. 10)`,
-        tip: `Do školy přišlo přelivem v roce ${refPt.year} jen ${fmtNum(wInRef, 0)} a v roce 2026 jen ${fmtNum(wIn26, 0)} žáků. Při tak malém počtu by průměr JPZ zkreslili jednotlivci, takže trend kvality přelivu se u této školy nehodnotí (nejde o varování).`,
-      });
-    } else {
-      const dDelta = +(pt26.delta - refPt.delta).toFixed(1);
-      if (dDelta < -2.5) {
-        iwSignals.push({
-          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-          status: "high",
-          badge: "Varování",
-          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku (práh < −2,5 b.)`,
-          tip: `Žáci, kteří sem přišli přelivem z jiných škol, si mezi lety ${refPt.year} a 2026 oproti celostátnímu mediánu pohoršili o ${fmtNum(Math.abs(dDelta), 1, " b.")} JPZ. Škola tak nabírá znatelně slabší přelitý ročník než dříve.`,
-        });
-      } else if (dDelta < -1.0) {
-        iwSignals.push({
-          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-          status: "med",
-          badge: "Mírný pokles",
-          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
-          tip: `Výsledky JPZ u žáků přelitých z jiných škol mezi lety ${refPt.year} a 2026 mírně klesly o ${fmtNum(Math.abs(dDelta), 1, " b.")} oproti celostátnímu mediánu. Zatím nejde o kritický propad, ale trend stojí za sledování.`,
-        });
-      } else {
-        const noDropTip =
-          dDelta >= 1.0
-            ? `Žáci přicházející přelivem z jiných škol si mezi lety ${refPt.year} a 2026 oproti celostátnímu mediánu polepšili o ${fmtNum(dDelta, 1, " b.")} JPZ — škola si kvalitu příchozích uchazečů zlepšuje.`
-            : `Výsledky JPZ u přelitých žáků se mezi lety ${refPt.year} a 2026 oproti celostátnímu mediánu prakticky nezměnily (${fmtSigned(dDelta, 1, " b.")}). Kvalita příchozích uchazečů zůstává stabilní.`;
-        iwSignals.push({
-          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-          status: "low",
-          badge: "Bez propadu",
-          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
-          tip: noDropTip,
-        });
-      }
-    }
-  } else {
-    iwSignals.push({
-      title: "2. Trend JPZ přelivu (24→26)",
-      status: "na",
-      badge: extendedEdges ? "Nehodnoceno" : "Načítám…",
-      detail: extendedEdges ? "Chybí srovnatelné JPZ přelivu v předchozích letech" : "Čekám na data 2024–2025",
-      tip: extendedEdges
-        ? "Pro tuto školu nejsou v datech 2024–2025 srovnatelná data o JPZ přelitých uchazečů, proto meziroční trend kvality nelze vyhodnotit."
-        : "Historická data přelivů za roky 2024–2025 se právě načítají — po dokončení se zobrazí vyhodnocení pro tuto školu.",
-    });
-  }
-
-  const edges26V2 = appData?.edges["2026"]?.PRELIV_REALIZOVANY ?? [];
-  const inEdges26 = getIndexedEdges(edges26V2).inBySchool.get(s.id) ?? [];
-  const wInSum = inEdges26.reduce((acc, e) => acc + e[2], 0);
-  if (wInSum >= 5) {
-    const hhi = inEdges26.reduce((acc, e) => acc + (e[2] / wInSum) ** 2, 0);
-    const cbWeight = inEdges26.reduce((acc, e) => {
-      const src = schoolById.get(e[0]);
-      return acc + (src && src.kk !== s.kk ? e[2] : 0);
-    }, 0);
-    const cbPct = (cbWeight / wInSum) * 100;
-    const srcCount = inEdges26.length;
-    const srcLbl =
-      srcCount === 1
-        ? "1 zdrojová škola"
-        : srcCount <= 4
-          ? `${srcCount} zdrojové školy`
-          : `${srcCount} zdrojových škol`;
-    const topInEdge = inEdges26.reduce<EdgeTuple | null>(
-      (best, e) => (!best || e[2] > best[2] ? e : best),
-      null
-    );
-    const topSrcSchool = topInEdge ? schoolById.get(topInEdge[0]) : undefined;
-    const topSrcPct = topInEdge && wInSum > 0 ? (topInEdge[2] / wInSum) * 100 : 0;
-    const topSrcInfo = topSrcSchool
-      ? `${shortLabel(topSrcSchool.n, 38)} (${fmtNum(topSrcPct, 0, " %")})`
-      : `${fmtNum(topSrcPct, 0, " %")}`;
-    if (hhi > 0.4 || cbPct > 20) {
-      const highTip =
-        hhi > 0.4 && cbPct > 20
-          ? `Škola silně závisí na úzkém okruhu škol (HHI = ${fmtNum(hhi, 2)}; ${srcLbl}, hlavní zdroj: ${topSrcInfo}) a ${fmtNum(cbPct, 1, " %")} přelivu přichází z jiných krajů. Změna kapacity u těchto škol ji může citelně zasáhnout.`
-          : hhi > 0.4
-            ? `Příchozí přeliv školy silně závisí na malém počtu zdrojových škol (HHI = ${fmtNum(hhi, 2)}; ${srcLbl}, nejvíce: ${topSrcInfo}). Pokud hlavní zdroj upraví kapacitu nebo poptávku, tato škola to rychle pocítí.`
-            : `Přeliv sice přichází z více škol (${srcLbl}, HHI = ${fmtNum(hhi, 2)}), ale ${fmtNum(cbPct, 1, " %")} těchto žáků pochází z jiných krajů. Škola je tak citlivá na demografii a kapacity mimo vlastní kraj.`;
-      iwSignals.push({
-        title: "3. Koncentrace zdrojů (HHI)",
-        status: "high",
-        badge: "Koncentrované",
-        detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
-        tip: highTip,
-      });
-    } else if (hhi > 0.25 || cbPct > 12) {
-      const medTip =
-        hhi > 0.25 && cbPct > 12
-          ? `Příchozí přeliv má střední koncentraci (HHI = ${fmtNum(hhi, 2)}; ${srcLbl}, hlavní zdroj: ${topSrcInfo}) a ${fmtNum(cbPct, 1, " %")} žáků přichází z jiných krajů. Závislost zatím není kritická, ale vyplatí se ji sledovat.`
-          : hhi > 0.25
-            ? `Část příchozího přelivu se soustředí do několika hlavních škol (HHI = ${fmtNum(hhi, 2)}; ${srcLbl}, nejvíce: ${topSrcInfo}), zatím však pod varovnou hranicí silné závislosti.`
-            : `Zdroje přelivu jsou rozložené (${srcLbl}, HHI = ${fmtNum(hhi, 2)}), ale ${fmtNum(cbPct, 1, " %")} žáků přichází z jiných krajů — škola má střední vazbu na dění za hranicí kraje.`;
-      iwSignals.push({
-        title: "3. Koncentrace zdrojů (HHI)",
-        status: "med",
-        badge: "Střední vazba",
-        detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
-        tip: medTip,
-      });
-    } else {
-      const divTip =
-        cbPct < 0.05
-          ? `Příchozí přeliv je rovnoměrně rozložený (${srcLbl}, HHI = ${fmtNum(hhi, 2)}; největší zdroj tvoří ${fmtNum(topSrcPct, 0, " %")}) a pochází výhradně z vlastního kraje. Výpadek jediné okolní školy tuto školu neohrozí.`
-          : `Příchozí přeliv je dobře rozložený (${srcLbl}, HHI = ${fmtNum(hhi, 2)}; největší zdroj tvoří ${fmtNum(topSrcPct, 0, " %")}) a jen ${fmtNum(cbPct, 1, " %")} přichází z jiných krajů. Škola není závislá na jediném zdroji.`;
-      iwSignals.push({
-        title: "3. Koncentrace zdrojů (HHI)",
-        status: "low",
-        badge: "Diverzifikované",
-        detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
-        tip: divTip,
-      });
-    }
-  } else {
-    const lowInTip =
-      wInSum === 0
-        ? "Do této školy v roce 2026 nepřišel žádný přeliv na hranách s alespoň 2 žáky. Škola stojí na vlastních 1. prioritách, takže riziko koncentrace zdrojů se jí netýká."
-        : `Do této školy přišlo v roce 2026 přelivem (hrany ≥ 2 žáci) jen ${fmtNum(wInSum, 0)} ${wInSum === 1 ? "žák" : "žáci"} (pod prahem 5). Na přelivu z jiných škol tedy prakticky nezávisí a koncentraci zdrojů není třeba řešit.`;
-    iwSignals.push({
-      title: "3. Koncentrace zdrojů (HHI)",
-      status: "na",
-      badge: "Nízký přítok",
-      detail: `Příchozí V2 nad prahem w ≥ 2 činí ${fmtNum(wInSum, 0)} žáků`,
-      tip: lowInTip,
-    });
-  }
-
-  const iwHighCount = iwSignals.filter((sig) => sig.status === "high").length;
-  const iwMedCount = iwSignals.filter((sig) => sig.status === "med").length;
-  const iwNaCount = iwSignals.filter((sig) => sig.status === "na").length;
-  const iwOverallStatus: "high" | "med" | "low" | "na" =
-    iwHighCount > 0
-      ? "high"
-      : iwMedCount > 0
-        ? "med"
-        : iwNaCount === iwSignals.length
-          ? "na"
-          : "low";
-  const iwOverallBadge =
-    iwHighCount > 0
-      ? `${iwHighCount}/3 varování`
-      : iwMedCount > 0
-        ? `${iwMedCount}/3 zvýšené`
-        : iwNaCount === iwSignals.length
-          ? "Nehodnoceno"
-          : "Stabilní (0/3)";
+  const { signals: iwSignals, overallStatus: iwOverallStatus, overallBadge: iwOverallBadge } =
+    evaluateSchoolIW(s);
 
   const iwCardHtml = `
     <details class="inspector-section iw-section" data-section="iw"${inspectorOpenState.iw ? " open" : ""}>
@@ -2824,7 +2841,9 @@ function renderInspector(
 
   const warningHtml = !s.n30
     ? `<p class="sample-warning">Etický práh (n &lt; 30): škola přijala v 1. kole 2026 pouze ${fmtNum(s.prij, 0)} uchazečů; síťové ukazatele a stres-test interpretujte obezřetně.</p>`
-    : "";
+    : typeof s.n9 === "number" && s.n9 > 0 && s.n9 < 30
+      ? `<p class="sample-warning">Etický práh sub-kohorty (n₉ &lt; 30): 9. ročník má jen ${fmtNum(s.n9, 0)} přijatých; demografický DA stres-test pro 4leté obory interpretujte obezřetně.</p>`
+      : "";
 
   const canFilterFields = activeFields.length >= 2;
   const hasAnyJpzField = activeFields.some((f) => isValidMetric(f[5]) || isValidMetric(f[8]));
@@ -2987,8 +3006,8 @@ function renderInspector(
         <div class="kpi-val">${depVal !== null ? fmtNum(depVal, 1, " %") : "—"}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label"><span class="kpi-label-text">DA stres-test 2035 <span class="kpi-scope-tag">celá škola</span></span>${tipIcon("Simulace Deferred Acceptance do roku 2035 je počítána souhrnně za celé REDIZO.", "Vysvětlení DA stres-testu")}</div>
-        <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">DA stres-test 2035 / 2040 <span class="kpi-scope-tag">9. r.</span></span>${tipIcon("Simulace Deferred Acceptance (2035 / 2040) je počítána pro 9. ročník na úrovni celého REDIZO.", "Vysvětlení DA stres-testu")}</div>
+        <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")} / ${fmtSigned(s.da40 ?? null, 1, " %")}</div>
       </div>
       <div class="kpi-item">
         <div class="kpi-label"><span class="kpi-label-text">SpringRank / Trofická úr. <span class="kpi-scope-tag">celá škola</span></span>${tipIcon("Celostátní hierarchická pozice školy v síti V2 (2026) na úrovni REDIZO.", "Vysvětlení SpringRank")}</div>
@@ -3021,12 +3040,12 @@ function renderInspector(
         <div class="kpi-val">${fmtNum(s.iret, 1, " %")} (${fmtNum(s.iprel, 0)})</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label"><span class="kpi-label-text">DA stres-test 2035 (báze 2026)</span>${tipIcon("Simulovaná procentní změna počtu přijatých v roce 2035 oproti roku 2026 při zachování dnešních kapacit (100 replikací Deferred Acceptance nad projekcí ČSÚ).", "Vysvětlení DA stres-testu")}</div>
-        <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">DA stres-test 2035 / 2040${typeof s.n9 === "number" && s.n9 > 0 && s.n9 < 30 ? ` <span class="kpi-scope-tag">n₉ &lt; 30</span>` : ""}</span>${tipIcon("Simulovaná procentní změna počtu přijatých v 9. ročníku v letech 2035 a 2040 oproti roku 2026 při zachování dnešních kapacit (Deferred Acceptance nad projekcí ČSÚ).", "Vysvětlení DA stres-testu")}</div>
+        <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")} / ${fmtSigned(s.da40 ?? null, 1, " %")}</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label"><span class="kpi-label-text">Demografie kraje 2035</span>${tipIcon("Očekávaná procentní změna velikosti příslušné věkové kohorty v kraji mezi lety 2026 a 2035 podle projekce ČSÚ 130052-24.", "Vysvětlení krajské demografie")}</div>
-        <div class="kpi-val">${fmtSigned(s.kdemo, 1, " %")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">Demografie kraje 2035 / 2040</span>${tipIcon("Očekávaná procentní změna velikosti kohorty 15letých v kraji do let 2035 a 2040 podle projekce ČSÚ 130052-24.", "Vysvětlení krajské demografie")}</div>
+        <div class="kpi-val">${fmtSigned(s.kdemo, 1, " %")} / ${fmtSigned(s.kdemo40 ?? null, 1, " %")}</div>
       </div>
     `;
 
@@ -3132,10 +3151,10 @@ function renderInspector(
     <details class="inspector-section" data-section="curve"${inspectorOpenState.curve ? " open" : ""}>
       <summary class="inspector-summary">
         <span class="inspector-summary-left">
-          <span>Demografický výhled školy (2026–2035)</span>
+          <span>Demografický výhled školy (2026–2040)</span>
           ${tipIcon("Simulovaná změna počtu přijatých žáků konkrétní školy podle modelu Deferred Acceptance nad populační projekcí ČSÚ (báze 2026 = 0 %).", "Vysvětlení demografické křivky školy")}
         </span>
-        <span class="inspector-count-pill">${fmtSigned(s.da35, 1, " %")}</span>
+        <span class="inspector-count-pill">${fmtSigned(s.da35, 1, " %")} / ${fmtSigned(s.da40 ?? null, 1, " %")}</span>
       </summary>
       <div class="inspector-section-body">
         <div class="inspector-curve-head">
@@ -3177,9 +3196,9 @@ function renderInspector(
   });
   panel.querySelector("#btn-export-insp-curve-png")?.addEventListener("click", () => {
     exportEChartsPng(inspectorCurveChart, {
-      filename: `demografie-${s.id}-2026-2035.png`,
+      filename: `demografie-${s.id}-2026-2040.png`,
       title: `Demografický výhled školy: ${s.n}`,
-      subtitle: `${s.kn} · ${s.z} · DA 2035: ${fmtSigned(s.da35, 1, " %")} · P2+ 2026: ${fmtNum(s.dep, 1, " %")}`,
+      subtitle: `${s.kn} · ${s.z} · DA 2035: ${fmtSigned(s.da35, 1, " %")} · DA 2040: ${fmtSigned(s.da40 ?? null, 1, " %")}`,
     });
   });
 
@@ -3232,7 +3251,7 @@ function renderInspectorCurveChart(s: SchoolRecord): void {
     inspectorCurveChart = null;
   }
   const curveEl = document.getElementById("inspector-curve-chart");
-  const curveKeys = ["2026", "2028", "2030", "2032", "2035"];
+  const curveKeys = ["2026", "2028", "2030", "2032", "2035", "2037", "2040"];
   const curveVals = curveKeys.map((yr) => s.curve?.[yr] ?? null);
   if (!curveEl || !curveVals.some((v) => v !== null)) return;
 
@@ -5330,7 +5349,7 @@ function renderStressTest(): void {
     return;
   }
 
-  const yearIdx = Math.max(0, Math.min(9, stressYear - 2026));
+  const yearIdx = Math.max(0, Math.min(14, stressYear - 2026));
   const titleEl = document.getElementById("stress-regions-title");
   if (titleEl) {
     titleEl.textContent = `Dopad napříč 14 kraji v roce ${stressYear} vs. 2026 (%)`;
@@ -5348,6 +5367,10 @@ function renderStressTest(): void {
     })
     .sort((a, b) => a.daP2 - b.daP2);
 
+  const minBarVal = Math.min(0, ...regRows.flatMap((r) => [r.csu, r.daTot, r.daP2]));
+  const xAxisMin = Math.min(-50, Math.floor((minBarVal - 5) / 10) * 10);
+  const xAxisInterval = stressYear > 2035 ? 20 : 10;
+
   const stressEl = document.getElementById("chart-stress-regions");
   if (stressEl) {
     const isNarrow = window.innerWidth <= 640;
@@ -5363,9 +5386,9 @@ function renderStressTest(): void {
       },
       xAxis: {
         type: "value",
-        min: -50,
+        min: xAxisMin,
         max: 10,
-        interval: 10,
+        interval: xAxisInterval,
         axisLabel: { formatter: (val: number) => fmtSigned(val, 0, " %"), color: "#52606D", fontSize: 11 },
         splitLine: { lineStyle: { color: "#E4E8EE", type: "dashed" } },
       },
@@ -5421,6 +5444,8 @@ function renderStressTest(): void {
             <td class="num">${fmtNum(a.prum_zavislost_p2plus_pct, 1, " %")}</td>
             <td class="num"><strong>${fmtSigned(a.da_zmena_2035_pct, 2, " %")}</strong></td>
             <td class="num" style="color:var(--crimson)">${fmtSigned(a.da_zmena_p2plus_2035_pct, 2, " %")}</td>
+            <td class="num"><strong>${fmtSigned(a.da_zmena_2040_pct ?? null, 2, " %")}</strong></td>
+            <td class="num" style="color:var(--crimson)">${fmtSigned(a.da_zmena_p2plus_2040_pct ?? null, 2, " %")}</td>
           </tr>
         `
       )
@@ -5437,7 +5462,11 @@ function renderStressTest(): void {
       const nMeet = adv.bootstrap_95_ci.ethical_threshold_n30_schools_meeting;
       const nSmall = adv.bootstrap_95_ci.ethical_threshold_n30_schools_1_to_29 ?? 280;
       const nInact = adv.bootstrap_95_ci.ethical_threshold_n30_schools_inactive_2026 ?? 31;
-      bNote.textContent = `500× neparametrický bootstrap (95% CI): průměrná asymetrie V2 |A_uv| = ${fmtNum(bA.point, 4)} [${fmtNum(bA.ci95_low, 4)}–${fmtNum(bA.ci95_high, 4)}]; rozdíl P2+ soukromé vs. veřejné = +${fmtNum(bG.point, 2)} p. b. [+${fmtNum(bG.ci95_low, 2)} až +${fmtNum(bG.ci95_high, 2)}]; etický práh n ≥ 30 splňuje ${fmtNum(nMeet, 0)} škol (${fmtNum(nSmall, 0)} pod prahem, ${fmtNum(nInact, 0)} bez přijatých v 1. kole 2026).`;
+      const oos = adv.da_validation_2026?.oos_2025_to_2026;
+      const oosStr = oos
+        ? ` Out-of-sample validace DA (2025→2026): r = ${fmtNum(oos.school_pearson_r, 3)} (MAE ${fmtNum(oos.school_mae, 2)} žáků).`
+        : "";
+      bNote.textContent = `500× neparametrický bootstrap (95% CI): průměrná asymetrie V2 |A_uv| = ${fmtNum(bA.point, 4)} [${fmtNum(bA.ci95_low, 4)}–${fmtNum(bA.ci95_high, 4)}]; rozdíl P2+ soukromé vs. veřejné = +${fmtNum(bG.point, 2)} p. b. [+${fmtNum(bG.ci95_low, 2)} až +${fmtNum(bG.ci95_high, 2)}]; etický práh n ≥ 30 splňuje ${fmtNum(nMeet, 0)} škol (${fmtNum(nSmall, 0)} pod prahem, ${fmtNum(nInact, 0)} bez přijatých v 1. kole 2026).${oosStr}`;
     }
     const cBody = document.querySelector("#cohorts-3-table tbody");
     if (cBody) {
@@ -5446,29 +5475,37 @@ function renderStressTest(): void {
       const c15 = adv.csu_cohorts_11_13_15["15"];
       const da8 = adv.da_multi_cohort_2035["8lete_age11"];
       const da6 = adv.da_multi_cohort_2035["6lete_age13"];
-      // Compute national 9th-grade DA total & P2+ change from archetypes weighted or regional sum
+      const da8_40 = adv.da_multi_cohort_2040?.["8lete_age11"];
+      const da6_40 = adv.da_multi_cohort_2040?.["6lete_age13"];
+      const da9_40 = adv.da_multi_cohort_2040?.["9lete_age15"];
       const total26 = appData.archetypes.reduce((acc, a) => acc + a.prijati_2026_sim, 0);
       const da9Tot = total26 > 0
         ? appData.archetypes.reduce((acc, a) => acc + a.prijati_2026_sim * a.da_zmena_2035_pct, 0) / total26
-        : -5.66;
+        : -4.92;
       const rows = [
         {
           lbl: "8letá gymnázia (5. ročník, věk 11 let)",
           c: c11,
           daTot: da8?.da_total_chg_2035_pct ?? null,
           daP2: da8?.da_p2plus_chg_2035_pct ?? null,
+          daTot40: da8_40?.da_total_chg_2040_pct ?? null,
+          daP240: da8_40?.da_p2plus_chg_2040_pct ?? null,
         },
         {
           lbl: "6letá gymnázia (7. ročník, věk 13 let)",
           c: c13,
           daTot: da6?.da_total_chg_2035_pct ?? null,
           daP2: da6?.da_p2plus_chg_2035_pct ?? null,
+          daTot40: da6_40?.da_total_chg_2040_pct ?? null,
+          daP240: da6_40?.da_p2plus_chg_2040_pct ?? null,
         },
         {
           lbl: "4leté, 3leté a 2leté obory (9. ročník, věk 15 let)",
           c: c15,
           daTot: adv.da_multi_cohort_2035["9lete_age15"]?.da_total_chg_2035_pct ?? da9Tot,
-          daP2: adv.da_multi_cohort_2035["9lete_age15"]?.da_p2plus_chg_2035_pct ?? -24.0,
+          daP2: adv.da_multi_cohort_2035["9lete_age15"]?.da_p2plus_chg_2035_pct ?? -20.04,
+          daTot40: da9_40?.da_total_chg_2040_pct ?? null,
+          daP240: da9_40?.da_p2plus_chg_2040_pct ?? null,
         },
       ];
       cBody.innerHTML = rows
@@ -5482,6 +5519,8 @@ function renderStressTest(): void {
               <td class="num">${fmtSigned(r.c?.chg_2026_2040_pct, 2, " %")}</td>
               <td class="num"><strong>${fmtSigned(r.daTot, 2, " %")}</strong></td>
               <td class="num" style="color:var(--crimson)">${fmtSigned(r.daP2, 2, " %")}</td>
+              <td class="num"><strong>${fmtSigned(r.daTot40, 2, " %")}</strong></td>
+              <td class="num" style="color:var(--crimson)">${fmtSigned(r.daP240, 2, " %")}</td>
             </tr>
           `
         )
@@ -5505,6 +5544,8 @@ function renderStressTest(): void {
             <td class="num">${fmtNum(f.prumerny_jpz_prijati, 1, " b.")}</td>
             <td class="num"><strong>${fmtSigned(f.da_zmena_2035_pct, 2, " %")}</strong></td>
             <td class="num" style="color:var(--crimson)">${fmtSigned(f.da_zmena_p2plus_2035_pct, 2, " %")}</td>
+            <td class="num"><strong>${fmtSigned(f.da_zmena_2040_pct ?? null, 2, " %")}</strong></td>
+            <td class="num" style="color:var(--crimson)">${fmtSigned(f.da_zmena_p2plus_2040_pct ?? null, 2, " %")}</td>
           </tr>
         `
       )
@@ -5582,6 +5623,9 @@ function renderWhatIfSimulator(): void {
   const s = schoolById.get(sel.value) ?? schoolById.get(selectedSchoolId);
   if (!s) return;
 
+  const yrTitle = document.getElementById("whatif-year-title");
+  if (yrTitle) yrTitle.textContent = String(whatIfYear);
+
   const capAdjPct = Number(capSlider.value);
   const p1BoostPct = Number(p1Slider.value);
   const capLbl = document.getElementById("whatif-cap-label");
@@ -5591,56 +5635,182 @@ function renderWhatIfSimulator(): void {
 
   const baseCap = Math.max(s.kap, 1);
   const basePrij = Math.max(s.prij, 0);
-  const baseP1 = Math.round(basePrij * (1 - s.dep / 100));
-  const baseP2 = Math.max(0, basePrij - baseP1);
+  const adv = appData.advanced;
+  const da8Pct =
+    whatIfYear === 2040
+      ? (adv?.da_multi_cohort_2040?.["8lete_age11"]?.da_total_chg_2040_pct ?? -4.67)
+      : (adv?.da_multi_cohort_2035?.["8lete_age11"]?.da_total_chg_2035_pct ?? -2.55);
+  const da6Pct =
+    whatIfYear === 2040
+      ? (adv?.da_multi_cohort_2040?.["6lete_age13"]?.da_total_chg_2040_pct ?? -5.86)
+      : (adv?.da_multi_cohort_2035?.["6lete_age13"]?.da_total_chg_2035_pct ?? 0.08);
+  const da9Raw = whatIfYear === 2040 ? (s.da40 ?? s.da35 ?? -26.72) : (s.da35 ?? 0);
+  const p2_9Raw = whatIfYear === 2040 ? (s.p2_40 ?? s.p2_35 ?? null) : s.p2_35;
 
-  const da35Factor = 1 + (s.da35 ?? 0) / 100;
-  const daP2Factor = s.p2_35 !== null ? 1 + s.p2_35 / 100 : Math.max(0.2, da35Factor - 0.15);
-  const baseSim35 = basePrij * da35Factor;
-  const simP2_35 = baseP2 * daP2Factor;
-  const simP1_35 = Math.max(0, baseSim35 - simP2_35);
+  const fields = s.f ?? [];
+  const prij8 = fields.reduce((acc, f) => acc + (f[2] === 8 ? f[4] : 0), 0);
+  const prij6 = fields.reduce((acc, f) => acc + (f[2] === 6 ? f[4] : 0), 0);
+  const prij9 = Math.max(0, basePrij - prij8 - prij6);
+  const isMixedGym = (prij8 > 0 || prij6 > 0) && prij9 > 0;
+  const isPureMulti = (prij8 > 0 || prij6 > 0) && prij9 === 0;
+
+  const p2Share = s.dep / 100;
+  const da9Factor = 1 + da9Raw / 100;
+  const p2_9Factor = p2_9Raw !== null ? 1 + p2_9Raw / 100 : Math.max(0.15, da9Factor - 0.15);
+  const base9P2 = prij9 * p2Share;
+  const sim9Tot = prij9 * da9Factor;
+  const sim9P2 = base9P2 * p2_9Factor;
+  const sim9P1 = Math.max(0, sim9Tot - sim9P2);
+
+  const f8 = 1 + da8Pct / 100;
+  const f6 = 1 + da6Pct / 100;
+  const sim8P1 = prij8 * (1 - p2Share) * f8;
+  const sim8P2 = prij8 * p2Share * f8;
+  const sim6P1 = prij6 * (1 - p2Share) * f6;
+  const sim6P2 = prij6 * p2Share * f6;
 
   const adjCap = Math.max(1, Math.round(baseCap * (1 + capAdjPct / 100)));
-  const simDemand35 = Math.max(0, simP1_35 * (1 + p1BoostPct / 100) + simP2_35);
-  const projPrij35 = Math.min(adjCap, Math.round(simDemand35));
-  const occ35 = (projPrij35 / adjCap) * 100;
-  const chgVs26 = basePrij > 0 ? ((projPrij35 / basePrij) - 1) * 100 : 0;
+  const simDemandTarget = Math.max(
+    0,
+    (sim9P1 + sim8P1 + sim6P1) * (1 + p1BoostPct / 100) + (sim9P2 + sim8P2 + sim6P2)
+  );
+  const projPrij = Math.min(adjCap, Math.round(simDemandTarget));
+  const occTarget = (projPrij / adjCap) * 100;
+  const chgVs26 = basePrij > 0 ? ((projPrij / basePrij) - 1) * 100 : 0;
+  const baselineBlended = basePrij > 0 ? ((sim9Tot + prij8 * f8 + prij6 * f6) / basePrij - 1) * 100 : da9Raw;
+  const cohortNote = isMixedGym
+    ? `Smíšené gymnázium (${fmtNum(prij9, 0)} z 9. r. + ${fmtNum(prij8 + prij6, 0)} víceletí)`
+    : isPureMulti
+      ? `Víceleté gymnázium (křivka ${prij8 >= prij6 ? "11letých" : "13letých"})`
+      : `Základní DA ${whatIfYear} bez zásahu`;
 
   let riskBadge = "Stabilní";
   let riskCls = "is-low";
-  let riskTip = `Při tomto nastavení by si škola v roce 2035 udržela dobrou naplněnost ${fmtNum(occ35, 1, " %")} (${fmtNum(projPrij35, 0)} z ${fmtNum(adjCap, 0)} míst, ${fmtSigned(chgVs26, 1, " %")} oproti 2026) bez rizika výrazného propadu.`;
-  if (occ35 < 75 || chgVs26 <= -15) {
+  let riskTip = `Při tomto nastavení by si škola v roce ${whatIfYear} udržela dobrou naplněnost ${fmtNum(occTarget, 1, " %")} (${fmtNum(projPrij, 0)} z ${fmtNum(adjCap, 0)} míst, ${fmtSigned(chgVs26, 1, " %")} oproti 2026) bez rizika výrazného propadu.`;
+  if (occTarget < 75 || chgVs26 <= -15) {
     riskBadge = "Kritické riziko";
     riskCls = "is-high";
-    riskTip = `Při tomto nastavení by škola v roce 2035 naplnila jen ${fmtNum(occ35, 1, " %")} kapacity (${fmtNum(projPrij35, 0)} z ${fmtNum(adjCap, 0)} míst, změna ${fmtSigned(chgVs26, 1, " %")} oproti 2026). Hrozí výrazné nenaplnění tříd (kritický práh < 75 % nebo pokles ≤ −15 %).`;
-  } else if (occ35 < 88 || chgVs26 <= -7) {
+    riskTip = `Při tomto nastavení by škola v roce ${whatIfYear} naplnila jen ${fmtNum(occTarget, 1, " %")} kapacity (${fmtNum(projPrij, 0)} z ${fmtNum(adjCap, 0)} míst, změna ${fmtSigned(chgVs26, 1, " %")} oproti 2026). Hrozí výrazné nenaplnění tříd (kritický práh < 75 % nebo pokles ≤ −15 %).`;
+  } else if (occTarget < 88 || chgVs26 <= -7) {
     riskBadge = "Zvýšené riziko";
     riskCls = "is-med";
-    riskTip = `Při tomto nastavení by škola v roce 2035 dosáhla naplněnosti ${fmtNum(occ35, 1, " %")} (${fmtNum(projPrij35, 0)} z ${fmtNum(adjCap, 0)} míst, ${fmtSigned(chgVs26, 1, " %")} oproti 2026). Vyplatí se hlídat naplněnost nebo upravit kapacitu.`;
+    riskTip = `Při tomto nastavení by škola v roce ${whatIfYear} dosáhla naplněnosti ${fmtNum(occTarget, 1, " %")} (${fmtNum(projPrij, 0)} z ${fmtNum(adjCap, 0)} míst, ${fmtSigned(chgVs26, 1, " %")} oproti 2026). Vyplatí se hlídat naplněnost nebo upravit kapacitu.`;
   }
 
   outEl.innerHTML = `
     <div class="whatif-kpi">
-      <span class="ft-kpi-lbl">Upravená kapacita 2035</span>
+      <span class="ft-kpi-lbl">Upravená kapacita ${whatIfYear}</span>
       <strong class="ft-kpi-val">${fmtNum(adjCap, 0)} míst</strong>
       <span class="ft-kpi-sub">Výchozí 2026: ${fmtNum(baseCap, 0)}</span>
     </div>
     <div class="whatif-kpi">
-      <span class="ft-kpi-lbl">Projekce přijatých 2035</span>
-      <strong class="ft-kpi-val">${fmtNum(projPrij35, 0)} žáků</strong>
+      <span class="ft-kpi-lbl">Projekce přijatých ${whatIfYear}</span>
+      <strong class="ft-kpi-val">${fmtNum(projPrij, 0)} žáků</strong>
       <span class="ft-kpi-sub">Změna vs. 2026: ${fmtSigned(chgVs26, 1, " %")}</span>
     </div>
     <div class="whatif-kpi">
-      <span class="ft-kpi-lbl">Naplněnost kapacity 2035</span>
-      <strong class="ft-kpi-val">${fmtNum(occ35, 1, " %")}</strong>
-      <span class="ft-kpi-sub">Volných míst: ${fmtNum(Math.max(0, adjCap - projPrij35), 0)}</span>
+      <span class="ft-kpi-lbl">Naplněnost kapacity ${whatIfYear}</span>
+      <strong class="ft-kpi-val">${fmtNum(occTarget, 1, " %")}</strong>
+      <span class="ft-kpi-sub">Volných míst: ${fmtNum(Math.max(0, adjCap - projPrij), 0)}</span>
     </div>
     <div class="whatif-kpi">
       <span class="ft-kpi-lbl">Signál I&amp;W po zásahu ${tipIcon(riskTip, "Co znamená výsledek simulace I&W pro tuto školu")}</span>
       <div><span class="iw-badge ${riskCls}" data-tip="${esc(riskTip)}" tabindex="0">${riskBadge}</span></div>
-      <span class="ft-kpi-sub">Základní DA 2035 bez zásahu: ${fmtSigned(s.da35, 1, " %")}</span>
+      <span class="ft-kpi-sub">${cohortNote}: ${fmtSigned(baselineBlended, 1, " %")}</span>
     </div>
   `;
+}
+
+function csvCell(val: string | number | null | undefined): string {
+  const s = val === null || val === undefined ? "" : String(val);
+  return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, "\"\"")}"` : s;
+}
+
+async function exportRegionalIwCsv(): Promise<void> {
+  if (!appData) return;
+  const regSel = document.getElementById("iw-export-region") as HTMLSelectElement | null;
+  const sumEl = document.getElementById("iw-export-summary");
+  const regionCode = regSel?.value || "ALL";
+  if (!extendedEdges) {
+    if (sumEl) sumEl.textContent = "Načítám 2024–2025 trajektorie…";
+    await ensureExtendedEdges();
+  }
+  const rows = appData.schools
+    .filter((s) => regionCode === "ALL" || s.kk === regionCode)
+    .sort((a, b) => (a.da35 ?? 0) - (b.da35 ?? 0));
+
+  const header = [
+    "redizo",
+    "nazev",
+    "obec",
+    "kraj",
+    "zrizovatel",
+    "archetyp",
+    "prijati_2026",
+    "n9_2026",
+    "podil_p2plus_pct",
+    "nsi_2026",
+    "jpz_prichozi_2026",
+    "da_2035_pct",
+    "da_2040_pct",
+    "iw_celkovy_stav",
+    "iw_1_exp",
+    "iw_1_detail",
+    "iw_2_jpz_trend",
+    "iw_2_detail",
+    "iw_3_hhi",
+    "iw_3_detail",
+  ];
+  const lines = [header.join(",")];
+  let highCount = 0;
+  let medCount = 0;
+  for (const s of rows) {
+    const iw = evaluateSchoolIW(s);
+    if (iw.overallStatus === "high") highCount++;
+    else if (iw.overallStatus === "med") medCount++;
+    const s1 = iw.signals[0];
+    const s2 = iw.signals[1];
+    const s3 = iw.signals[2];
+    lines.push(
+      [
+        s.id,
+        s.n,
+        s.ob,
+        s.kn,
+        s.z,
+        s.arch,
+        s.prij,
+        s.n9 ?? "",
+        s.dep,
+        s.nsi,
+        s.jpz_i ?? "",
+        s.da35 ?? "",
+        s.da40 ?? "",
+        iw.overallBadge,
+        s1?.badge ?? "",
+        s1?.detail ?? "",
+        s2?.badge ?? "",
+        s2?.detail ?? "",
+        s3?.badge ?? "",
+        s3?.detail ?? "",
+      ]
+        .map(csvCell)
+        .join(",")
+    );
+  }
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = regionCode === "ALL" ? "iw_registr_skol_CR_2026_2040.csv" : `iw_registr_${regionCode}_2026_2040.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  if (sumEl) {
+    sumEl.textContent = `Exportováno ${fmtNum(rows.length, 0)} škol (${highCount} kritických, ${medCount} zvýšených).`;
+  }
+  showToast(`Stažen I&W registr (${rows.length} škol).`);
 }
 
 function setupTooltips(): void {
@@ -6257,6 +6427,22 @@ function wireControls(): void {
   document.getElementById("whatif-p1-slider")?.addEventListener("input", () => {
     renderWhatIfSimulator();
   });
+  document.querySelectorAll<HTMLButtonElement>("[data-whatif-year]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const yr = Number(btn.dataset.whatifYear) === 2040 ? 2040 : 2035;
+      if (yr === whatIfYear) return;
+      whatIfYear = yr;
+      document.querySelectorAll<HTMLButtonElement>("[data-whatif-year]").forEach((b) => {
+        const active = Number(b.dataset.whatifYear) === whatIfYear;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      renderWhatIfSimulator();
+    });
+  });
+  document.getElementById("btn-export-iw-csv")?.addEventListener("click", () => {
+    void exportRegionalIwCsv();
+  });
 
   document.getElementById("btn-share-url")?.addEventListener("click", () => {
     void copyShareUrl();
@@ -6297,7 +6483,7 @@ function wireControls(): void {
     void exportEChartsPng(fieldsTrendsChart, {
       filename: "obory-min-jpz-2024-2026.png",
       title: "Oborový přehled: medián a rozpětí min. JPZ přijatých (2024–2026, 1. kolo)",
-      subtitle: "Nejnižší skóre JPZ (ČJ + M, 0–100 b.) bez školní části",
+      subtitle: "Nejnižší skóre JPZ (ČJ + MA, 0–100 b.) bez školní části",
       legendItems: [
         { label: "Medián min. 2024", color: "#64748B" },
         { label: "Medián min. 2025", color: "#D98E2B" },
@@ -6549,17 +6735,18 @@ async function init(): Promise<void> {
     validKkovCodes = new Set(kkovByCode.keys());
     validSectors = new Set(catalog.map((item) => item.m));
 
-    // Populate region dropdown on scatter map before restoring URL state
+    // Populate region dropdown on scatter map and I&W export before restoring URL state
     const mapRegionEl = document.getElementById("map-region") as HTMLSelectElement | null;
-    if (mapRegionEl) {
-      [...appData.kraje]
-        .sort((a, b) => a.kraj_nazev.localeCompare(b.kraj_nazev, "cs"))
-        .forEach((k) => {
-          const opt = document.createElement("option");
-          opt.value = k.kraj_kod;
-          opt.textContent = k.kraj_nazev;
-          mapRegionEl.appendChild(opt);
-        });
+    const iwExportRegionEl = document.getElementById("iw-export-region") as HTMLSelectElement | null;
+    const sortedKraje = [...appData.kraje].sort((a, b) => a.kraj_nazev.localeCompare(b.kraj_nazev, "cs"));
+    for (const targetSel of [mapRegionEl, iwExportRegionEl]) {
+      if (!targetSel) continue;
+      sortedKraje.forEach((k) => {
+        const opt = document.createElement("option");
+        opt.value = k.kraj_kod;
+        opt.textContent = k.kraj_nazev;
+        targetSel.appendChild(opt);
+      });
     }
 
     const mapSectorEl = document.getElementById("map-sector") as HTMLSelectElement | null;

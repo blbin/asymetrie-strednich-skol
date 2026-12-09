@@ -62,6 +62,7 @@ interface YearSummaryRow {
   median: number;
   delta: number | null;
   roRi: number;
+  ri: number;
   arch: string;
   plottable: boolean;
 }
@@ -104,6 +105,7 @@ function resolveYearRow(
       median,
       delta: jpzIn !== null ? +(jpzIn - median).toFixed(1) : null,
       roRi,
+      ri: s.ri,
       arch: s.arch,
       plottable: jpzIn !== null && roRi > 0,
     };
@@ -124,6 +126,7 @@ function resolveYearRow(
       median,
       delta: null,
       roRi: 0,
+      ri: 0,
       arch: s.arch,
       plottable: false,
     };
@@ -147,6 +150,7 @@ function resolveYearRow(
     median,
     delta: jpzIn !== null ? +(jpzIn - median).toFixed(1) : null,
     roRi,
+    ri: st[9] ?? Math.round(roRi / 2),
     arch,
     plottable: nsi !== null && jpzIn !== null && roRi > 0,
   };
@@ -457,28 +461,50 @@ function computeIwSignals(
         : null;
   const trendSpanLbl = refPt?.year === "2024" ? "24→26" : "25→26";
   if (refPt?.delta !== null && refPt?.delta !== undefined && pt26?.delta !== null && pt26?.delta !== undefined) {
-    const dDelta = +(pt26.delta - refPt.delta).toFixed(1);
-    if (dDelta < -2.5) {
+    const kapChgPct =
+      refPt.kap && refPt.kap > 0 && pt26.kap !== null
+        ? ((pt26.kap - refPt.kap) / refPt.kap) * 100
+        : 0;
+    const wInRef = refPt.ri;
+    const wIn26 = s.ri;
+    if (Math.abs(kapChgPct) >= 25) {
       signals.push({
         title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-        status: "high",
-        badge: "Varování",
-        detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku (práh < −2,5 b.)`,
+        status: "na",
+        badge: "Změna portfolia",
+        detail: `Kapacita ${fmtSigned(kapChgPct, 0, " %")} (${fmtNum(refPt.kap, 0)} → ${fmtNum(pt26.kap, 0)}) – sloučení / změna oborů`,
       });
-    } else if (dDelta < -1.0) {
+    } else if (wInRef < 10 || wIn26 < 10) {
       signals.push({
         title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-        status: "med",
-        badge: "Mírný pokles",
-        detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+        status: "na",
+        badge: "Malý vzorek",
+        detail: `Příchozí přeliv pod prahem spolehlivosti (${refPt.year}: n = ${fmtNum(wInRef, 0)}, 2026: n = ${fmtNum(wIn26, 0)}; min. 10)`,
       });
     } else {
-      signals.push({
-        title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
-        status: "low",
-        badge: "Bez propadu",
-        detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
-      });
+      const dDelta = +(pt26.delta - refPt.delta).toFixed(1);
+      if (dDelta < -2.5) {
+        signals.push({
+          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+          status: "high",
+          badge: "Varování",
+          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku (práh < −2,5 b.)`,
+        });
+      } else if (dDelta < -1.0) {
+        signals.push({
+          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+          status: "med",
+          badge: "Mírný pokles",
+          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+        });
+      } else {
+        signals.push({
+          title: `2. Trend JPZ přelivu (${trendSpanLbl})`,
+          status: "low",
+          badge: "Bez propadu",
+          detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+        });
+      }
     }
   } else {
     signals.push({
@@ -791,7 +817,7 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
   const fieldsRowsHtml =
     fields26.length > 0
       ? fields26
-          .map(([code, forma, delka, kap, prij, jpz, cj, ma, jpzMin, prihl, p1, neprijKap]) => {
+          .map(([code, forma, delka, kap, prij, jpz, cj, ma, jpzMin, prihl, p1, neprijKap, da35Field]) => {
             const fname = getKkovName(code);
             const formLbl = FORMA_LABELS[forma] ?? forma;
             const fillF = kap > 0 ? (prij / kap) * 100 : null;
@@ -802,6 +828,14 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
               min24 !== null || min25 !== null || min26 !== null
                 ? `${min24 !== null ? fmtNum(min24, 0) : "—"} → ${min25 !== null ? fmtNum(min25, 0) : "—"} → ${min26 !== null ? fmtNum(min26, 0) : "—"}`
                 : "—";
+            const da35Cls =
+              isValidMetric(da35Field)
+                ? da35Field <= -8
+                  ? " is-neg"
+                  : da35Field >= 0
+                    ? " is-pos"
+                    : ""
+                : "";
             const natRow = kkovTrendMap.get(code);
             const natMed = natRow?.y?.["2026"]?.jpz_min_med ?? null;
             const natDa35 = natRow?.da35 ?? null;
@@ -821,12 +855,13 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
                 <td class="num">${formatJpzWithBreakdown(jpz, cj, ma, 1)}</td>
                 <td class="num"><strong>${fmtJpzMin(jpzMin, 1)}</strong></td>
                 <td class="num">${trendStr}</td>
+                <td class="num${da35Cls}">${isValidMetric(da35Field) ? `<strong>${fmtSigned(da35Field, 1, " %")}</strong>` : "—"}</td>
                 <td class="num">${natCell}</td>
               </tr>
             `;
           })
           .join("")
-      : `<tr><td colspan="8" class="pr-muted">Škola v 1. kole 2026 neotevírala obory.</td></tr>`;
+      : `<tr><td colspan="9" class="pr-muted">Škola v 1. kole 2026 neotevírala obory.</td></tr>`;
 
   // Intra-school V2 flows (2026 R1)
   const schoolV2Fields = v2FieldEdges?.["1"]?.["2026"]?.[s.id];
@@ -977,7 +1012,7 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
 
   // Demographic milestones table (Page 4)
   const regCurve = appData.reg_curves[s.kk];
-  const milestoneYears = ["2026", "2028", "2030", "2032", "2035"];
+  const milestoneYears = ["2026", "2028", "2030", "2032", "2035", "2037", "2040"];
   const demoMilestonesHtml = milestoneYears
     .map((yr) => {
       const sVal = s.curve?.[yr] ?? null;
@@ -1021,7 +1056,7 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
         <header class="pr-top-bar">
           <div>
             <div class="pr-kicker">ANALYTICKÝ PROFIL ŠKOLY · KONKURENČNÍ ASYMETRIE STŘEDNÍCH ŠKOL ČR</div>
-            <div class="pr-top-sub">Síťová analýza CERMAT DiPSy (2024–2026), Neo4j GDS a demografický stres-test ČSÚ do roku 2035</div>
+            <div class="pr-top-sub">Síťová analýza CERMAT DiPSy (2024–2026), Neo4j GDS a demografický stres-test ČSÚ do roku 2040</div>
           </div>
           <div class="pr-top-meta">
             <div>Vygenerováno: <strong>${esc(todayStr)}</strong></div>
@@ -1088,13 +1123,13 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
             <div class="pr-kpi-sub">Hierarchie v síti V2</div>
           </div>
           <div class="pr-kpi">
-            <div class="pr-kpi-lbl">DA stres-test 2030 / 2035</div>
-            <div class="pr-kpi-val ${(s.da35 ?? 0) <= -8 ? "is-neg" : (s.da35 ?? 0) >= 0 ? "is-pos" : ""}">${fmtSigned(s.da30, 1, " %")} / ${fmtSigned(s.da35, 1, " %")}</div>
-            <div class="pr-kpi-sub">Změna P2+ 2035: ${fmtSigned(s.p2_35, 1, " %")}</div>
+            <div class="pr-kpi-lbl">DA stres-test 2035 / 2040</div>
+            <div class="pr-kpi-val ${(s.da35 ?? 0) <= -8 ? "is-neg" : (s.da35 ?? 0) >= 0 ? "is-pos" : ""}">${fmtSigned(s.da35, 1, " %")} / ${fmtSigned(s.da40 ?? null, 1, " %")}</div>
+            <div class="pr-kpi-sub">P2+ 2035: ${fmtSigned(s.p2_35, 1, " %")} · 2040: ${fmtSigned(s.p2_40 ?? null, 1, " %")}</div>
           </div>
           <div class="pr-kpi">
-            <div class="pr-kpi-lbl">Demografie kraje 2035</div>
-            <div class="pr-kpi-val">${fmtSigned(s.kdemo, 1, " %")}</div>
+            <div class="pr-kpi-lbl">Demografie kraje 2035 / 2040</div>
+            <div class="pr-kpi-val">${fmtSigned(s.kdemo, 1, " %")} / ${fmtSigned(s.kdemo40 ?? null, 1, " %")}</div>
             <div class="pr-kpi-sub">${esc(regionLabel)} (ČSÚ)</div>
           </div>
           <div class="pr-kpi">
@@ -1144,6 +1179,8 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
               <th class="num">Prům. JPZ přijatých</th>
               <th class="num">DA 2035 celkem</th>
               <th class="num">DA 2035 z P2+</th>
+              <th class="num">DA 2040 celkem</th>
+              <th class="num">DA 2040 z P2+</th>
             </tr>
           </thead>
           <tbody>
@@ -1154,6 +1191,8 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
               <td class="num"><strong>${fmtNum(s.jpz_a, 1, " b.")}</strong></td>
               <td class="num"><strong>${fmtSigned(s.da35, 1, " %")}</strong></td>
               <td class="num"><strong>${fmtSigned(s.p2_35, 1, " %")}</strong></td>
+              <td class="num"><strong>${fmtSigned(s.da40 ?? null, 1, " %")}</strong></td>
+              <td class="num"><strong>${fmtSigned(s.p2_40 ?? null, 1, " %")}</strong></td>
             </tr>
             <tr>
               <td>Kraj: ${esc(s.kn)} (${fmtNum(krajRow?.pocet_skol, 0)} škol)</td>
@@ -1162,6 +1201,8 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
               <td class="num">${fmtNum(krajJpzWeighted, 1, " b.")}</td>
               <td class="num">${fmtSigned(krajRow?.da_zmena_prijatych_2035_pct, 1, " %")}</td>
               <td class="num">${fmtSigned(krajRow?.da_zmena_p2plus_2035_pct, 1, " %")}</td>
+              <td class="num">${fmtSigned(krajRow?.da_zmena_prijatych_2040_pct ?? null, 1, " %")}</td>
+              <td class="num">${fmtSigned(krajRow?.da_zmena_p2plus_2040_pct ?? null, 1, " %")}</td>
             </tr>
             <tr>
               <td>Zřizovatel: ${esc(s.z)} (${fmtNum(founderRow?.pocet_skol, 0)} škol)</td>
@@ -1170,6 +1211,8 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
               <td class="num">${fmtNum(founderRow?.prumerny_jpz_prijati, 1, " b.")}</td>
               <td class="num">${fmtSigned(founderRow?.da_zmena_2035_pct, 1, " %")}</td>
               <td class="num">${fmtSigned(founderRow?.da_zmena_p2plus_2035_pct, 1, " %")}</td>
+              <td class="num">${fmtSigned(founderRow?.da_zmena_2040_pct ?? null, 1, " %")}</td>
+              <td class="num">${fmtSigned(founderRow?.da_zmena_p2plus_2040_pct ?? null, 1, " %")}</td>
             </tr>
             <tr>
               <td>Archetyp: ${esc(s.arch)} (${fmtNum(archRow?.pocet_skol, 0)} škol)</td>
@@ -1178,6 +1221,8 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
               <td class="num">${fmtNum(archJpzWeighted, 1, " b.")}</td>
               <td class="num">${fmtSigned(archRow?.da_zmena_2035_pct, 1, " %")}</td>
               <td class="num">${fmtSigned(archRow?.da_zmena_p2plus_2035_pct, 1, " %")}</td>
+              <td class="num">${fmtSigned(archRow?.da_zmena_2040_pct ?? null, 1, " %")}</td>
+              <td class="num">${fmtSigned(archRow?.da_zmena_p2plus_2040_pct ?? null, 1, " %")}</td>
             </tr>
           </tbody>
         </table>
@@ -1310,6 +1355,7 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
               <th class="num">Prům. JPZ (ČJ / MA)</th>
               <th class="num">Min. JPZ 2026</th>
               <th class="num">Min. 24→25→26</th>
+              <th class="num">DA 2035 oboru</th>
               <th class="num">ČR obor (2026 &amp; DA35)</th>
             </tr>
           </thead>
@@ -1326,11 +1372,11 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
         <h2 class="pr-h2">Top 3 skrytí konkurenti (GDS Node Similarity)</h2>
         ${rivalsSectionHtml}
 
-        <h2 class="pr-h2 pr-mt">Demografický stres-test 2026–2035 (Škola vs. ${esc(regionLabel)})</h2>
+        <h2 class="pr-h2 pr-mt">Demografický stres-test 2026–2040 (Škola vs. ${esc(regionLabel)})</h2>
         <div class="pr-visual-card">
           ${
             demoPng
-              ? `<img class="pr-chart-img" src="${demoPng}" alt="Demografický stres-test školy a kraje 2026 až 2035" />`
+              ? `<img class="pr-chart-img" src="${demoPng}" alt="Demografický stres-test školy a kraje 2026 až 2040" />`
               : `<p class="pr-muted">Demografická projekce není pro tuto školu k dispozici.</p>`
           }
           <table class="pr-table pr-table-tight">
@@ -1371,7 +1417,7 @@ export function buildSchoolReportHtml(input: SchoolReportInput): string {
         <div class="pr-glossary">
           <div class="pr-glossary-title">Metodická legenda a zdroje</div>
           <div class="pr-glossary-grid">
-            <div><strong>NSI (−1 až +1):</strong> čistý přelivový index V2 <code>(výtok − přítok) / (výtok + přítok)</code>; kladné = exportér, záporné = příjemce přelivu.</div>
+            <div><strong>NSI (−1 až +1):</strong> čistý přelivový index V2 <code>(odchozí − příchozí) / (odchozí + příchozí)</code>; kladné = exportér, záporné = příjemce přelivu.</div>
             <div><strong>P2+:</strong> podíl přijatých z 2.–5. priority přihlášky (bez přijatých na 1. volbu).</div>
             <div><strong>Vrstvy V1 / V2 / V3:</strong> V1 deklarované preference, V2 realizovaný kapacitní přeliv po odmítnutí, V3 ztráta přijatého ve prospěch vyšší priority.</div>
             <div><strong>JPZ (0–100 b.):</strong> součet ČJ (0–50 b.) a MA (0–50 b.); minimální JPZ nezahrnuje školní část přijímací zkoušky.</div>

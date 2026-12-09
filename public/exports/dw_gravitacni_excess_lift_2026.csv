@@ -1,41 +1,41 @@
-﻿src_redizo,src_nazev,src_kraj,src_obor,dst_redizo,dst_nazev,dst_kraj,dst_obor,weight,expected_w,excess_lift,excess_applicants,dist_km,avg_jpz
-600013740,"Cyrilometodějské gymnázium, SPedŠ a MŠ Brno",Jihomoravský,Pedagogika a sociální (75),610450671,"Akademie ped., soc. a hot. - SOŠ, s.r.o.",Středočeský,Pedagogika a sociální (75),10,0.01,797.47,10.0,137.08,48.6
-600012891,Krkonošské gymnázium a Střední odborná škola,Královéhradecký,Víceletá gymnázia,600171752,"Gymn., SOŠ a Střední zdravot. škola",Liberecký,Gymnázia (4letá),8,0.01,710.63,8.0,6.58,37.25
-680000011,"Vyšší polic.škola a Střed.polic.škola MV, Praha",Hl. m. Praha,Právo a veřejná správa (68),651014271,"Bezpečnostně právní akademie, stř. škola",Královéhradecký,Právo a veřejná správa (68),12,0.02,628.63,12.0,120.83,53.67
-651014271,"Bezpečnostně právní akademie, stř. škola",Královéhradecký,Právo a veřejná správa (68),600006051,"TRIVIS-SŠ veřejnoprávní a  VOŠ, s.r.o.",Hl. m. Praha,Právo a veřejná správa (68),8,0.01,613.85,8.0,121.71,41.0
-680000054,"Vyšší polic.škola a Střed.polic.škola MV, Holešov",Zlínský,Právo a veřejná správa (68),600016706,SOŠ ochrany osob a majetku s.r.o.,Moravskoslezský,Právo a veřejná správa (68),11,0.02,586.17,11.0,89.64,50.0
-600005810,"SOŠ civilního letectví, Praha - Ruzyně",Hl. m. Praha,Ekonomika a administrativa (63),600007707,SŠ letecké a výpočetní techniky,Středočeský,Strojírenství a technika,12,0.06,210.1,11.9,16.75,53.25
-600020291,Střední rybářská škola a VOŠ,Jihočeský,Zemědělství a veterina (41/43),600008363,Střední škola rybářská a vodohospodářská,Jihočeský,Učební obory zemědělství/lesn.,8,0.04,187.96,8.0,47.87,27.0
-600006671,"Gymnázium, Benešov",Středočeský,Gymnázia (4letá),600006751,"Gymnázium, Vlašim",Středočeský,Gymnázia (4letá),9,0.06,156.61,8.9,15.81,59.44
-600170047,SKOLAEUPRAHA,Hl. m. Praha,Právo a veřejná správa (68),600007669,"Obchodní akademie, Lysá nad Labem",Středočeský,Ekonomika a administrativa (63),11,0.08,141.25,10.9,19.94,61.18
-600018253,SOŠ Josefa Sousedíka Vsetín,Zlínský,Učební obory technické (H/E),600014517,"Střední odborné učiliště, Valašské Klobouky",Zlínský,Učební obory technické (H/E),8,0.07,110.12,7.9,19.43,26.5
-600009998,"Gymnázium, příspěvková organizace, Česká Lípa",Liberecký,Gymnázia (4letá),600010007,"Gymnázium, příspěvková organizace, Mimoň",Liberecký,Víceletá gymnázia,11,0.1,109.43,10.9,15.74,35.0
-600007766,"Gymnázium, Říčany",Středočeský,Gymnázia (4letá),691020035,"Klinická univerzitní škola EduVia, gymnázium a SŠP",Hl. m. Praha,Gymnázia (4letá),8,0.08,104.21,7.9,3.24,60.88
-600014321,Gymnázium Jana Pivečky a SOŠ,Zlínský,Gymnázia (4letá),600014339,"Gymnázium, Valašské Klobouky",Zlínský,Gymnázia (4letá),8,0.08,102.86,7.9,10.86,49.5
-600007812,Gymnázium Karla Čapka,Středočeský,Gymnázia (4letá),600007847,"Gymnázium, Příbram",Středočeský,Gymnázia (4letá),10,0.1,102.7,9.9,13.95,54.4
-600005810,"SOŠ civilního letectví, Praha - Ruzyně",Hl. m. Praha,Ekonomika a administrativa (63),600170128,"SOŠ a SOU, Kladno",Středočeský,Elektrotechnika (26),8,0.08,102.06,7.9,14.35,48.0
-600009262,První české gymnázium v Karlových Varech,Karlovarský,Víceletá gymnázia,600009297,Gymnázium Ostrov,Karlovarský,Víceletá gymnázia,13,0.13,101.24,12.9,13.22,42.38
-600016951,"Gymnázium, Šternberk",Olomoucký,Gymnázia (4letá),600016960,"Gymnázium, Uničov",Olomoucký,Gymnázia (4letá),11,0.12,90.51,10.9,13.9,51.82
-600007308,"Gymnázium Františka Palackého, Neratovice",Středočeský,Gymnázia (4letá),600007316,Gymnázium Jana Palacha,Středočeský,Gymnázia (4letá),12,0.14,83.49,11.9,10.37,61.08
-600014100,"Gymnázium, Židlochovice",Jihomoravský,Víceletá gymnázia,600014134,Gymnázium T.G. Masaryka,Jihomoravský,Gymnázia (4letá),11,0.14,78.0,10.9,14.86,62.36
-691000794,"Biskupské gymnázium, círk. ZŠ, MŠ a ZUŠ",Královéhradecký,Víceletá gymnázia,600012123,Gymnázium Jaroslava Žáka,Královéhradecký,Gymnázia (4letá),8,0.1,77.8,7.9,11.48,55.75
-600008541,"Gymnázium, Písek",Jihočeský,Gymnázia (4letá),600063861,Základní škola a Gymnázium Vodňany,Jihočeský,Víceletá gymnázia,10,0.13,77.76,9.9,21.32,55.9
-600170047,SKOLAEUPRAHA,Hl. m. Praha,Právo a veřejná správa (68),600007693,"Gymnázium, Čelákovice",Středočeský,Gymnázia (4letá),8,0.1,77.17,7.9,12.43,72.38
-600012859,"Gymnázium, Polička",Pardubický,Gymnázia (4letá),600012786,"Gymnázium, OA a JŠ s právem SJZ Svitavy",Pardubický,Gymnázia (4letá),9,0.13,70.36,8.9,14.52,58.67
-600019641,"Střední zdravot.škola a VOŠ zdravotnická, Karlovy Vary",Karlovarský,Zdravotnictví (53),600019632,Střední zdravotnická škola a VOŠ,Karlovarský,Zdravotnictví (53),11,0.16,67.93,10.8,35.31,33.36
-600008541,"Gymnázium, Písek",Jihočeský,Gymnázia (4letá),600008789,"Gymnázium, Strakonice",Jihočeský,Gymnázia (4letá),9,0.13,66.78,8.9,17.8,61.67
-600015530,Gymnázium J.A.Komenského a JŠ s pr.SJZ,Zlínský,Gymnázia (4letá),600015513,"OA , VOŠ a Jazyková škola s právem SJZ",Zlínský,Ekonomika a administrativa (63),11,0.17,63.79,10.8,17.85,53.36
-600013006,SPŠ a SOŠ,Královéhradecký,Ostatní obory,691012440,"SŠ hotelnictví, řemesel a gastronomie",Královéhradecký,Učební obory technické (H/E),10,0.18,55.04,9.8,19.02,27.67
-600017419,SOU stavební,Moravskoslezský,Učební obory technické (H/E),600171868,"Střední škola technická, Opava",Moravskoslezský,Učební obory technické (H/E),8,0.15,55.04,7.9,8.32,19.33
-600014258,Gymnázium a JŠ s právem st. j. zk.,Jihomoravský,Gymnázia (4letá),650071484,"Gymnázium, Velké Pavlovice",Jihomoravský,Gymnázia (4letá),15,0.28,53.52,14.7,16.91,55.33
-600009106,Střední škola stravování a služeb K.Vary,Karlovarský,Učební obory služby (H/E),651012988,Střední škola živnostenská Sokolov,Karlovarský,Učební obory služby (H/E),9,0.17,51.71,8.8,17.39,22.5
-600008584,"Obchodní akademie a JŠ s právem SJZ, Písek",Jihočeský,Ekonomika a administrativa (63),600008738,Euroškola Strakonice SOŠ s.r.o.,Jihočeský,Ekonomika a administrativa (63),8,0.16,51.11,7.8,17.8,44.62
-600007774,Gymnázium J. S. Machara,Středočeský,Gymnázia (4letá),600007693,"Gymnázium, Čelákovice",Středočeský,Gymnázia (4letá),16,0.32,49.94,15.7,8.23,67.62
-600012573,SZŠ a SOU chladicí a klimat. techniky,Královéhradecký,Zemědělství a veterina (41/43),691000107,"VOŠ a SPŠ, Rychnov nad Kněžnou",Královéhradecký,Učební obory technické (H/E),12,0.24,49.13,11.8,10.19,29.5
-600019918,"Střední zdrav. škola a VOŠ zdravotnická, Zlín",Zlínský,Zdravotnictví (53),600019942,SZŠ a VOŠ Kroměříž,Zlínský,Zdravotnictví (53),9,0.19,47.32,8.8,21.22,33.33
-600007189,SOŠ informatiky a spojů a SOU,Středočeský,Informatika a IT (18),600007286,"VOŠ, SPŠ a JŠ s právem SJZ",Středočeský,Elektrotechnika (26),10,0.22,45.88,9.8,13.44,49.3
-600019772,VOŠ zdravotnická a Střední zdrav. škola,Královéhradecký,Zdravotnictví (53),600012247,SŠ zdr. Náchod - Evangelická akademie,Královéhradecký,Zdravotnictví (53),11,0.27,40.11,10.7,26.55,36.55
-600009084,Střední průmyslová škola Ostrov,Karlovarský,Elektrotechnika (26),600170527,ISŠ technická a ekonomická Sokolov,Karlovarský,Učební obory technické (H/E),16,0.4,39.69,15.6,27.98,34.62
-600011216,"Gymnázium, Teplice",Ústecký,Gymnázia (4letá),600011267,Gymnázium a Střední průmyslová škola,Ústecký,Stavebnictví a geodézie (36),8,0.2,39.15,7.8,7.35,24.25
-600008801,Gymnázium Pierra de Coubertina,Jihočeský,Gymnázia (4letá),600008835,"Táborské soukromé gymnázium a ZŠ, s.r.o.",Jihočeský,Víceletá gymnázia,19,0.49,38.68,18.5,3.89,52.32
-600007219,Gymnázium Jiřího Ortena,Středočeský,Gymnázia (4letá),600007243,"Gymnázium a SOŠ pedagogická, Čáslav",Středočeský,Lycea (78-42-M),15,0.39,38.64,14.6,10.32,57.93
+﻿src_redizo,src_nazev,src_kraj,src_obor,dst_redizo,dst_nazev,dst_kraj,dst_obor,weight,expected_w,excess_lift,excess_applicants,dist_km,avg_jpz,branch_note
+600013740,"Cyrilometodějské gymnázium, SPedŠ a MŠ Brno",Jihomoravský,Pedagogika a sociální (75),610450671,"Akademie ped., soc. a hot. - SOŠ, s.r.o.",Středočeský,Pedagogika a sociální (75),10,0.01,797.47,10.0,137.08,48.6,"Skryté odloučené pracoviště (sídlo Kolín, výuka Brno)"
+600012891,Krkonošské gymnázium a Střední odborná škola,Královéhradecký,Víceletá gymnázia,600171752,"Gymn., SOŠ a Střední zdravot. škola",Liberecký,Gymnázia (4letá),8,0.01,710.63,8.0,6.58,37.25,Sousední města přes krajskou hranici (efekt krajové dummy)
+680000011,"Vyšší polic.škola a Střed.polic.škola MV, Praha",Hl. m. Praha,Právo a veřejná správa (68),651014271,"Bezpečnostně právní akademie, stř. škola",Královéhradecký,Právo a veřejná správa (68),12,0.02,628.63,12.0,120.83,53.67,"Skryté odloučené pracoviště (sídlo Malé Svatoňovice, výuka Praha 9)"
+651014271,"Bezpečnostně právní akademie, stř. škola",Královéhradecký,Právo a veřejná správa (68),600006051,"TRIVIS-SŠ veřejnoprávní a  VOŠ, s.r.o.",Hl. m. Praha,Právo a veřejná správa (68),8,0.01,613.85,8.0,121.71,41.0,"Skryté odloučené pracoviště (sídlo Malé Svatoňovice, výuka Praha 9)"
+680000054,"Vyšší polic.škola a Střed.polic.škola MV, Holešov",Zlínský,Právo a veřejná správa (68),600016706,SOŠ ochrany osob a majetku s.r.o.,Moravskoslezský,Právo a veřejná správa (68),11,0.02,586.17,11.0,89.64,50.0,
+600005810,"SOŠ civilního letectví, Praha - Ruzyně",Hl. m. Praha,Ekonomika a administrativa (63),600007707,SŠ letecké a výpočetní techniky,Středočeský,Strojírenství a technika,12,0.06,210.1,11.9,16.75,53.25,
+600020291,Střední rybářská škola a VOŠ,Jihočeský,Zemědělství a veterina (41/43),600008363,Střední škola rybářská a vodohospodářská,Jihočeský,Učební obory zemědělství/lesn.,8,0.04,187.96,8.0,47.87,27.0,
+600006671,"Gymnázium, Benešov",Středočeský,Gymnázia (4letá),600006751,"Gymnázium, Vlašim",Středočeský,Gymnázia (4letá),9,0.06,156.61,8.9,15.81,59.44,
+600170047,SKOLAEUPRAHA,Hl. m. Praha,Právo a veřejná správa (68),600007669,"Obchodní akademie, Lysá nad Labem",Středočeský,Ekonomika a administrativa (63),11,0.08,141.25,10.9,19.94,61.18,
+600018253,SOŠ Josefa Sousedíka Vsetín,Zlínský,Učební obory technické (H/E),600014517,"Střední odborné učiliště, Valašské Klobouky",Zlínský,Učební obory technické (H/E),8,0.07,110.12,7.9,19.43,26.5,
+600009998,"Gymnázium, příspěvková organizace, Česká Lípa",Liberecký,Gymnázia (4letá),600010007,"Gymnázium, příspěvková organizace, Mimoň",Liberecký,Víceletá gymnázia,11,0.1,109.43,10.9,15.74,35.0,
+600007766,"Gymnázium, Říčany",Středočeský,Gymnázia (4letá),691020035,"Klinická univerzitní škola EduVia, gymnázium a SŠP",Hl. m. Praha,Gymnázia (4letá),8,0.08,104.21,7.9,3.24,60.88,Sousední města přes krajskou hranici (efekt krajové dummy)
+600014321,Gymnázium Jana Pivečky a SOŠ,Zlínský,Gymnázia (4letá),600014339,"Gymnázium, Valašské Klobouky",Zlínský,Gymnázia (4letá),8,0.08,102.86,7.9,10.86,49.5,
+600007812,Gymnázium Karla Čapka,Středočeský,Gymnázia (4letá),600007847,"Gymnázium, Příbram",Středočeský,Gymnázia (4letá),10,0.1,102.7,9.9,13.95,54.4,
+600005810,"SOŠ civilního letectví, Praha - Ruzyně",Hl. m. Praha,Ekonomika a administrativa (63),600170128,"SOŠ a SOU, Kladno",Středočeský,Elektrotechnika (26),8,0.08,102.06,7.9,14.35,48.0,
+600009262,První české gymnázium v Karlových Varech,Karlovarský,Víceletá gymnázia,600009297,Gymnázium Ostrov,Karlovarský,Víceletá gymnázia,13,0.13,101.24,12.9,13.22,42.38,
+600016951,"Gymnázium, Šternberk",Olomoucký,Gymnázia (4letá),600016960,"Gymnázium, Uničov",Olomoucký,Gymnázia (4letá),11,0.12,90.51,10.9,13.9,51.82,
+600007308,"Gymnázium Františka Palackého, Neratovice",Středočeský,Gymnázia (4letá),600007316,Gymnázium Jana Palacha,Středočeský,Gymnázia (4letá),12,0.14,83.49,11.9,10.37,61.08,
+600014100,"Gymnázium, Židlochovice",Jihomoravský,Víceletá gymnázia,600014134,Gymnázium T.G. Masaryka,Jihomoravský,Gymnázia (4letá),11,0.14,78.0,10.9,14.86,62.36,
+691000794,"Biskupské gymnázium, círk. ZŠ, MŠ a ZUŠ",Královéhradecký,Víceletá gymnázia,600012123,Gymnázium Jaroslava Žáka,Královéhradecký,Gymnázia (4letá),8,0.1,77.8,7.9,11.48,55.75,
+600008541,"Gymnázium, Písek",Jihočeský,Gymnázia (4letá),600063861,Základní škola a Gymnázium Vodňany,Jihočeský,Víceletá gymnázia,10,0.13,77.76,9.9,21.32,55.9,
+600170047,SKOLAEUPRAHA,Hl. m. Praha,Právo a veřejná správa (68),600007693,"Gymnázium, Čelákovice",Středočeský,Gymnázia (4letá),8,0.1,77.17,7.9,12.43,72.38,
+600012859,"Gymnázium, Polička",Pardubický,Gymnázia (4letá),600012786,"Gymnázium, OA a JŠ s právem SJZ Svitavy",Pardubický,Gymnázia (4letá),9,0.13,70.36,8.9,14.52,58.67,
+600019641,"Střední zdravot.škola a VOŠ zdravotnická, Karlovy Vary",Karlovarský,Zdravotnictví (53),600019632,Střední zdravotnická škola a VOŠ,Karlovarský,Zdravotnictví (53),11,0.16,67.93,10.8,35.31,33.36,
+600008541,"Gymnázium, Písek",Jihočeský,Gymnázia (4letá),600008789,"Gymnázium, Strakonice",Jihočeský,Gymnázia (4letá),9,0.13,66.78,8.9,17.8,61.67,
+600015530,Gymnázium J.A.Komenského a JŠ s pr.SJZ,Zlínský,Gymnázia (4letá),600015513,"OA , VOŠ a Jazyková škola s právem SJZ",Zlínský,Ekonomika a administrativa (63),11,0.17,63.79,10.8,17.85,53.36,
+600013006,SPŠ a SOŠ,Královéhradecký,Ostatní obory,691012440,"SŠ hotelnictví, řemesel a gastronomie",Královéhradecký,Učební obory technické (H/E),10,0.18,55.04,9.8,19.02,27.67,
+600017419,SOU stavební,Moravskoslezský,Učební obory technické (H/E),600171868,"Střední škola technická, Opava",Moravskoslezský,Učební obory technické (H/E),8,0.15,55.04,7.9,8.32,19.33,
+600014258,Gymnázium a JŠ s právem st. j. zk.,Jihomoravský,Gymnázia (4letá),650071484,"Gymnázium, Velké Pavlovice",Jihomoravský,Gymnázia (4letá),15,0.28,53.52,14.7,16.91,55.33,
+600009106,Střední škola stravování a služeb K.Vary,Karlovarský,Učební obory služby (H/E),651012988,Střední škola živnostenská Sokolov,Karlovarský,Učební obory služby (H/E),9,0.17,51.71,8.8,17.39,22.5,
+600008584,"Obchodní akademie a JŠ s právem SJZ, Písek",Jihočeský,Ekonomika a administrativa (63),600008738,Euroškola Strakonice SOŠ s.r.o.,Jihočeský,Ekonomika a administrativa (63),8,0.16,51.11,7.8,17.8,44.62,
+600007774,Gymnázium J. S. Machara,Středočeský,Gymnázia (4letá),600007693,"Gymnázium, Čelákovice",Středočeský,Gymnázia (4letá),16,0.32,49.94,15.7,8.23,67.62,
+600012573,SZŠ a SOU chladicí a klimat. techniky,Královéhradecký,Zemědělství a veterina (41/43),691000107,"VOŠ a SPŠ, Rychnov nad Kněžnou",Královéhradecký,Učební obory technické (H/E),12,0.24,49.13,11.8,10.19,29.5,
+600019918,"Střední zdrav. škola a VOŠ zdravotnická, Zlín",Zlínský,Zdravotnictví (53),600019942,SZŠ a VOŠ Kroměříž,Zlínský,Zdravotnictví (53),9,0.19,47.32,8.8,21.22,33.33,
+600007189,SOŠ informatiky a spojů a SOU,Středočeský,Informatika a IT (18),600007286,"VOŠ, SPŠ a JŠ s právem SJZ",Středočeský,Elektrotechnika (26),10,0.22,45.88,9.8,13.44,49.3,
+600019772,VOŠ zdravotnická a Střední zdrav. škola,Královéhradecký,Zdravotnictví (53),600012247,SŠ zdr. Náchod - Evangelická akademie,Královéhradecký,Zdravotnictví (53),11,0.27,40.11,10.7,26.55,36.55,
+600009084,Střední průmyslová škola Ostrov,Karlovarský,Elektrotechnika (26),600170527,ISŠ technická a ekonomická Sokolov,Karlovarský,Učební obory technické (H/E),16,0.4,39.69,15.6,27.98,34.62,
+600011216,"Gymnázium, Teplice",Ústecký,Gymnázia (4letá),600011267,Gymnázium a Střední průmyslová škola,Ústecký,Stavebnictví a geodézie (36),8,0.2,39.15,7.8,7.35,24.25,
+600008801,Gymnázium Pierra de Coubertina,Jihočeský,Gymnázia (4letá),600008835,"Táborské soukromé gymnázium a ZŠ, s.r.o.",Jihočeský,Víceletá gymnázia,19,0.49,38.68,18.5,3.89,52.32,
+600007219,Gymnázium Jiřího Ortena,Středočeský,Gymnázia (4letá),600007243,"Gymnázium a SOŠ pedagogická, Čáslav",Středočeský,Lycea (78-42-M),15,0.39,38.64,14.6,10.32,57.93,

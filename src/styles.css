@@ -2261,7 +2261,17 @@ tr.is-field-active .field-filter-link {
   transition: max-height 0.2s ease, opacity 0.18s ease, margin 0.2s ease;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
 .share-url-btn {
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
@@ -2271,8 +2281,19 @@ tr.is-field-active .field-filter-link {
   font-weight: 600;
   padding: 7px 14px;
   border-radius: 999px;
+  text-decoration: none;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.pdf-report-btn {
+  background: #edf5f7;
+  border-color: rgba(15, 76, 92, 0.35);
+}
+
+.pdf-report-btn:hover {
+  background: var(--teal);
+  color: #ffffff;
 }
 
 .share-url-btn:hover {
@@ -3862,6 +3883,17 @@ tr.is-field-active .field-filter-link {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.iw-export-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.iw-export-row .control-group {
+  min-width: 240px;
 }
 
 @media (max-width: 780px) {

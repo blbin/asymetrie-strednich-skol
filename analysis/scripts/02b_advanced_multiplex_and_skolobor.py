@@ -396,13 +396,13 @@ def run_da_simulation_cohort(
     for a in applicants:
         by_kraj[a["kraj"]].append(a)
 
-    tot_2026 = 0.0
-    p2_2026 = 0.0
-    # Baseline exact 2026 run
-    def single_da(pool: list[dict[str, Any]]) -> tuple[int, int, dict[str, int]]:
-        next_idx = [0] * len(pool)
+    # Baseline exact 2026 run with unbiased random tie-breaking
+    def single_da(pool: list[dict[str, Any]], tie_rng: np.random.Generator | None = None) -> tuple[int, int, dict[str, int]]:
+        n = len(pool)
+        noise = tie_rng.uniform(0.0, 1e-6, size=n) if (tie_rng is not None and n > 0) else np.zeros(n)
+        next_idx = [0] * n
         held: dict[str, list[tuple[float, int]]] = defaultdict(list)
-        unmatched = list(range(len(pool)))
+        unmatched = list(range(n))
         while unmatched:
             next_unmatched = []
             for ai in unmatched:
@@ -415,7 +415,7 @@ def run_da_simulation_cohort(
                 if cap <= 0:
                     next_unmatched.append(ai)
                     continue
-                held[sch].append((pool[ai]["jpz"], ai))
+                held[sch].append((float(pool[ai]["jpz"]) + float(noise[ai]), ai))
             for sch, lst in list(held.items()):
                 cap = capacities.get(sch, 0)
                 if len(lst) > cap:
@@ -438,7 +438,15 @@ def run_da_simulation_cohort(
                     adm_p2 += 1
         return adm_tot, adm_p2, dict(by_k)
 
-    base_tot, base_p2, _ = single_da(applicants)
+    base_rng = np.random.default_rng(seed + 10000)
+    base_tots, base_p2s = [], []
+    for _ in range(20):
+        bt, bp2, _ = single_da(applicants, tie_rng=base_rng)
+        base_tots.append(bt)
+        base_p2s.append(bp2)
+    base_tot = float(np.mean(base_tots))
+    base_p2 = float(np.mean(base_p2s))
+
     rep_tots, rep_p2s = [], []
     for _ in range(n_rep):
         sampled = []
@@ -451,24 +459,24 @@ def run_da_simulation_cohort(
                 idxs = np.concatenate([np.arange(len(grp)), rng.choice(len(grp), size=target_n - len(grp), replace=True)])
             for ii in idxs:
                 sampled.append(grp[int(ii)])
-        t, p2, _ = single_da(sampled)
+        t, p2, _ = single_da(sampled, tie_rng=rng)
         rep_tots.append(t)
         rep_p2s.append(p2)
 
     mean_tot = float(np.mean(rep_tots))
     mean_p2 = float(np.mean(rep_p2s))
-    tot_chg = round(100.0 * (mean_tot - base_tot) / max(base_tot, 1), 2)
-    p2_chg = round(100.0 * (mean_p2 - base_p2) / max(base_p2, 1), 2)
+    tot_chg = round(100.0 * (mean_tot - base_tot) / max(base_tot, 1.0), 2)
+    p2_chg = round(100.0 * (mean_p2 - base_p2) / max(base_p2, 1.0), 2)
     return {
         "n_applicants_2026": len(applicants),
-        "base_admitted_2026": base_tot,
-        "base_p2plus_2026": base_p2,
-        "sim_admitted_2035": round(mean_tot, 1),
-        "sim_p2plus_2035": round(mean_p2, 1),
-        "da_total_chg_2035_pct": tot_chg,
-        "da_p2plus_chg_2035_pct": p2_chg,
-        "da_total_ci95_low": round(100.0 * (float(np.percentile(rep_tots, 2.5)) - base_tot) / max(base_tot, 1), 2),
-        "da_total_ci95_high": round(100.0 * (float(np.percentile(rep_tots, 97.5)) - base_tot) / max(base_tot, 1), 2),
+        "base_admitted_2026": int(round(base_tot)),
+        "base_p2plus_2026": int(round(base_p2)),
+        "sim_admitted_target": round(mean_tot, 1),
+        "sim_p2plus_target": round(mean_p2, 1),
+        "da_total_chg_pct": tot_chg,
+        "da_p2plus_chg_pct": p2_chg,
+        "da_total_ci95_low": round(100.0 * (float(np.percentile(rep_tots, 2.5)) - base_tot) / max(base_tot, 1.0), 2),
+        "da_total_ci95_high": round(100.0 * (float(np.percentile(rep_tots, 97.5)) - base_tot) / max(base_tot, 1.0), 2),
     }
 
 
@@ -624,19 +632,36 @@ def main() -> None:
 
     print("[HYGIENE AUDIT]", json.dumps(hygiene_audit, ensure_ascii=False))
 
-    # 4. Run 20x Monte Carlo DA stress-test for 8-year (age 11) and 6-year (age 13) gymnasia (2026 -> 2035)
+    # 4. Run 100x Monte Carlo DA stress-test for 8-year (age 11) and 6-year (age 13) gymnasia (2026 -> 2035 & 2040)
     so26 = df_so[df_so["rok"] == 2026]
     cap_8yr = so26[so26["delka"] == 8.0].groupby("redizo")["kapacita"].sum().to_dict()
     cap_6yr = so26[so26["delka"] == 6.0].groupby("redizo")["kapacita"].sum().to_dict()
 
-    def get_scales(vek: int) -> dict[str, float]:
-        sub = df_ages[(df_ages["vek"] == vek) & (df_ages["rok"].isin([2026, 2035]))].pivot(index="kraj_kod", columns="rok", values="pocet")
-        return {kk: float(r[2035] / r[2026]) for kk, r in sub.iterrows()}
+    def get_scales(vek: int, target_year: int = 2035) -> dict[str, float]:
+        sub = df_ages[(df_ages["vek"] == vek) & (df_ages["rok"].isin([2026, target_year]))].pivot(index="kraj_kod", columns="rok", values="pocet")
+        return {kk: float(r[target_year] / r[2026]) for kk, r in sub.iterrows()}
 
-    da_8yr_2035 = run_da_simulation_cohort(pool_8yr, cap_8yr, get_scales(11), n_rep=100, seed=101)
-    da_6yr_2035 = run_da_simulation_cohort(pool_6yr, cap_6yr, get_scales(13), n_rep=100, seed=102)
+    def _compat_cohort(res: dict[str, Any], yr: int) -> dict[str, Any]:
+        return {
+            "n_applicants_2026": res["n_applicants_2026"],
+            "base_admitted_2026": res["base_admitted_2026"],
+            "base_p2plus_2026": res["base_p2plus_2026"],
+            f"sim_admitted_{yr}": res["sim_admitted_target"],
+            f"sim_p2plus_{yr}": res["sim_p2plus_target"],
+            f"da_total_chg_{yr}_pct": res["da_total_chg_pct"],
+            f"da_p2plus_chg_{yr}_pct": res["da_p2plus_chg_pct"],
+            "da_total_ci95_low": res["da_total_ci95_low"],
+            "da_total_ci95_high": res["da_total_ci95_high"],
+        }
+
+    da_8yr_2035 = _compat_cohort(run_da_simulation_cohort(pool_8yr, cap_8yr, get_scales(11, 2035), n_rep=100, seed=101), 2035)
+    da_6yr_2035 = _compat_cohort(run_da_simulation_cohort(pool_6yr, cap_6yr, get_scales(13, 2035), n_rep=100, seed=102), 2035)
+    da_8yr_2040 = _compat_cohort(run_da_simulation_cohort(pool_8yr, cap_8yr, get_scales(11, 2040), n_rep=100, seed=201), 2040)
+    da_6yr_2040 = _compat_cohort(run_da_simulation_cohort(pool_6yr, cap_6yr, get_scales(13, 2040), n_rep=100, seed=202), 2040)
     print("[DA 8yr age-11 2035]", da_8yr_2035)
     print("[DA 6yr age-13 2035]", da_6yr_2035)
+    print("[DA 8yr age-11 2040]", da_8yr_2040)
+    print("[DA 6yr age-13 2040]", da_6yr_2040)
 
     # 5. Internal portfolio retention table per school (top retaining schools + sector breakdown)
     ret_rows = []
@@ -772,6 +797,46 @@ def main() -> None:
     p_vals = 2.0 * sp_stats.norm.sf(np.abs(z_vals))
     ppml_pseudo_r2 = float(np.corrcoef(y_all, mu)[0, 1] ** 2)
 
+    # Robustness check: Origin-Destination Fixed Effects PPML via alternating IPF + Newton
+    diag_mask = (u_arr != v_arr).astype(np.float64)
+    row_targets = np.array([out_tot[u] for u in exporters], dtype=np.float64)
+    col_targets = np.array([in_tot[v] for v in receivers], dtype=np.float64)
+    fe_b3, fe_b4 = float(beta[3]), float(beta[4])
+    a_u = np.ones(n_u, dtype=np.float64)
+    g_v = np.ones(n_v, dtype=np.float64)
+    ln_d_mat = np.log(dist_mat + 1.0)
+    for _fe_it in range(25):
+        K_fe = np.exp(np.clip(fe_b3 * ln_d_mat + fe_b4 * same_kraj_mat, -25.0, 12.0)) * diag_mask
+        for _ipf in range(25):
+            a_u_new = row_targets / np.maximum(K_fe @ g_v, 1e-12)
+            g_v_new = col_targets / np.maximum(K_fe.T @ a_u_new, 1e-12)
+            if max(float(np.max(np.abs(a_u_new - a_u))), float(np.max(np.abs(g_v_new - g_v)))) < 1e-7:
+                a_u, g_v = a_u_new, g_v_new
+                break
+            a_u, g_v = a_u_new, g_v_new
+        mu_fe_mat = (a_u[:, None] * K_fe) * g_v[None, :]
+        res_fe = y_mat - mu_fe_mat
+        g3 = float(np.sum(res_fe * ln_d_mat))
+        g4 = float(np.sum(res_fe * same_kraj_mat))
+        h33 = float(np.sum(mu_fe_mat * ln_d_mat * ln_d_mat))
+        h34 = float(np.sum(mu_fe_mat * ln_d_mat * same_kraj_mat))
+        h44 = float(np.sum(mu_fe_mat * same_kraj_mat * same_kraj_mat))
+        det = h33 * h44 - h34 * h34
+        if abs(det) < 1e-12:
+            break
+        s3 = (h44 * g3 - h34 * g4) / det
+        s4 = (-h34 * g3 + h33 * g4) / det
+        fe_b3 += s3
+        fe_b4 += s4
+        if max(abs(s3), abs(s4)) < 1e-6:
+            break
+    K_fe = np.exp(np.clip(fe_b3 * ln_d_mat + fe_b4 * same_kraj_mat, -25.0, 12.0)) * diag_mask
+    for _ipf in range(30):
+        a_u = row_targets / np.maximum(K_fe @ g_v, 1e-12)
+        g_v = col_targets / np.maximum(K_fe.T @ a_u, 1e-12)
+    mu_fe_all = ((a_u[:, None] * K_fe) * g_v[None, :]).ravel()[mask]
+    ppml_fe_pseudo_r2 = float(np.corrcoef(y_all, mu_fe_all)[0, 1] ** 2)
+
     X_pos_mat = np.column_stack([
         np.ones(len(df_grav), dtype=np.float64),
         df_grav["ln_out"].values,
@@ -782,6 +847,16 @@ def main() -> None:
     df_grav["expected_w"] = np.exp(X_pos_mat @ beta)
     df_grav["excess_lift"] = df_grav["weight"] / df_grav["expected_w"]
     df_grav["excess_applicants"] = df_grav["weight"] - df_grav["expected_w"]
+
+    def _classify_branch_note(r: Any) -> str:
+        pair_ids = {str(r.src_redizo), str(r.dst_redizo)}
+        if "610450671" in pair_ids:
+            return "Skryté odloučené pracoviště (sídlo Kolín, výuka Brno)"
+        if "651014271" in pair_ids:
+            return "Skryté odloučené pracoviště (sídlo Malé Svatoňovice, výuka Praha 9)"
+        if str(r.src_kraj) != str(r.dst_kraj) and float(r.dist_km) <= 10.0:
+            return "Sousední města přes krajskou hranici (efekt krajové dummy)"
+        return ""
 
     top_lift = (
         df_grav[df_grav["weight"] >= 8]
@@ -804,10 +879,12 @@ def main() -> None:
                 "avg_jpz",
             ]
         ]
+        .copy()
     )
     top_lift["expected_w"] = top_lift["expected_w"].round(2)
     top_lift["excess_lift"] = top_lift["excess_lift"].round(2)
     top_lift["excess_applicants"] = top_lift["excess_applicants"].round(1)
+    top_lift["branch_note"] = [_classify_branch_note(r) for r in top_lift.itertuples(index=False)]
     top_lift.to_csv(TABLES_DIR / "gravitacni_excess_lift_2026.csv", index=False)
 
     # Weighted distance statistics (weighted by applicant count!)
@@ -826,6 +903,10 @@ def main() -> None:
         "n_pairs_full_matrix": int(len(y_all)),
         "zero_flow_share_pct": round(100.0 * float((y_all == 0).sum() / len(y_all)), 2),
         "ppml_pseudo_r2": round(ppml_pseudo_r2, 4),
+        "ppml_pseudo_r2_definition": "squared_pearson_corr_y_mu",
+        "ppml_fe_beta_ln_dist1": round(float(fe_b3), 4),
+        "ppml_fe_beta_same_kraj": round(float(fe_b4), 4),
+        "ppml_fe_pseudo_r2": round(ppml_fe_pseudo_r2, 4),
         "ppml_beta_const": round(float(beta[0]), 4),
         "ppml_beta_ln_out": round(float(beta[1]), 4),
         "ppml_beta_ln_in": round(float(beta[2]), 4),
@@ -1113,6 +1194,8 @@ def main() -> None:
         "csu_three_cohorts_11_13_15": age_summary,
         "da_stresstest_8yr_age11_2035": da_8yr_2035,
         "da_stresstest_6yr_age13_2035": da_6yr_2035,
+        "da_stresstest_8yr_age11_2040": da_8yr_2040,
+        "da_stresstest_6yr_age13_2040": da_6yr_2040,
         "gravity_null_model_2026": grav_summary,
         "top_10_excess_lift_pairs": top_lift.head(10).to_dict(orient="records"),
         "hierarchy_2026": {

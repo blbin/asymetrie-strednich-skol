@@ -126,6 +126,10 @@ export interface SchoolRecord {
   da35: number | null;
   p2_35: number | null;
   kdemo: number | null;
+  n9?: number;
+  da40?: number | null;
+  p2_40?: number | null;
+  kdemo40?: number | null;
   sr: number | null;
   tl: number | null;
   iret: number;
@@ -186,6 +190,17 @@ export interface AdvancedBundle {
       da_total_ci95_high?: number;
     }
   >;
+  da_multi_cohort_2040?: Record<
+    string,
+    {
+      n_applicants_2026: number;
+      base_admitted_2026: number;
+      da_total_chg_2040_pct: number;
+      da_p2plus_chg_2040_pct: number;
+      da_total_ci95_low?: number;
+      da_total_ci95_high?: number;
+    }
+  >;
   da_validation_2026?: {
     obs_total_admitted: number;
     sim_total_admitted: number;
@@ -198,6 +213,22 @@ export interface AdvancedBundle {
     skolobor_pearson_r: number;
     skolobor_mae: number;
     skolobor_median_ae: number;
+    mc_reps?: number;
+    oos_2025_to_2026?: {
+      n_applicants_2025: number;
+      obs_total_2026: number;
+      sim_total_2026: number;
+      total_rel_err_pct: number;
+      school_n: number;
+      school_pearson_r: number;
+      school_mae: number;
+      school_medae: number;
+      skolobor_n: number;
+      skolobor_pearson_r: number;
+      skolobor_mae: number;
+      skolobor_medae: number;
+      mc_reps?: number;
+    };
   };
   gravity_null_model: {
     n_edges: number;
@@ -253,9 +284,13 @@ export interface KrajSummary {
   csu_vek15_2026: number;
   csu_vek15_2030: number;
   csu_vek15_2035: number;
+  csu_vek15_2040?: number;
   csu_zmena_2026_2035_pct: number;
+  csu_zmena_2026_2040_pct?: number;
   da_zmena_prijatych_2035_pct: number;
   da_zmena_p2plus_2035_pct: number;
+  da_zmena_prijatych_2040_pct?: number;
+  da_zmena_p2plus_2040_pct?: number;
 }
 
 export interface ArchetypeSummary {
@@ -267,6 +302,8 @@ export interface ArchetypeSummary {
   da_zmena_2030_pct: number;
   da_zmena_2035_pct: number;
   da_zmena_p2plus_2035_pct: number;
+  da_zmena_2040_pct?: number;
+  da_zmena_p2plus_2040_pct?: number;
 }
 
 export interface FounderSummary {
@@ -282,6 +319,8 @@ export interface FounderSummary {
   da_zmena_2030_pct: number;
   da_zmena_2035_pct: number;
   da_zmena_p2plus_2035_pct: number;
+  da_zmena_2040_pct?: number;
+  da_zmena_p2plus_2040_pct?: number;
 }
 
 export interface RegCurve {

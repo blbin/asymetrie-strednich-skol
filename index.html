@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Konkurenční asymetrie středních škol ČR (2024–2035)</title>
+    <title>Konkurenční asymetrie středních škol ČR (2024–2040)</title>
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
@@ -25,12 +25,23 @@
             <div class="brand-block">
               <h1 class="site-title">Konkurenční asymetrie středních škol v ČR</h1>
               <p class="site-subtitle">
-                Síťová analýza 511 557 uchazečů (CERMAT DiPSy 2024–2026), Neo4j GDS a demografický stres-test ČSÚ do roku 2035
+                Síťová analýza 511 557 uchazečů (CERMAT DiPSy 2024–2026), Neo4j GDS a demografický stres-test ČSÚ do roku 2040
               </p>
             </div>
-            <button type="button" id="btn-share-url" class="share-url-btn" title="Zkopírovat odkaz s aktuálními filtry">
-              Sdílet odkaz
-            </button>
+            <div class="header-actions">
+              <a
+                href="./4IT550_Trejtnar_Konkurencni_asymetrie_SS_CERMAT_CSU_ZS2026.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="share-url-btn pdf-report-btn"
+                title="Otevřít akademickou studii ve formátu PDF"
+              >
+                Studie (PDF)
+              </a>
+              <button type="button" id="btn-share-url" class="share-url-btn" title="Zkopírovat odkaz s aktuálními filtry">
+                Sdílet odkaz
+              </button>
+            </div>
           </div>
           <nav class="primary-nav" role="tablist" aria-label="Sekce aplikace">
             <button class="nav-tab is-active" data-tab="explorer" role="tab" aria-selected="true">
@@ -49,7 +60,7 @@
               Mapa pozic (NSI×JPZ)
             </button>
             <button class="nav-tab" data-tab="stresstest" role="tab" aria-selected="false">
-              Stres-test 2026–2035 &amp; Data
+              Stres-test 2026–2040 &amp; Data
             </button>
             <button class="nav-tab" data-tab="overview" role="tab" aria-selected="false">
               Studie &amp; shrnutí
@@ -385,7 +396,7 @@
 
               <div id="score-summary" class="score-summary-bar mt-sm"></div>
               <p class="section-desc mt-sm">
-                <strong>Min. JPZ přijatých:</strong> Nejnižší skóre JPZ (ČJ + M, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu.
+                <strong>Min. JPZ přijatých:</strong> Nejnižší skóre JPZ (ČJ + MA, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu.
               </p>
               <div class="table-wrap mt-sm">
                 <table class="data-table">
@@ -419,7 +430,7 @@
                           <button
                             type="button"
                             class="tip-btn"
-                            data-tip="Nejnižší skóre JPZ (ČJ + M, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu."
+                            data-tip="Nejnižší skóre JPZ (ČJ + MA, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu."
                             aria-label="Vysvětlení minimálního JPZ přijatých"
                           >?</button>
                         </span>
@@ -432,7 +443,7 @@
                           <button
                             type="button"
                             class="tip-btn"
-                            data-tip="Rozdíl vašeho zadaného součtu JPZ (ČJ + M) oproti průměru přijatých v oboru v 1. kole 2026; kladná hodnota znamená, že máte více bodů než průměrný přijatý uchazeč."
+                            data-tip="Rozdíl vašeho zadaného součtu JPZ (ČJ + MA) oproti průměru přijatých v oboru v 1. kole 2026; kladná hodnota znamená, že máte více bodů než průměrný přijatý uchazeč."
                             aria-label="Vysvětlení vašeho odstupu od průměru"
                           >?</button>
                         </span>
@@ -531,12 +542,12 @@
                   <button
                     type="button"
                     class="tip-btn"
-                    data-tip="Nejnižší skóre JPZ (ČJ + M, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu."
+                    data-tip="Nejnižší skóre JPZ (ČJ + MA, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu."
                     aria-label="Vysvětlení oborového minima JPZ"
                   >?</button>
                 </h3>
                 <p class="section-desc">
-                  Nejnižší skóre JPZ (ČJ + M, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu. Medián minima přednostně sleduje naplněné třídy s kapacitním přetlakem.
+                  Nejnižší skóre JPZ (ČJ + MA, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu. Medián minima přednostně sleduje naplněné třídy s kapacitním přetlakem.
                 </p>
               </div>
               <button type="button" id="btn-export-fields-trends-png" class="btn-export-png">Stáhnout PNG</button>
@@ -551,7 +562,7 @@
             <div class="ft-toolbar mt-sm">
               <div class="segmented" role="group" aria-label="Úroveň oborového přehledu">
                 <button type="button" class="seg-btn active" data-ft-scope="macros">Skupiny oborů (20)</button>
-                <button type="button" class="seg-btn" data-ft-scope="kkovs">Všechny obory KKOV (262)</button>
+                <button type="button" class="seg-btn" data-ft-scope="kkovs">Všechny obory KKOV 2024–2026 (262)</button>
               </div>
               <div class="ft-filters-right">
                 <select id="ft-mat-filter" aria-label="Filtr povinnosti JPZ">
@@ -591,7 +602,7 @@
                       <button
                         type="button"
                         class="tip-btn"
-                        data-tip="Nejnižší skóre JPZ (ČJ + M, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu."
+                        data-tip="Nejnižší skóre JPZ (ČJ + MA, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu."
                         aria-label="Vysvětlení rozpětí minimálního JPZ"
                       >?</button>
                     </th>
@@ -703,7 +714,7 @@
                         <button
                           type="button"
                           class="tip-btn"
-                          data-tip="Vzdušná (Haversinova) vzdálenost mezi obcemi zdrojové a cílové školy v kilometrech."
+                          data-tip="Vzdušná (Haversinova) vzdálenost mezi 5místnými PSČ zdrojové a cílové školy v kilometrech."
                           aria-label="Vysvětlení GPS vzdálenosti"
                         >?</button>
                       </th>
@@ -817,7 +828,7 @@
                 >?</button>
               </div>
               <select id="geo-kkov">
-                <option value="ALL">Všech 253 oborů KKOV</option>
+                <option value="ALL">Všech 253 aktivních oborů KKOV (2026)</option>
               </select>
             </div>
           </div>
@@ -950,7 +961,7 @@
                   >?</button>
                 </div>
                 <select id="map-kkov">
-                  <option value="ALL">Všech 253 oborů KKOV</option>
+                  <option value="ALL">Všech 253 aktivních oborů KKOV (2026)</option>
                 </select>
               </div>
               <div class="control-group control-group--wide">
@@ -989,7 +1000,7 @@
         <section id="view-stresstest" class="view-section" aria-label="Stres-test a otevřená data">
           <div class="section-toolbar">
             <div>
-              <h2 class="section-heading">Nelineární demografický stres-test 2026–2035 (simulace DA × ČSÚ)</h2>
+              <h2 class="section-heading">Nelineární demografický stres-test 2026–2040 (simulace DA × ČSÚ)</h2>
               <p class="section-desc">
                 Posuvníkem vyberte cílový rok projekce a porovnejte lineární pokles kohorty 15letých ČSÚ se skutečným vysycháním přelivu z P2+.
               </p>
@@ -998,9 +1009,9 @@
               <label for="stress-year-slider" class="field-label">
                 Cílový rok simulace: <strong id="stress-year-label" class="mono-accent">2035</strong>
               </label>
-              <input id="stress-year-slider" type="range" min="2026" max="2035" step="1" value="2035" />
+              <input id="stress-year-slider" type="range" min="2026" max="2040" step="1" value="2035" />
               <div class="slider-ticks">
-                <span>2026</span><span>2028</span><span>2030</span><span>2032</span><span>2035</span>
+                <span>2026</span><span>2029</span><span>2032</span><span>2035</span><span>2040</span>
               </div>
             </div>
           </div>
@@ -1025,7 +1036,7 @@
                 </div>
               </div>
               <div id="chart-csu-national" class="chart-medium"></div>
-              <h3 class="block-title mt-lg">Dopad na 5 archetypů škol (2026 → 2035)</h3>
+              <h3 class="block-title mt-lg">Dopad na 5 archetypů škol (2026 → 2035 / 2040)</h3>
               <table class="data-table" id="archetypes-table">
                 <thead>
                   <tr>
@@ -1041,23 +1052,25 @@
                       >?</button>
                     </th>
                     <th class="num">
-                      DA celkem
+                      DA 2035
                       <button
                         type="button"
                         class="tip-btn"
-                        data-tip="Simulovaná procentní změna celkového počtu přijatých v roce 2035 oproti roku 2026 při fixních kapacitách (100 replikací Deferred Acceptance)."
+                        data-tip="Simulovaná procentní změna celkového počtu přijatých v roce 2035 oproti roku 2026 při fixních kapacitách (Deferred Acceptance)."
                         aria-label="Vysvětlení DA celkem"
                       >?</button>
                     </th>
                     <th class="num">
-                      DA přeliv P2+
+                      P2+ 2035
                       <button
                         type="button"
                         class="tip-btn"
-                        data-tip="Simulovaná změna počtu uchazečů přijatých až z 2. a nižší priority (P2+). Při úbytku populace klesá přeliv násobně rychleji než celkové počty."
+                        data-tip="Simulovaná změna počtu uchazečů přijatých až z 2. a nižší priority (P2+) v roce 2035."
                         aria-label="Vysvětlení DA přeliv P2+"
                       >?</button>
                     </th>
+                    <th class="num">DA 2040</th>
+                    <th class="num">P2+ 2040</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -1087,6 +1100,8 @@
                     <th class="num">ČSÚ 2026→40</th>
                     <th class="num">DA celkem 2035</th>
                     <th class="num">DA P2+ 2035</th>
+                    <th class="num">DA celkem 2040</th>
+                    <th class="num">DA P2+ 2040</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -1097,7 +1112,7 @@
           <div class="panel-block mt-lg" id="founders-comparison-block">
             <div class="block-title-row">
               <div>
-                <h3 class="block-title">Srovnání podle zřizovatele (Veřejný / Soukromý / Církevní · 2026 → 2035)</h3>
+                <h3 class="block-title">Srovnání podle zřizovatele (Veřejný / Soukromý / Církevní · 2026 → 2035 / 2040)</h3>
                 <p class="section-desc">
                   Veřejné a církevní školy vykazují v agregátu kladné NSI i vyšší průměrné JPZ, zatímco soukromí zřizovatelé nesou vyšší závislost na uchazečích z 2.+ priorit (P2+ 30,1 %).
                 </p>
@@ -1121,11 +1136,13 @@
                       <button
                         type="button"
                         class="tip-btn"
-                        data-tip="Simulovaná procentní změna počtu přijatých v oboru do roku 2035 oproti roku 2026 podle modelu Deferred Acceptance nad projekcí ČSÚ."
-                        aria-label="Vysvětlení DA stres-testu oboru"
+                        data-tip="Simulovaná procentní změna počtu přijatých u daného zřizovatele do roku 2035 oproti roku 2026 podle modelu Deferred Acceptance nad projekcí ČSÚ."
+                        aria-label="Vysvětlení DA stres-testu zřizovatele"
                       >?</button>
                     </th>
-                      <th class="num">DA P2+ 2035</th>
+                      <th class="num">P2+ 2035</th>
+                      <th class="num">DA 2040</th>
+                      <th class="num">P2+ 2040</th>
                     </tr>
                   </thead>
                   <tbody></tbody>
@@ -1137,10 +1154,14 @@
           <div class="panel-block mt-lg" id="whatif-card">
             <div class="block-title-row">
               <div>
-                <h3 class="block-title">Interaktivní What-if simulátor pro ředitele školy (2035)</h3>
+                <h3 class="block-title">Interaktivní What-if simulátor pro ředitele školy (<span id="whatif-year-title">2035</span>)</h3>
                 <p class="section-desc">
-                  Otestujte dopad úpravy otevřené kapacity a posílení konverze 1. priorit (P1) na naplněnost školy a semafor I&amp;W v roce 2035.
+                  Otestujte dopad úpravy otevřené kapacity a posílení konverze 1. priorit (P1) na naplněnost školy a semafor I&amp;W. U smíšených víceletých gymnázií se 8leté (věk 11) a 6leté (věk 13) proudy projektují vlastní věkovou křivkou.
                 </p>
+              </div>
+              <div class="traj-mode-toggle" role="group" aria-label="Cílový rok What-if simulace">
+                <button type="button" class="traj-mode-btn is-active" data-whatif-year="2035" aria-pressed="true">Rok 2035</button>
+                <button type="button" class="traj-mode-btn" data-whatif-year="2040" aria-pressed="false">Rok 2040</button>
               </div>
             </div>
             <div class="whatif-controls mt-sm">
@@ -1164,6 +1185,29 @@
               </div>
             </div>
             <div id="whatif-results" class="ft-summary-strip mt-sm"></div>
+          </div>
+
+          <div class="panel-block mt-lg" id="iw-export-card">
+            <div class="block-title-row">
+              <div>
+                <h3 class="block-title">Krajský registr signálů včasného varování (I&amp;W export CSV)</h3>
+                <p class="section-desc">
+                  Exportuje kompletní diagnostiku všech tří prahových signálů I&amp;W (strukturální expozice 2035/2040, meziroční trend JPZ přelivu 2024→2026 a HHI koncentrace zdrojů) pro zřizovatele a vedení škol.
+                </p>
+              </div>
+            </div>
+            <div class="iw-export-row mt-sm">
+              <div class="control-group">
+                <label for="iw-export-region" class="field-label">Rozsah exportu (kraj)</label>
+                <select id="iw-export-region">
+                  <option value="ALL">Celá ČR (všechny školy)</option>
+                </select>
+              </div>
+              <button type="button" id="btn-export-iw-csv" class="btn-primary">
+                Exportovat I&amp;W registr (CSV)
+              </button>
+              <span id="iw-export-summary" class="meta-mono"></span>
+            </div>
           </div>
 
           <div class="panel-block mt-lg">
@@ -1199,7 +1243,7 @@
               </a>
               <a class="download-row" href="./exports/dw_zrizovatele_asymetrie_2026_2035.csv" download>
                 <span class="dl-name">dw_zrizovatele_asymetrie_2026_2035.csv</span>
-                <span class="dl-desc">Asymetrie veřejných, soukromých a církevních škol (2026–2035)</span>
+                <span class="dl-desc">Asymetrie veřejných, soukromých a církevních škol (2026–2040)</span>
                 <span class="dl-badge">CSV</span>
               </a>
               <a class="download-row" href="./exports/dw_csu_demografie_cr_2024_2040.csv" download>
@@ -1237,7 +1281,7 @@
             <div>
               <h2 class="section-heading">Průvodce aplikací, legenda a slovník pojmů</h2>
               <p class="section-desc">
-                Přehled barev, ukazatelů, zkratek a datových limitů nad 511 557 záznamy CERMAT DiPSy (2024–2026), 1 361 školami, 5 734 školobory a projekcí ČSÚ do roku 2035.
+                Přehled barev, ukazatelů, zkratek a datových limitů nad 511 557 záznamy CERMAT DiPSy (2024–2026), 1 361 školami, 5 734 školobory a projekcí ČSÚ do let 2035/2040.
               </p>
             </div>
             <div class="guide-nav-pills" aria-label="Rychlá navigace v průvodci">
@@ -1263,14 +1307,14 @@
               <div class="guide-card">
                 <div class="guide-card-title">Průzkumník školy</div>
                 <p class="guide-card-body">
-                  Ego-síť libovolné z 1 361 škol ČR podle názvu, města, REDIZO i kódu oboru KKOV s přepínáním vrstvy V1–V3, ročníku 2024–2026 / souhrnu, 1./2. kola i konkrétního oboru školy. Obsahuje trajektorii 2024 → 2026 i individuální demografickou křivku školy do roku 2035.
+                  Ego-síť libovolné z 1 361 škol ČR podle názvu, města, REDIZO i kódu oboru KKOV s přepínáním vrstvy V1–V3, ročníku 2024–2026 / souhrnu, 1./2. kola i konkrétního oboru školy. Obsahuje trajektorii 2024 → 2026 i individuální demografickou křivku školy do let 2035/2040.
                 </p>
                 <button type="button" class="guide-jump-btn" data-goto-tab="explorer">Otevřít záložku →</button>
               </div>
               <div class="guide-card">
                 <div class="guide-card-title">Porovnávač &amp; JPZ</div>
                 <p class="guide-card-body">
-                  Souběžné popisné porovnání 2–3 škol (ukazatele poptávky, vzájemné toky V1–V3, Jaccardův překryv sousedů, obory a křivky 2026–2035) a orientátor podle bodů ČJ + MA bez vytváření hodnotících žebříčků škol.
+                  Souběžné popisné porovnání 2–3 škol (ukazatele poptávky, vzájemné toky V1–V3, Jaccardův překryv sousedů, obory a křivky 2026–2040) a orientátor podle bodů ČJ + MA bez vytváření hodnotících žebříčků škol.
                 </p>
                 <button type="button" class="guide-jump-btn" data-goto-tab="compare">Otevřít záložku →</button>
               </div>
@@ -1296,9 +1340,9 @@
                 <button type="button" class="guide-jump-btn" data-goto-tab="map">Otevřít záložku →</button>
               </div>
               <div class="guide-card">
-                <div class="guide-card-title">Stres-test 2026–2035 &amp; Data</div>
+                <div class="guide-card-title">Stres-test 2026–2040 &amp; Data</div>
                 <p class="guide-card-body">
-                  Simulace algoritmu odloženého přijetí (DA) nad projekcemi ČSÚ po rocích 2026–2035 zvlášť pro věky 11, 13 a 15 let včetně 95% bootstrap intervalů spolehlivosti. Obsahuje také 10 otevřených exportů GEXF a CSV pro Gephi Lite, Datawrapper či Flourish.
+                  Simulace algoritmu odloženého přijetí (DA) nad projekcemi ČSÚ po rocích 2026–2040 zvlášť pro věky 11, 13 a 15 let včetně 95% bootstrap intervalů spolehlivosti a out-of-sample validace 2025→2026. Obsahuje také 11 otevřených exportů (1 GEXF a 10 CSV) pro Gephi Lite, Datawrapper či Flourish.
                 </p>
                 <button type="button" class="guide-jump-btn" data-goto-tab="stresstest">Otevřít záložku →</button>
               </div>
@@ -1308,28 +1352,28 @@
           <div class="panel-block mt-lg" id="guide-layers">
             <h3 class="block-title">2. Tři vrstvy multiplexní sítě a barevná legenda grafů</h3>
             <p class="section-desc">
-              Systém DiPSy umožňuje podat přihlášku na více škol v pořadí priorit (P1 až P5). Každá vrstva zachycuje jiný typ vztahu mezi školou <em>A</em> a školou <em>B</em> (pro 1. kolo školní ego-sítě platí práh níže; při filtru oboru KKOV, ve 2. kole a v <em>Mapě ČR</em> je práh <code>w ≥ 1</code>):
+              Systém DiPSy umožňuje podat přihlášku na více škol v pořadí priorit (P1 až P5). Každá vrstva zachycuje jiný typ vztahu mezi školou <em>A</em> a školou <em>B</em> (1. kolo ego-sítě: V2 ≥ 2, V1 ≥ 5, V3 ≥ 4; 2. kolo ego-sítě: V2 ≥ 1, V1 ≥ 3, V3 ≥ 2; filtr oboru KKOV: V2 ≥ 1, V1 ≥ 2, V3 ≥ 3; <em>Mapa ČR</em>: <code>w ≥ 1</code>):
             </p>
             <div class="guide-cards-3 mt-sm">
               <div class="guide-card">
                 <div class="guide-card-title">Vrstva 2: Realizovaný kapacitní přeliv (výchozí)</div>
-                <div class="guide-card-meta">Směr A → B · 1. kolo ego-sítě w ≥ 2 (jinak w ≥ 1)</div>
+                <div class="guide-card-meta">Směr A → B · 1. kolo ego-sítě w ≥ 2 (2. kolo / ČR w ≥ 1)</div>
                 <p class="guide-card-body">
                   Uchazeč měl školu <em>A</em> na vyšší prioritě, byl na ní odmítnut výhradně pro nedostatek kapacity a byl skutečně přijat níže na škole <em>B</em>. Jde o tvrdá data o přesunu poptávky.
                 </p>
               </div>
               <div class="guide-card">
                 <div class="guide-card-title">Vrstva 1: Deklarované preference</div>
-                <div class="guide-card-meta">Směr A → B · 1. kolo ego-sítě w ≥ 5 (jinak w ≥ 1)</div>
+                <div class="guide-card-meta">Směr A → B · 1. kolo ego-sítě w ≥ 5 (2. kolo w ≥ 3, KKOV w ≥ 2, ČR w ≥ 1)</div>
                 <p class="guide-card-body">
                   Uchazeč si v přihlášce dal školu <em>A</em> výše než školu <em>B</em> bez ohledu na to, jak přijímací řízení dopadlo. Mapuje vnímanou konkurenční množinu v očích rodičů a žáků.
                 </p>
               </div>
               <div class="guide-card">
                 <div class="guide-card-title">Vrstva 3: Konkurenční vysávání</div>
-                <div class="guide-card-meta">Směr B → A · 1. kolo ego-sítě w ≥ 4 (jinak w ≥ 1)</div>
+                <div class="guide-card-meta">Směr A → B · 1. kolo ego-sítě w ≥ 4 (2. kolo w ≥ 2, KKOV w ≥ 3, ČR w ≥ 1)</div>
                 <p class="guide-card-body">
-                  Uchazeč by se na školu <em>B</em> dostal, ale byl přijat na preferovanější školu <em>A</em>, takže na <em>B</em> nenastoupil. Opačný pohled na přetahování žáků směrem vzhůru.
+                  Uchazeč byl přijat na výše prioritní školu <em>A</em> a tím automaticky uvolnil místo (vysál zájem) na své nižší prioritě <em>B</em>, kam by jinak bodově dosáhl. Ukazuje odtok z preferované školy <em>A</em> na vytěsněnou školu <em>B</em>.
                 </p>
               </div>
             </div>
@@ -1352,7 +1396,7 @@
                 <div class="guide-card-title"><span class="arch-swatch" style="background:#0F4C5C"></span>Gravitační tahoun (278 škol)</div>
                 <div class="guide-card-meta">NSI ≥ +0,25</div>
                 <p class="guide-card-body">
-                  Vysoce poptávané školy, které přetlakem odmítnutých uchazečů sytí ostatní školy. Demograficky nejodolnější (DA 2035: <strong>−1,21 %</strong>). Příklady: Gymnázium Jana Keplera, Smíchovská SPŠ.
+                  Vysoce poptávané školy, které přetlakem odmítnutých uchazečů sytí ostatní školy. Demograficky nejodolnější (DA 2035: <strong>−1,23 %</strong>, 2040: −11,56 %). Příklady: Gymnázium Jana Keplera, Smíchovská SPŠ.
                 </p>
               </div>
               <div class="guide-card">
@@ -1380,7 +1424,7 @@
                 <div class="guide-card-title"><span class="arch-swatch" style="background:#C85A32"></span>Záchranná síť (368 škol)</div>
                 <div class="guide-card-meta">NSI ≤ −0,25 · příchozí JPZ &lt; 44,73 b.</div>
                 <p class="guide-card-body">
-                  Školy silně závislé na žácích nepřijatých výše s nižším bodovým výsledkem JPZ (průměr 34,6 b.). Při poklesu kohort čelí nejhlubšímu propadu (DA 2035: <strong>−7,39 %</strong>).
+                  Školy silně závislé na žácích nepřijatých výše s nižším bodovým výsledkem JPZ (průměr 34,6 b.). Při poklesu kohort čelí nejhlubšímu propadu (DA 2035: <strong>−7,56 %</strong>, 2040: −35,19 %).
                 </p>
               </div>
             </div>
@@ -1499,7 +1543,7 @@
                   <tr data-glossary-row>
                     <td class="glossary-term">Min. JPZ přijatých</td>
                     <td>Minimální bodové skóre posledního přijatého</td>
-                    <td>Nejnižší skóre JPZ (ČJ + M, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu. U oborů bez povinné JPZ se zobrazuje pomlčka (—); žáci s prominutým ČJ (neúplný test) do součtu ČJ+M nevstupují.</td>
+                    <td>Nejnižší skóre JPZ (ČJ + MA, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu. U oborů bez povinné JPZ se zobrazuje pomlčka (—); žáci s prominutým ČJ (neúplný test) do součtu ČJ+MA nevstupují.</td>
                   </tr>
                   <tr data-glossary-row>
                     <td class="glossary-term">P1</td>
@@ -1728,7 +1772,7 @@
               <div class="guide-card">
                 <div class="guide-card-title">Práh zobrazení hran a top sousedé</div>
                 <p class="guide-card-body">
-                  Ego-síť školy v 1. kole filtruje nejmenší vazby (<code>V2 ≥ 2</code>, <code>V1 ≥ 5</code>, <code>V3 ≥ 4</code>) a pro přehlednost vykresluje nejvýše 14 nejsilnějších příchozích a 14 odchozích sousedů (úplný seznam je v tabulkách pravého panelu). Při filtru konkrétního oboru KKOV, ve 2. kole a v <em>Mapě ČR</em> platí práh <code>w ≥ 1</code>.
+                  Ego-síť školy v 1. kole filtruje nejmenší vazby (<code>V2 ≥ 2</code>, <code>V1 ≥ 5</code>, <code>V3 ≥ 4</code>; ve 2. kole <code>V2 ≥ 1</code>, <code>V1 ≥ 3</code>, <code>V3 ≥ 2</code>) a pro přehlednost vykresluje nejvýše 14 nejsilnějších příchozích a 14 odchozích sousedů (úplný seznam je v tabulkách pravého panelu). Při filtru konkrétního oboru KKOV platí prahy <code>V2 ≥ 1</code>, <code>V1 ≥ 2</code>, <code>V3 ≥ 3</code>; v <em>Mapě ČR</em> pak jednotný práh <code>w ≥ 1</code>.
                 </p>
               </div>
               <div class="guide-card">
@@ -1751,7 +1795,7 @@
       <footer class="site-footer">
         <div class="footer-inner">
           <span>Autor analýzy a vizualizací: <a class="footer-link" href="https://patriktrejtnar.cz/">Patrik Trejtnar</a> · <a class="footer-link" href="mailto:email@patriktrejtnar.cz">email@patriktrejtnar.cz</a></span>
-          <span>Zdroje: Otevřená data CERMAT (2017–2026), ČSÚ DataStat &amp; 130052-24, Neo4j GDS 2026.10.2 · <a class="footer-link" href="./report_ci_cermat_csu.pdf" target="_blank" rel="noopener noreferrer">Stáhnout report (PDF)</a> · <a class="footer-link" href="https://github.com/blbin/asymetrie-strednich-skol" target="_blank" rel="noopener noreferrer">GitHub</a></span>
+          <span>Zdroje: Otevřená data CERMAT (2017–2026), ČSÚ DataStat &amp; 130052-24, Neo4j GDS 2026.10.2 · <a class="footer-link" href="./4IT550_Trejtnar_Konkurencni_asymetrie_SS_CERMAT_CSU_ZS2026.pdf" target="_blank" rel="noopener noreferrer">Stáhnout report (PDF)</a> · <a class="footer-link" href="https://github.com/blbin/asymetrie-strednich-skol" target="_blank" rel="noopener noreferrer">GitHub</a></span>
         </div>
       </footer>
     </div>

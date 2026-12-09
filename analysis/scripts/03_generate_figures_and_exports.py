@@ -192,8 +192,8 @@ def save_fig_dual(
 
 def make_fig3_1_kkov_bilance(df_kkov: pd.DataFrame) -> None:
     """Fig 3.1: Net cross-sector realized spillover balance (top exporters & importers)."""
-    fig, ax = plt.subplots(figsize=(PRINT_W, 4.05))
-    fig.subplots_adjust(left=0.315, right=0.975, top=0.955, bottom=0.145)
+    fig, ax = plt.subplots(figsize=(PRINT_W, 3.15))
+    fig.subplots_adjust(left=0.315, right=0.975, top=0.955, bottom=0.155)
 
     sub_all = df_kkov[df_kkov["obor_skupina"] != "Nástavbové studium (L/5)"].copy()
     exporters = sub_all[sub_all["cista_bilance_meziobor"] < 0].nsmallest(7, "cista_bilance_meziobor")
@@ -252,8 +252,8 @@ def make_fig3_1_kkov_bilance(df_kkov: pd.DataFrame) -> None:
 
 def make_fig3_2_kkov_toky(df_top_flows: pd.DataFrame) -> None:
     """Fig 3.2: Top 10 cross-sector directed flows colored by avg JPZ score."""
-    fig, ax = plt.subplots(figsize=(PRINT_W, 4.25))
-    fig.subplots_adjust(left=0.32, right=0.975, top=0.955, bottom=0.265)
+    fig, ax = plt.subplots(figsize=(PRINT_W, 3.85))
+    fig.subplots_adjust(left=0.32, right=0.975, top=0.955, bottom=0.315)
 
     top10 = df_top_flows.head(10).iloc[::-1].copy()
     short_map = {
@@ -297,7 +297,7 @@ def make_fig3_2_kkov_toky(df_top_flows: pd.DataFrame) -> None:
 
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
-    cax = fig.add_axes([0.32, 0.095, 0.64, 0.032])
+    cax = fig.add_axes([0.32, 0.140, 0.64, 0.030])
     cbar = fig.colorbar(sm, cax=cax, orientation="horizontal")
     cbar.set_label("Průměrný bodový výsledek JPZ (ČJ + MA, 0–100 b.)", fontsize=8.0)
     cbar.ax.tick_params(labelsize=7.8)
@@ -316,10 +316,10 @@ def make_fig3_3_zrizovatele(df_founder: pd.DataFrame, summary: dict[str, Any]) -
     fig, (ax_l, ax_r) = plt.subplots(
         1,
         2,
-        figsize=(PRINT_W, 3.95),
+        figsize=(PRINT_W, 3.05),
         gridspec_kw={"width_ratios": [1.0, 1.32], "wspace": 0.28},
     )
-    fig.subplots_adjust(left=0.095, right=0.985, top=0.895, bottom=0.255)
+    fig.subplots_adjust(left=0.095, right=0.985, top=0.895, bottom=0.275)
 
     x = np.arange(len(df_founder))
     xlabels = [
@@ -423,8 +423,8 @@ def make_fig3_3_zrizovatele(df_founder: pd.DataFrame, summary: dict[str, Any]) -
 
 def make_fig3_4_kraje_bilance(df_kraje: pd.DataFrame) -> None:
     """Fig 3.4: All 14 Czech regions net inter-regional spillover balance (2026 R1)."""
-    fig, ax = plt.subplots(figsize=(PRINT_W, 4.25))
-    fig.subplots_adjust(left=0.265, right=0.975, top=0.955, bottom=0.135)
+    fig, ax = plt.subplots(figsize=(PRINT_W, 3.20))
+    fig.subplots_adjust(left=0.265, right=0.975, top=0.955, bottom=0.145)
 
     sub = df_kraje.sort_values("l2_cista_bilance", ascending=True).copy()
     y = np.arange(len(sub))
@@ -434,6 +434,7 @@ def make_fig3_4_kraje_bilance(df_kraje: pd.DataFrame) -> None:
     ax.set_yticks(y)
     ax.set_yticklabels(sub["kraj_nazev"], fontsize=8.4)
     ax.set_xlabel("Čistá mezikrajská bilance přelivu (import − export, osoby)")
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: fmt_cz(x, 0)))
     ax.grid(axis="x", linestyle="--", alpha=0.8)
     ax.set_axisbelow(True)
     ax.spines["top"].set_visible(False)
@@ -459,7 +460,7 @@ def make_fig3_4_kraje_bilance(df_kraje: pd.DataFrame) -> None:
 
 def make_fig3_5_kraje_koridory(df_corridors: pd.DataFrame) -> None:
     """Fig 3.5: Top 10 inter-regional corridors colored by JPZ quality."""
-    fig, ax = plt.subplots(figsize=(PRINT_W, 3.60))
+    fig, ax = plt.subplots(figsize=(PRINT_W, 3.15))
     fig.subplots_adjust(left=0.31, right=0.975, top=0.95, bottom=0.160)
 
     topc = df_corridors.head(10).iloc[::-1].copy()
@@ -516,8 +517,8 @@ def make_fig3_5_kraje_koridory(df_corridors: pd.DataFrame) -> None:
 def make_fig3_6_quadrants(df_schools: pd.DataFrame, med_jpz: float) -> int:
     """Fig 3.6: Quadrant scatter of Czech schools (NSI vs Incoming JPZ). Returns plotted n."""
     sub = df_schools[(df_schools["real_in"] + df_schools["real_out"] >= 5) & (df_schools["real_in_jpz"].notna())].copy()
-    fig, ax = plt.subplots(figsize=(PRINT_W, 4.85))
-    fig.subplots_adjust(left=0.115, right=0.975, top=0.955, bottom=0.205)
+    fig, ax = plt.subplots(figsize=(PRINT_W, 4.05))
+    fig.subplots_adjust(left=0.115, right=0.975, top=0.955, bottom=0.275)
 
     ax.axvspan(0.25, 1.08, ymin=0, ymax=1, color="#0F4C5C", alpha=0.04)
     ax.axvspan(-1.08, -0.25, ymin=(med_jpz - 5) / 95, ymax=1, color="#2B7A78", alpha=0.06)
@@ -593,7 +594,7 @@ def make_fig3_6_quadrants(df_schools: pd.DataFrame, med_jpz: float) -> int:
     ax.grid(True, linestyle="--", alpha=0.7)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.145), ncol=2, fontsize=7.8, markerscale=0.75, frameon=True)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.140), ncol=2, fontsize=7.8, markerscale=0.75, frameon=True)
 
     save_fig_dual(
         fig,
@@ -606,41 +607,50 @@ def make_fig3_6_quadrants(df_schools: pd.DataFrame, med_jpz: float) -> int:
 
 
 def make_fig3_7_demografie(df_hist: pd.DataFrame, df_nat_proj: pd.DataFrame, df_age3: pd.DataFrame) -> None:
-    """Fig 3.7: Single-axis Historical JPZ 2017-2023 + CSU 15-yr (3 variants) + CSU 11-yr early cliff."""
-    fig, ax1 = plt.subplots(figsize=(PRINT_W, 4.10))
-    fig.subplots_adjust(left=0.115, right=0.975, top=0.945, bottom=0.265)
+    """Fig 3.7: Single-axis Historical JPZ 2017-2023 + CSU 15-yr (OBY02PROJ1A & 130052-24) + CSU 11-yr early cliff."""
+    fig, ax1 = plt.subplots(figsize=(PRINT_W, 3.25))
+    fig.subplots_adjust(left=0.115, right=0.975, top=0.945, bottom=0.285)
 
     h4 = df_hist[df_hist["obor_skupina"] == "4LETÉ OBORY"].sort_values("rok")
 
     piv = df_nat_proj.pivot(index="rok", columns="varianta", values="pocet") / 1000.0
     yrs = piv.index.values
     ax1.bar(h4["rok"], h4["prihlaseni_cj"] / 1000.0, width=0.58, color=PALETTE["amber"], alpha=0.58, label="CERMAT JPZ 4l. 2017–2023 (tis.)", zorder=2)
-    ax1.fill_between(yrs, piv["Nízká varianta"], piv["Vysoká varianta"], color=PALETTE["teal"], alpha=0.14, label="ČSÚ 15letí (nízká–vysoká varianta)", zorder=2)
-    ax1.plot(yrs, piv["Střední varianta"], color=PALETTE["teal"], linewidth=2.2, label="ČSÚ 15letí – střední varianta (tis.)", zorder=4)
+    ax1.fill_between(yrs, piv["Nízká varianta"], piv["Vysoká varianta"], color=PALETTE["teal"], alpha=0.14, label="ČSÚ 15letí OBY02PROJ1A (nízká–vysoká)", zorder=2)
+    ax1.plot(yrs, piv["Střední varianta"], color=PALETTE["teal"], linewidth=2.1, label="ČSÚ 15letí – OBY02PROJ1A střední (tis.)", zorder=4)
+
+    age15 = df_age3[df_age3["vek"] == 15].groupby("rok", as_index=False)["pocet"].sum().sort_values("rok")
+    age15 = age15[age15["rok"].between(2024, 2040)]
+    ax1.plot(age15["rok"], age15["pocet"] / 1000.0, color="#1D4ED8", linestyle=":", linewidth=2.0, label="ČSÚ 15letí (krajský součet 130052-24)", zorder=4)
 
     age11 = df_age3[df_age3["vek"] == 11].groupby("rok", as_index=False)["pocet"].sum().sort_values("rok")
     age11 = age11[age11["rok"].between(2024, 2040)]
     ax1.plot(age11["rok"], age11["pocet"] / 1000.0, color=PALETTE["crimson"], linestyle="--", linewidth=1.9, label="ČSÚ 11letí (8letá gymnázia, 130052-24)", zorder=4)
 
-    ax1.scatter([2026, 2035, 2040], [piv.loc[2026, "Střední varianta"], piv.loc[2035, "Střední varianta"], piv.loc[2040, "Střední varianta"]], color=PALETTE["teal"], s=28, zorder=5)
+    v15_40_nat = float(piv.loc[2040, "Střední varianta"])
+    v15_40_reg = float(age15[age15["rok"] == 2040]["pocet"].iloc[0]) / 1000.0
     v11_35 = float(age11[age11["rok"] == 2035]["pocet"].iloc[0]) / 1000.0
-    ax1.scatter([2035], [v11_35], color=PALETTE["crimson"], s=32, zorder=5)
+    ax1.scatter([2026, 2035, 2040], [piv.loc[2026, "Střední varianta"], piv.loc[2035, "Střední varianta"], v15_40_nat], color=PALETTE["teal"], s=26, zorder=5)
+    ax1.scatter([2040], [v15_40_reg], color="#1D4ED8", s=28, zorder=5)
+    ax1.scatter([2035], [v11_35], color=PALETTE["crimson"], s=30, zorder=5)
 
-    ax1.annotate("15letí 2026:\n123,0 tis.", xy=(2026, piv.loc[2026, "Střední varianta"]), xytext=(10, 7), textcoords="offset points", fontsize=7.5, fontweight="bold", color=PALETTE["teal"])
-    ax1.annotate("15letí 2035:\n115,2 tis. (−6,4 %)", xy=(2035, piv.loc[2035, "Střední varianta"]), xytext=(-38, 12), textcoords="offset points", fontsize=7.5, color=PALETTE["teal"], arrowprops=dict(arrowstyle="-", color=PALETTE["teal"], lw=0.7))
-    ax1.annotate("11letí 2035:\n92,7 tis. (−20,3 %)", xy=(2035, v11_35), xytext=(-68, -28), textcoords="offset points", fontsize=7.5, fontweight="bold", color=PALETTE["crimson"], bbox=dict(boxstyle="round,pad=0.14", fc="#FFFFFF", ec="none", alpha=0.9), arrowprops=dict(arrowstyle="-", color=PALETTE["crimson"], lw=0.7), zorder=6)
+    ax1.annotate("15letí 2026:\n123,0 tis.", xy=(2026, piv.loc[2026, "Střední varianta"]), xytext=(8, 6), textcoords="offset points", fontsize=7.2, fontweight="bold", color=PALETTE["teal"])
+    ax1.annotate("15letí 2035:\n115,2 tis. (−6,4 %)", xy=(2035, piv.loc[2035, "Střední varianta"]), xytext=(-12, 16), textcoords="offset points", ha="right", fontsize=7.2, color=PALETTE["teal"], bbox=dict(boxstyle="round,pad=0.12", fc="#FFFFFF", ec="none", alpha=0.92), arrowprops=dict(arrowstyle="-", color=PALETTE["teal"], lw=0.7), zorder=6)
+    ax1.annotate("2040 OBY:\n94,6 tis. (−23,1 %)", xy=(2040, v15_40_nat), xytext=(2040.2, 124.5), textcoords="data", ha="right", fontsize=7.0, color=PALETTE["teal"], bbox=dict(boxstyle="round,pad=0.14", fc="#FFFFFF", ec="none", alpha=0.94), arrowprops=dict(arrowstyle="-", color=PALETTE["teal"], lw=0.7), zorder=6)
+    ax1.annotate("2040 (130052-24):\n85,2 tis. (−30,9 %)", xy=(2040, v15_40_reg), xytext=(-4, -26), textcoords="offset points", ha="right", fontsize=7.0, fontweight="bold", color="#1D4ED8", bbox=dict(boxstyle="round,pad=0.12", fc="#FFFFFF", ec="none", alpha=0.92), arrowprops=dict(arrowstyle="-", color="#1D4ED8", lw=0.7), zorder=6)
+    ax1.annotate("11letí 2035:\n92,7 tis. (−20,3 %)", xy=(2035, v11_35), xytext=(-26, -24), textcoords="offset points", ha="right", fontsize=7.2, fontweight="bold", color=PALETTE["crimson"], bbox=dict(boxstyle="round,pad=0.14", fc="#FFFFFF", ec="none", alpha=0.92), arrowprops=dict(arrowstyle="-", color=PALETTE["crimson"], lw=0.7), zorder=6)
 
     ax1.axvspan(2023.6, 2026.4, color=PALETTE["terracotta"], alpha=0.09, zorder=1)
-    ax1.text(2025.0, 138.0, "DiPSy\n2024–26", ha="center", va="top", fontsize=7.4, color=PALETTE["terracotta"], fontweight="bold")
+    ax1.text(2025.0, 138.0, "DiPSy\n2024–26", ha="center", va="top", fontsize=7.2, color=PALETTE["terracotta"], fontweight="bold")
 
-    ax1.set_xlim(2016.2, 2041.0)
+    ax1.set_xlim(2016.2, 2041.2)
     ax1.set_ylim(55, 142)
     ax1.set_xlabel("Rok")
     ax1.set_ylabel("Počet osob / uchazečů (tis.)", color=PALETTE["ink"])
     ax1.grid(axis="y", linestyle="--", alpha=0.7)
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
-    ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.175), ncol=2, fontsize=7.2, framealpha=0.95)
+    ax1.legend(loc="upper center", bbox_to_anchor=(0.49, -0.185), ncol=2, fontsize=6.9, framealpha=0.95)
 
     save_fig_dual(
         fig,
@@ -653,8 +663,8 @@ def make_fig3_7_demografie(df_hist: pd.DataFrame, df_nat_proj: pd.DataFrame, df_
 
 def make_fig3_8_strestest_kraje(df_kraje: pd.DataFrame) -> None:
     """Fig 3.8: Nonlinear spillover drying across all 14 Czech regions (2026 -> 2035)."""
-    fig, ax = plt.subplots(figsize=(PRINT_W, 4.60))
-    fig.subplots_adjust(left=0.27, right=0.975, top=0.955, bottom=0.125)
+    fig, ax = plt.subplots(figsize=(PRINT_W, 3.65))
+    fig.subplots_adjust(left=0.27, right=0.975, top=0.835, bottom=0.135)
 
     sub = df_kraje.sort_values("da_zmena_p2plus_2035_pct", ascending=True).copy()
     y = np.arange(len(sub))
@@ -671,7 +681,7 @@ def make_fig3_8_strestest_kraje(df_kraje: pd.DataFrame) -> None:
     ax.set_axisbelow(True)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.legend(loc="upper left", fontsize=7.6, framealpha=0.95)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.42, 1.16), ncol=2, fontsize=7.4, frameon=True, framealpha=0.95)
 
     for i, r in enumerate(sub.itertuples()):
         ax.text(r.da_zmena_p2plus_2035_pct - 0.8, i + h, f"{fmt_cz(r.da_zmena_p2plus_2035_pct, 1)}\u00a0%", va="center", ha="right", fontsize=7.7, color=PALETTE["crimson"], fontweight="bold")
@@ -687,7 +697,7 @@ def make_fig3_8_strestest_kraje(df_kraje: pd.DataFrame) -> None:
 
 def make_fig3_9_strestest_archetypy(df_arch: pd.DataFrame) -> None:
     """Fig 3.9: Nonlinear 2026 -> 2035 impact across 5 school archetypes."""
-    fig, ax = plt.subplots(figsize=(PRINT_W, 3.60))
+    fig, ax = plt.subplots(figsize=(PRINT_W, 3.15))
     fig.subplots_adjust(left=0.31, right=0.975, top=0.925, bottom=0.235)
 
     a_sub = df_arch.sort_values("da_zmena_2035_pct", ascending=True).copy()
@@ -720,7 +730,7 @@ def make_fig3_9_strestest_archetypy(df_arch: pd.DataFrame) -> None:
     save_fig_dual(
         fig,
         "fig3_9_strestest_archetypy_2035",
-        web_title="Záchranné sítě ztratí do roku 2035 třikrát víc žáků než tahouni",
+        web_title="Záchranné sítě ztratí do roku 2035 šestkrát víc žáků než tahouni",
         web_subtitle="Nelineární dopad demografického poklesu na pět archetypů škol (DA simulace, fixní kapacity 2026)",
         web_source="Zdroj: Vlastní 100× Monte Carlo DA simulace nad daty CERMAT (2026) a ČSÚ (Projekce krajů 130052-24).",
     )
@@ -831,8 +841,8 @@ def build_webapp_bundle(
     summary: dict[str, Any],
 ) -> None:
     """Build compact Single-Source-of-Truth app_data.json (< 4.5 MB, strict RFC-8259)."""
-    sim_piv = df_sim[df_sim["rok"].isin([2026, 2028, 2030, 2032, 2035])].pivot(index="redizo", columns="rok", values="pct_vs_2026")
-    sim_p2_piv = df_sim[df_sim["rok"].isin([2026, 2030, 2035])].pivot(index="redizo", columns="rok", values="sim_p2plus")
+    sim_piv = df_sim[df_sim["rok"].isin([2026, 2028, 2030, 2032, 2035, 2037, 2040])].pivot(index="redizo", columns="rok", values="pct_vs_2026")
+    sim_p2_piv = df_sim[df_sim["rok"].isin([2026, 2030, 2035, 2040])].pivot(index="redizo", columns="rok", values="sim_p2plus")
 
     sim_path = TABLES_DIR / "gds_node_similarity_2026.csv"
     sim_neighbors: dict[str, list[list[Any]]] = {}
@@ -847,8 +857,18 @@ def build_webapp_bundle(
     df_so_clean["redizo"] = df_so_clean["redizo"].astype(str)
     df_so_clean = df_so_clean[df_so_clean["redizo"].isin(valid_school_ids)]
 
+    # Load per-:Skolobor 2035 DA stress-test lookup if available
+    da_sb_2035_map: dict[tuple[str, str], float] = {}
+    sb_st_path = STAGING_DIR / "staging_da_stresstest_skolobor_2026_2035.parquet"
+    if sb_st_path.exists():
+        df_sim_sb = pd.read_parquet(sb_st_path)
+        df_sim_sb_35 = df_sim_sb[df_sim_sb["rok"] == 2035]
+        for sr in df_sim_sb_35.itertuples(index=False):
+            da_sb_2035_map[(str(sr.redizo), str(sr.kkov).strip())] = round(float(sr.pct_vs_2026), 1)
+
     def _aggregate_fields(
         df_so_sub: pd.DataFrame,
+        include_da35: bool = False,
     ) -> tuple[
         dict[str, list[list[Any]]],
         dict[str, tuple[int, int, float]],
@@ -943,22 +963,32 @@ def build_webapp_bundle(
             else:
                 ma_avg = None
             jpz_min: float | None = round(float(min(g["jpz_min_vals"])), 1) if g["jpz_min_vals"] else None
-            out_fields.setdefault(rid, []).append(
-                [
-                    kkov,
-                    forma,
-                    g["delka"],
-                    g["kap"],
-                    g["prij"],
-                    jpz_avg,
-                    cj_avg,
-                    ma_avg,
-                    jpz_min,
-                    g["prihl"],
-                    g["p1"],
-                    g["neprij_kap"],
-                ]
-            )
+            row_list: list[Any] = [
+                kkov,
+                forma,
+                g["delka"],
+                g["kap"],
+                g["prij"],
+                jpz_avg,
+                cj_avg,
+                ma_avg,
+                jpz_min,
+                g["prihl"],
+                g["p1"],
+                g["neprij_kap"],
+            ]
+            if include_da35:
+                k_up = kkov.strip().upper()
+                is_multi = (
+                    k_up.startswith("79-41-K/8")
+                    or k_up.startswith("79-43-K/8")
+                    or k_up.startswith("79-41-K/6")
+                    or k_up.startswith("79-42-K/6")
+                    or k_up.startswith("79-43-K/6")
+                )
+                da35_f = None if is_multi else da_sb_2035_map.get((rid, kkov.strip()))
+                row_list.append(da35_f)
+            out_fields.setdefault(rid, []).append(row_list)
             out_meta[kkov] = (g["nazev"], g["macro"])
             out_kkov_schools.setdefault(kkov, set()).add(rid)
 
@@ -976,7 +1006,7 @@ def build_webapp_bundle(
         return out_fields, out_totals, out_meta, out_kkov_schools
 
     school_fields, _, kkov_meta, kkov_schools = _aggregate_fields(
-        df_so_clean[df_so_clean["rok"] == 2026]
+        df_so_clean[df_so_clean["rok"] == 2026], include_da35=True
     )
     fields_24, totals_24, meta_24, _ = _aggregate_fields(df_so_clean[df_so_clean["rok"] == 2024])
     fields_25, totals_25, meta_25, _ = _aggregate_fields(df_so_clean[df_so_clean["rok"] == 2025])
@@ -1137,15 +1167,19 @@ def build_webapp_bundle(
         valid_ids.add(rid)
         curve = {}
         if rid in sim_piv.index:
-            for yv in (2026, 2028, 2030, 2032, 2035):
+            for yv in (2026, 2028, 2030, 2032, 2035, 2037, 2040):
                 v = sim_piv.loc[rid, yv] if yv in sim_piv.columns else np.nan
                 curve[str(yv)] = round(float(v), 1) if pd.notna(v) else 0.0
         p2_drop_35 = None
+        p2_drop_40 = None
         if rid in sim_p2_piv.index:
             v26 = sim_p2_piv.loc[rid, 2026] if 2026 in sim_p2_piv.columns else 0
             v35 = sim_p2_piv.loc[rid, 2035] if 2035 in sim_p2_piv.columns else 0
+            v40 = sim_p2_piv.loc[rid, 2040] if 2040 in sim_p2_piv.columns else 0
             if pd.notna(v26) and v26 > 0 and pd.notna(v35):
                 p2_drop_35 = round((float(v35) / float(v26) - 1.0) * 100.0, 1)
+            if pd.notna(v26) and v26 > 0 and pd.notna(v40):
+                p2_drop_40 = round((float(v40) / float(v26) - 1.0) * 100.0, 1)
 
         sr_val = getattr(r, "springrank_l2_2026", np.nan)
         tl_val = getattr(r, "trophic_level_2026", np.nan)
@@ -1187,8 +1221,12 @@ def build_webapp_bundle(
                 "comm": int(r.leiden_comm_2026) if pd.notna(r.leiden_comm_2026) else -1,
                 "da30": round(float(r.da_zmena_2030_pct), 1) if pd.notna(r.da_zmena_2030_pct) else None,
                 "da35": round(float(r.da_zmena_2035_pct), 1) if pd.notna(r.da_zmena_2035_pct) else None,
+                "da40": round(float(r.da_zmena_2040_pct), 1) if hasattr(r, "da_zmena_2040_pct") and pd.notna(r.da_zmena_2040_pct) else None,
                 "p2_35": p2_drop_35,
+                "p2_40": p2_drop_40,
+                "n9": int(round(float(r.da_prijati_2026_sim))) if hasattr(r, "da_prijati_2026_sim") and pd.notna(r.da_prijati_2026_sim) else 0,
                 "kdemo": round(float(r.kraj_demo_2035_pct), 1) if pd.notna(r.kraj_demo_2035_pct) else None,
+                "kdemo40": round(float(r.kraj_demo_2040_pct), 1) if hasattr(r, "kraj_demo_2040_pct") and pd.notna(r.kraj_demo_2040_pct) else None,
                 "sr": round(float(sr_val), 3) if pd.notna(sr_val) else None,
                 "tl": round(float(tl_val), 2) if pd.notna(tl_val) else None,
                 "iret": round(float(iret_val), 1) if pd.notna(iret_val) else 0.0,
@@ -1380,7 +1418,7 @@ def build_webapp_bundle(
                     arch_idx = 1 if (jpz_raw is not None and med_jpz_val is not None and jpz_raw >= med_jpz_val) else 4
                 else:
                     arch_idx = 2
-                out[rid] = [kap_v, prij_v, dep_v, nsi_v, jpz_in, ro_ri, arch_idx, cj_in, ma_in]
+                out[rid] = [kap_v, prij_v, dep_v, nsi_v, jpz_in, ro_ri, arch_idx, cj_in, ma_in, ri]
         return out, (round(med_jpz_val, 2) if med_jpz_val is not None else None)
 
     v2_raw = df_se[df_se["vrstva"] == "PRELIV_REALIZOVANY"]
@@ -1427,8 +1465,8 @@ def build_webapp_bundle(
     reg_curves = {}
     reg_da = df_sim.groupby(["kraj_kod", "rok"], as_index=False).agg(prijati=("sim_prijati", "sum"), p2plus=("sim_p2plus", "sum"))
     for kk in sorted(df_kraje["kraj_kod"].unique()):
-        c_sub = df_reg_15[(df_reg_15["kraj_kod"] == kk) & (df_reg_15["rok"].between(2026, 2035))].sort_values("rok")
-        d_sub = reg_da[(reg_da["kraj_kod"] == kk) & (reg_da["rok"].between(2026, 2035))].sort_values("rok")
+        c_sub = df_reg_15[(df_reg_15["kraj_kod"] == kk) & (df_reg_15["rok"].between(2026, 2040))].sort_values("rok")
+        d_sub = reg_da[(reg_da["kraj_kod"] == kk) & (reg_da["rok"].between(2026, 2040))].sort_values("rok")
         b_tot = float(d_sub[d_sub["rok"] == 2026]["prijati"].iloc[0]) if not d_sub.empty else 1.0
         b_p2 = float(d_sub[d_sub["rok"] == 2026]["p2plus"].iloc[0]) if not d_sub.empty else 1.0
         reg_curves[kk] = {
@@ -1531,10 +1569,29 @@ def build_webapp_bundle(
                 kraj_flows_yr[yk] = kraj_flows_ext[rk][yk]
                 kkov_flows_yr[yk] = kkov_flows_ext[rk][yk]
 
+    sim_26_tot = float(df_sim[df_sim["rok"] == 2026]["sim_prijati"].sum())
+    sim_35_tot = float(df_sim[df_sim["rok"] == 2035]["sim_prijati"].sum())
+    sim_40_tot = float(df_sim[df_sim["rok"] == 2040]["sim_prijati"].sum())
+    sim_26_p2 = float(df_sim[df_sim["rok"] == 2026]["sim_p2plus"].sum())
+    sim_35_p2 = float(df_sim[df_sim["rok"] == 2035]["sim_p2plus"].sum())
+    sim_40_p2 = float(df_sim[df_sim["rok"] == 2040]["sim_p2plus"].sum())
+    da_9yr_2035 = {
+        "base_admitted_2026": round(sim_26_tot, 1),
+        "sim_admitted_2035": round(sim_35_tot, 1),
+        "da_total_chg_2035_pct": round((sim_35_tot / max(sim_26_tot, 1.0) - 1.0) * 100.0, 2),
+        "da_p2plus_chg_2035_pct": round((sim_35_p2 / max(sim_26_p2, 1.0) - 1.0) * 100.0, 2),
+    }
+    da_9yr_2040 = {
+        "base_admitted_2026": round(sim_26_tot, 1),
+        "sim_admitted_2040": round(sim_40_tot, 1),
+        "da_total_chg_2040_pct": round((sim_40_tot / max(sim_26_tot, 1.0) - 1.0) * 100.0, 2),
+        "da_p2plus_chg_2040_pct": round((sim_40_p2 / max(sim_26_p2, 1.0) - 1.0) * 100.0, 2),
+    }
+
     adv = summary.get("advanced_extensions", {})
     bundle = {
         "meta": {
-            "generated_at": "2026-12-06",
+            "generated_at": "2026-12-09",
             "total_applicants_2024_2026": sum(v["applicants"] for v in summary["round_stats"].values()),
             "schools_count": len(schools_list),
             "median_real_in_jpz": summary["median_real_in_jpz_threshold"],
@@ -1551,7 +1608,14 @@ def build_webapp_bundle(
             "da_multi_cohort_2035": {
                 "8lete_age11": adv.get("da_stresstest_8yr_age11_2035", {}),
                 "6lete_age13": adv.get("da_stresstest_6yr_age13_2035", {}),
+                "9lete_age15": da_9yr_2035,
             },
+            "da_multi_cohort_2040": {
+                "8lete_age11": adv.get("da_stresstest_8yr_age11_2040", {}),
+                "6lete_age13": adv.get("da_stresstest_6yr_age13_2040", {}),
+                "9lete_age15": da_9yr_2040,
+            },
+            "da_validation_2026": summary.get("da_validation_2026", {}),
             "gravity_null_model": adv.get("gravity_null_model_2026", {}),
             "top_15_excess_lift": df_grav.head(15).to_dict(orient="records"),
             "hierarchy": {

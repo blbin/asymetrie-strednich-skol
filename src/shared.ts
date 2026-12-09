@@ -116,7 +116,7 @@ export function jpzBreakdownHtml(
 }
 
 export const JPZ_MIN_TOOLTIP =
-  "Nejnižší skóre JPZ (ČJ + M, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu.";
+  "Nejnižší skóre JPZ (ČJ + MA, 0–100 b.) mezi přijatými v 1. kole bez školní části; u škol se školní částí (váha až 40 %, sportovní gymnázia 60 %) jde jen o orientační hodnotu.";
 
 export function isValidMetric(val: number | null | undefined): val is number {
   return val !== null && val !== undefined && !Number.isNaN(val);

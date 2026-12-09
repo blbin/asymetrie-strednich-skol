@@ -161,7 +161,7 @@ function parseRoundKey(raw: string | null, fallback: RoundKey): RoundKey {
 function parseStressYear(raw: string | null, fallback: number): number {
   if (!raw || !/^\d{4}$/.test(raw)) return fallback;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 2026 || n > 2035) return fallback;
+  if (!Number.isInteger(n) || n < 2026 || n > 2040) return fallback;
   return n;
 }
 

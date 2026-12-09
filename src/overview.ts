@@ -99,7 +99,7 @@ export function renderOverviewView(
       : appData.archetypes.length > 0 && totalAdmitted > 0
         ? appData.archetypes.reduce((acc, a) => acc + a.prijati_2026_sim * a.da_zmena_2035_pct, 0) /
           totalAdmitted
-        : -5.66;
+        : -4.92;
 
   const totalP2Founders = foundersList.reduce(
     (acc, f) => acc + f.prijati_2026 * (f.podil_p2plus_2026_pct / 100),
@@ -124,7 +124,7 @@ export function renderOverviewView(
               a.prijati_2026_sim * (a.prum_zavislost_p2plus_pct / 100) * a.da_zmena_p2plus_2035_pct,
             0
           ) / totalP2Arch
-        : -24.0;
+        : -20.04;
 
   const publicP2 =
     foundersList.find((f) => f.zrizovatel_skupina === "Veřejný")?.podil_p2plus_2026_pct ?? 22.75;
@@ -134,6 +134,9 @@ export function renderOverviewView(
   const csu15Pct = appData.advanced?.csu_cohorts_11_13_15?.["15"]?.chg_2026_2035_pct ?? -6.36;
   const da9P2 = appData.advanced?.da_multi_cohort_2035?.["9lete_age15"]?.da_p2plus_chg_2035_pct;
   const daP2Final = typeof da9P2 === "number" ? da9P2 : daP2Pct;
+  const da9Tot40 = appData.advanced?.da_multi_cohort_2040?.["9lete_age15"]?.da_total_chg_2040_pct ?? -26.72;
+  const da9P240 = appData.advanced?.da_multi_cohort_2040?.["9lete_age15"]?.da_p2plus_chg_2040_pct ?? -75.89;
+  const oosR = appData.advanced?.da_validation_2026?.oos_2025_to_2026?.school_pearson_r ?? 0.984;
   const archDa = (name: string): number | null =>
     appData.archetypes.find((a) => a.archetyp === name)?.da_zmena_2035_pct ?? null;
   const archLeaderDa = archDa("Gravitační tahoun");
@@ -169,17 +172,17 @@ export function renderOverviewView(
   root.innerHTML = `
     <section class="ov-hero">
       <div class="ov-hero-copy">
-        <span class="ov-eyebrow">Výzkumný přehled · Síťová analýza středního školství ČR (2024–2035)</span>
+        <span class="ov-eyebrow">Výzkumný přehled · Síťová analýza středního školství ČR (2024–2040)</span>
         <h2>Asymetrie přelivů středních škol: kdo přetahuje poptávku a koho zasáhne demografický zlom</h2>
         <p>
           Interaktivní analýza ${fmtNum(appData.meta.schools_count, 0)} středních škol v ČR na datech
-          CERMAT DiPSy (2024–2026) a populační projekce ČSÚ (2026–2035). Sleduje trojvrstvý graf přelivu
+          CERMAT DiPSy (2024–2026) a populační projekce ČSÚ (2026–2040; out-of-sample validace DA 2025→2026 r = ${fmtNum(oosR, 3)}). Sleduje trojvrstvý graf přelivu
           uchazečů: preferenční spád (V1), realizovaný přeliv neúspěšných (V2) a konkurenční vysávání z nižších priorit (V3).
         </p>
         <div class="ov-hero-cta">
           <button type="button" class="btn-primary" id="ov-go-explorer">Otevřít Průzkumník školy</button>
           <button type="button" class="btn-secondary" id="ov-go-compare">Porovnávač &amp; JPZ</button>
-          <a class="btn-secondary" href="./report_ci_cermat_csu.pdf" target="_blank" rel="noopener noreferrer">Stáhnout report (PDF)</a>
+          <a class="btn-secondary" href="./4IT550_Trejtnar_Konkurencni_asymetrie_SS_CERMAT_CSU_ZS2026.pdf" target="_blank" rel="noopener noreferrer">Stáhnout report (PDF)</a>
           <a class="btn-secondary" href="https://github.com/blbin/asymetrie-strednich-skol" target="_blank" rel="noopener noreferrer">Kód &amp; repozitář (GitHub)</a>
         </div>
       </div>
@@ -200,9 +203,9 @@ export function renderOverviewView(
           <span class="ov-kpi-sub">Modularita Q = ${fmtNum(modularity, 3)} · hlavní graf ${fmtNum(wccLargest, 0)} škol</span>
         </div>
         <div class="ov-kpi">
-          <span class="ov-kpi-label">Eroze P2+ přelivu (2035)</span>
-          <strong class="ov-kpi-val text-coral">${fmtSigned(daP2Final, 1, " %")}</strong>
-          <span class="ov-kpi-sub">ČSÚ 15letí ${fmtSigned(csu15Pct, 1, " %")} · DA celkem ${fmtSigned(da35Pct, 1, " %")}</span>
+          <span class="ov-kpi-label">Eroze P2+ přelivu (2035 / 2040)</span>
+          <strong class="ov-kpi-val text-coral">${fmtSigned(daP2Final, 1, " %")} / ${fmtSigned(da9P240, 1, " %")}</strong>
+          <span class="ov-kpi-sub">ČSÚ 15letí ${fmtSigned(csu15Pct, 1, " %")} · DA celkem ${fmtSigned(da35Pct, 1, " %")} (${fmtSigned(da9Tot40, 1, " %")} v 2040)</span>
         </div>
       </div>
     </section>
@@ -220,8 +223,8 @@ export function renderOverviewView(
         </button>
         <button type="button" class="ov-finding-card" data-ov-tab="stresstest">
           <span class="ov-num">02</span>
-          <strong>Nelineární propad náhradní poptávky P2+ (${fmtSigned(daP2Final, 1, " %")})</strong>
-          <p>Ačkoliv 15letá kohorta do roku 2035 klesne o ${fmtNum(Math.abs(csu15Pct), 1, " %")}, nejžádanější školy si naplní 1. prioritu — přeliv z 2.+ priorit proto vysychá třikrát až pětkrát rychleji.</p>
+          <strong>Nelineární propad náhradní poptávky P2+ (${fmtSigned(daP2Final, 1, " %")} → ${fmtSigned(da9P240, 1, " %")})</strong>
+          <p>Ačkoliv 15letá kohorta do roku 2035 klesne o ${fmtNum(Math.abs(csu15Pct), 1, " %")}, nejžádanější školy si naplní 1. prioritu — přeliv z 2.+ priorit vysychá čtyřikrát rychleji a v roce 2040 klesá celkově o ${fmtSigned(da9Tot40, 1, " %")}.</p>
         </button>
         <button type="button" class="ov-finding-card" data-ov-tab="geomap">
           <span class="ov-num">03</span>

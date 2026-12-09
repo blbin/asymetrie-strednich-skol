@@ -10,7 +10,7 @@
 2. **KIQ-2:** Jaká je celorepubliková topologie třívrstvé sítě přelivu uchazečů (deklarovaná hierarchie, realizovaný kapacitní přeliv včetně interní retence `:Skolobor`, konkurenční vysávání) a jak se liší objemová, gravitační a kvalitativní (JPZ) asymetrie mezi školami, obory KKOV a zřizovateli?
 3. **KIQ-3:** Jaké skutečné konkurenční klastry, směrovou hierarchii (SpringRank, trofická koherence $1 - F_0$, HITS) a mezikrajské koridory odhalí Neo4j GDS a síťová analýza napříč všemi 14 kraji ČR a jak stabilní jsou v letech 2024–2026?
 4. **KIQ-4:** Jakou nelineární strukturální zranitelnost jednotlivých typů škol, tří věkových kohort (11, 13 a 15 let), oborů a krajů odhalí propojení síťové závislosti na přelivu s krajskou demografickou projekcí ČSÚ (2026–2035/2040)?
-5. **KIQ-5:** Jaké konkrétní indikátory včasného varování (I&W), etické prahy ($n \ge 30$) a strategická rozhodnutí ve čtyřfázovém CI cyklu (doplněném o akční podporu a I&W) z modelu plynou pro vedení středních škol, krajské zřizovatele a MŠMT?
+5. **KIQ-5:** Jaké konkrétní indikátory včasného varování (I&W), etické prahy ($n \ge 30$) a strategická rozhodnutí v šestifázovém CI cyklu (včetně I&W a akční podpory) z modelu plynou pro vedení středních škol, krajské zřizovatele a MŠMT?
 
 ## PRISMA přehled identifikace a screeningu zdrojů
 

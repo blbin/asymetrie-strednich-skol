@@ -1,4 +1,4 @@
-"""Build the publication-ready Czech Word document (`docs/report_ci_cermat_csu.docx`)
+"""Build the publication-ready Czech Word document (`docs/4IT550_Trejtnar_Konkurencni_asymetrie_SS_CERMAT_CSU_ZS2026.docx`)
 directly from the official VSE FIS LS26 thesis/report template
 (`../Word BP a DP_verze_od_LS26.docx`), preserving ALL template styles, 5 sections,
 Arabic main-body pagination, Roman Appendix pagination (I, II...), dynamic TOC,
@@ -27,7 +27,7 @@ from docx.shared import Cm, Pt, RGBColor
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_PATH = ROOT.parent / "Word BP a DP_verze_od_LS26.docx"
 MD_PATH = ROOT / "docs" / "report_ci_cermat_csu.md"
-OUT_DOCX = ROOT / "docs" / "report_ci_cermat_csu.docx"
+OUT_DOCX = ROOT / "docs" / "4IT550_Trejtnar_Konkurencni_asymetrie_SS_CERMAT_CSU_ZS2026.docx"
 FIG_DIR = ROOT / "exports" / "figures"
 TABLES_DIR = ROOT / "exports" / "tables"
 SUMMARY_PATH = ROOT / "exports" / "summary_metrics.json"
@@ -171,16 +171,35 @@ def _emit_styled_math_text(
         )
 
 
+def _emit_omml_hat_mu_uv(p_el: Any, sz_half_pt: int = 20) -> None:
+    """Emit native inline OMML math for hat(mu)_{uv} so Cambria Math renders circumflex cleanly."""
+    mu_acc = f"<m:acc><m:accPr><m:chr m:val=\"&#x0302;\"/></m:accPr><m:e>{mr('μ', sz_half_pt=sz_half_pt)}</m:e></m:acc>"
+    omath = parse_xml(
+        f'<m:oMath {nsdecls("m", "w")}>{msub(mu_acc, mr("uv", sz_half_pt=sz_half_pt))}</m:oMath>'
+    )
+    p_el.append(omath)
+
+
 def _emit_math_runs(p_el: Any, expr: str, base_bold: bool = False, size_pt: float | None = None) -> None:
     """Render inline LaTeX-like tokens cleanly using Unicode + native Word sub/superscript runs."""
-    s = expr.strip()
+    raw = expr.strip()
+    if r"\hat{\mu}_{uv}" in raw:
+        parts = raw.split(r"\hat{\mu}_{uv}")
+        sz_hp = int(round((size_pt or 10.0) * 2))
+        for idx, chunk in enumerate(parts):
+            if chunk:
+                _emit_math_runs(p_el, chunk, base_bold=base_bold, size_pt=size_pt)
+            if idx < len(parts) - 1:
+                _emit_omml_hat_mu_uv(p_el, sz_half_pt=sz_hp)
+        return
+
+    s = re.sub(r"\\(?:text|mathrm)\{([^}]+)\}", r"\1", raw)
     repl = [
-        (r"\text{NSI}", "NSI"),
-        (r"\text{out}", "out"),
-        (r"\text{in}", "in"),
-        (r"\text{kraj}", "kraj"),
         (r"\mathbb{E}", "E"),
         (r"\hat{w}", "ŵ"),
+        (r"\hat{\mu}", "μ̂"),
+        (r"\mu", "μ"),
+        (r"\Delta", "Δ"),
         (r"\neq", "≠"),
         (r"\times", "×"),
         (r"\ge", "≥"),
@@ -192,6 +211,8 @@ def _emit_math_runs(p_el: Any, expr: str, base_bold: bool = False, size_pt: floa
         (r"\ln", "ln"),
         (r"{,}", ","),
         (r"\,", "\u00a0"),
+        (r"\ ", "\u00a0"),
+        (r"\%", "%"),
     ]
     for k, v in repl:
         s = s.replace(k, v)
@@ -222,6 +243,88 @@ def _emit_math_runs(p_el: Any, expr: str, base_bold: bool = False, size_pt: floa
         _emit_styled_math_text(p_el, tail, bold=base_bold, size_pt=size_pt)
 
 
+_BOOKMARK_COUNTER = 100
+
+
+def _next_bookmark_id() -> str:
+    global _BOOKMARK_COUNTER
+    _BOOKMARK_COUNTER += 1
+    return str(_BOOKMARK_COUNTER)
+
+
+def append_bookmark_runs(p_el: Any, bookmark_name: str, runs: list[Any]) -> None:
+    bm_id = _next_bookmark_id()
+    bm_start = OxmlElement("w:bookmarkStart")
+    bm_start.set(qn("w:id"), bm_id)
+    bm_start.set(qn("w:name"), bookmark_name)
+    p_el.append(bm_start)
+    for r in runs:
+        p_el.append(r)
+    bm_end = OxmlElement("w:bookmarkEnd")
+    bm_end.set(qn("w:id"), bm_id)
+    p_el.append(bm_end)
+
+
+REF_BOOKMARKS = {
+    "Tabulka 1.1": "ref_tab_1_1",
+    "Výpis 2.1": "ref_vypis_2_1",
+    "Obrázek 3.1": "ref_obr_3_1",
+    "Obrázek 3.2": "ref_obr_3_2",
+    "Obrázek 3.3": "ref_obr_3_3",
+    "Obrázek 3.4": "ref_obr_3_4",
+    "Obrázek 3.5": "ref_obr_3_5",
+    "Obrázek 3.6": "ref_obr_3_6",
+    "Obrázek 3.7": "ref_obr_3_7",
+    "Obrázek 3.8": "ref_obr_3_8",
+    "Obrázek 3.9": "ref_obr_3_9",
+    "Tabulka 3.1": "ref_tab_3_1",
+    "Tabulka B.1": "ref_tab_B_1",
+    "Tabulka B.2": "ref_tab_B_2",
+    "Tabulka B.3": "ref_tab_B_3",
+    "Tabulka B.4": "ref_tab_B_4",
+    "Tabulka B.5": "ref_tab_B_5",
+    "Obrázek B.1": "ref_obr_B_1",
+}
+REF_PATTERN = re.compile(
+    r"\b(Tabulka\s+(?:1\.1|3\.1|B\.[1-5])|Obrázek\s+(?:3\.[1-9]|B\.1)|Výpis\s+2\.1)\b"
+)
+
+
+def _emit_plain_with_refs(
+    p_el: Any,
+    chunk: str,
+    *,
+    bold: bool = False,
+    italic: bool = False,
+    size_pt: float | None = None,
+    color_hex: str | None = None,
+    enable_refs: bool = True,
+) -> None:
+    if not enable_refs or not REF_PATTERN.search(chunk):
+        add_run_xml(
+            p_el, chunk, bold=bold, italic=italic, size_pt=size_pt, color_hex=color_hex
+        )
+        return
+    pos = 0
+    for m in REF_PATTERN.finditer(chunk):
+        if m.start() > pos:
+            add_run_xml(
+                p_el, chunk[pos : m.start()], bold=bold, italic=italic, size_pt=size_pt, color_hex=color_hex
+            )
+        label = re.sub(r"\s+", " ", m.group(1))
+        bm = REF_BOOKMARKS.get(label)
+        if bm:
+            for r in make_fld_run("ref", f" REF {bm} \\h \\* CHARFORMAT ", label, bold=bold, italic=italic, size_pt=size_pt):
+                p_el.append(r)
+        else:
+            add_run_xml(p_el, m.group(1), bold=bold, italic=italic, size_pt=size_pt, color_hex=color_hex)
+        pos = m.end()
+    if pos < len(chunk):
+        add_run_xml(
+            p_el, chunk[pos:], bold=bold, italic=italic, size_pt=size_pt, color_hex=color_hex
+        )
+
+
 def append_rich_inline(
     p_el: Any,
     text: str,
@@ -230,29 +333,31 @@ def append_rich_inline(
     base_italic: bool = False,
     size_pt: float | None = None,
     color_hex: str | None = None,
+    enable_refs: bool = True,
 ) -> None:
-    """Recursively render **bold**, *italic*, `code`, and $math$ without leaking raw markup."""
+    """Recursively render **bold**, *italic*, `code`, $math$, and dynamic REF fields without leaking raw markup."""
     # Match bold (**...**), italic (*...*), inline code (`...`), or inline math ($...$)
     pat = re.compile(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\$[^$]+\$)")
     pos = 0
     for m in pat.finditer(text):
         if m.start() > pos:
-            add_run_xml(
+            _emit_plain_with_refs(
                 p_el,
                 text[pos : m.start()],
                 bold=base_bold,
                 italic=base_italic,
                 size_pt=size_pt,
                 color_hex=color_hex,
+                enable_refs=enable_refs,
             )
         tok = m.group(0)
         if tok.startswith("**") and tok.endswith("**"):
             append_rich_inline(
-                p_el, tok[2:-2], base_bold=True, base_italic=base_italic, size_pt=size_pt, color_hex=color_hex
+                p_el, tok[2:-2], base_bold=True, base_italic=base_italic, size_pt=size_pt, color_hex=color_hex, enable_refs=enable_refs
             )
         elif tok.startswith("*") and tok.endswith("*"):
             append_rich_inline(
-                p_el, tok[1:-1], base_bold=base_bold, base_italic=True, size_pt=size_pt, color_hex=color_hex
+                p_el, tok[1:-1], base_bold=base_bold, base_italic=True, size_pt=size_pt, color_hex=color_hex, enable_refs=enable_refs
             )
         elif tok.startswith("`") and tok.endswith("`"):
             add_run_xml(
@@ -268,17 +373,25 @@ def append_rich_inline(
             _emit_math_runs(p_el, tok[1:-1], base_bold=base_bold, size_pt=size_pt)
         pos = m.end()
     if pos < len(text):
-        add_run_xml(
+        _emit_plain_with_refs(
             p_el,
             text[pos:],
             bold=base_bold,
             italic=base_italic,
             size_pt=size_pt,
             color_hex=color_hex,
+            enable_refs=enable_refs,
         )
 
 
-def make_fld_run(fld_type: str, instr: str | None = None, cached: str | None = None, bold: bool = True) -> list[Any]:
+def make_fld_run(
+    fld_type: str,
+    instr: str | None = None,
+    cached: str | None = None,
+    bold: bool = True,
+    italic: bool = False,
+    size_pt: float | None = None,
+) -> list[Any]:
     """Create native Word complex field runs (begin -> instrText -> separate -> cached -> end)."""
     runs = []
     def _mk_rpr():
@@ -286,7 +399,18 @@ def make_fld_run(fld_type: str, instr: str | None = None, cached: str | None = N
         if bold:
             rPr.append(OxmlElement("w:b"))
             rPr.append(OxmlElement("w:bCs"))
-        rPr.append(OxmlElement("w:noProof"))
+        if italic:
+            rPr.append(OxmlElement("w:i"))
+            rPr.append(OxmlElement("w:iCs"))
+        if size_pt is not None:
+            sz = OxmlElement("w:sz")
+            sz.set(qn("w:val"), str(int(round(size_pt * 2))))
+            szCs = OxmlElement("w:szCs")
+            szCs.set(qn("w:val"), str(int(round(size_pt * 2))))
+            rPr.append(sz)
+            rPr.append(szCs)
+        if fld_type != "ref":
+            rPr.append(OxmlElement("w:noProof"))
         return rPr
 
     r_beg = OxmlElement("w:r")
@@ -327,13 +451,24 @@ def make_fld_run(fld_type: str, instr: str | None = None, cached: str | None = N
     return runs
 
 
-def make_template_caption_pair(label: str, seq_name: str, chap_cached: str, num_cached: str, title: str) -> tuple[Any, Any]:
+def make_template_caption_pair(
+    label: str,
+    seq_name: str,
+    chap_cached: str,
+    num_cached: str,
+    title: str,
+    *,
+    bookmark_name: str | None = None,
+    page_break_before: bool = False,
+) -> tuple[Any, Any]:
     r"""Create the exact 2-line VSE FIS template caption pair (style 'Titulek'):
     Line 1 (bold):   Obrázek {STYLEREF 1 \s}.{SEQ Obr. \* ARABIC \s 1}
     Line 2 (italic): Title text (both keepNext so caption never orphans from object).
     """
     p1 = make_p("Titulek")
     pPr1 = p1.find(qn("w:pPr"))
+    if page_break_before:
+        pPr1.append(OxmlElement("w:pageBreakBefore"))
     pPr1.append(OxmlElement("w:keepNext"))
     sp1 = OxmlElement("w:spacing")
     sp1.set(qn("w:before"), "160")
@@ -343,12 +478,47 @@ def make_template_caption_pair(label: str, seq_name: str, chap_cached: str, num_
     jc1.set(qn("w:val"), "left")
     pPr1.append(jc1)
 
-    add_run_xml(p1, f"{label} ", bold=True)
-    for r in make_fld_run("styleref", " STYLEREF 1 \\s ", chap_cached, bold=True):
-        p1.append(r)
-    add_run_xml(p1, ".", bold=True)
-    for r in make_fld_run("seq", f" SEQ {seq_name} \\* ARABIC \\s 1 ", num_cached, bold=True):
-        p1.append(r)
+    bm_runs: list[Any] = []
+    r_lbl = OxmlElement("w:r")
+    rPr_lbl = OxmlElement("w:rPr")
+    rPr_lbl.append(OxmlElement("w:b"))
+    rPr_lbl.append(OxmlElement("w:bCs"))
+    r_lbl.append(rPr_lbl)
+    t_lbl = OxmlElement("w:t")
+    t_lbl.set(f"{{{XML_NS}}}space", "preserve")
+    t_lbl.text = f"{label} "
+    r_lbl.append(t_lbl)
+    bm_runs.append(r_lbl)
+
+    if "." in chap_cached and chap_cached.startswith("B"):
+        # Explicit Appendix letter label (since Nadpis2plohy is not Heading 1)
+        r_b = OxmlElement("w:r")
+        rPr_b = OxmlElement("w:rPr")
+        rPr_b.append(OxmlElement("w:b"))
+        rPr_b.append(OxmlElement("w:bCs"))
+        r_b.append(rPr_b)
+        t_b = OxmlElement("w:t")
+        t_b.text = f"B.{num_cached}"
+        r_b.append(t_b)
+        bm_runs.append(r_b)
+    else:
+        bm_runs.extend(make_fld_run("styleref", " STYLEREF 1 \\s ", chap_cached, bold=True))
+        r_dot = OxmlElement("w:r")
+        rPr_dot = OxmlElement("w:rPr")
+        rPr_dot.append(OxmlElement("w:b"))
+        rPr_dot.append(OxmlElement("w:bCs"))
+        r_dot.append(rPr_dot)
+        t_dot = OxmlElement("w:t")
+        t_dot.text = "."
+        r_dot.append(t_dot)
+        bm_runs.append(r_dot)
+        bm_runs.extend(make_fld_run("seq", f" SEQ {seq_name} \\* ARABIC \\s 1 ", num_cached, bold=True))
+
+    if bookmark_name:
+        append_bookmark_runs(p1, bookmark_name, bm_runs)
+    else:
+        for r in bm_runs:
+            p1.append(r)
 
     p2 = make_p("Titulek")
     pPr2 = p2.find(qn("w:pPr"))
@@ -357,7 +527,7 @@ def make_template_caption_pair(label: str, seq_name: str, chap_cached: str, num_
     sp2.set(qn("w:before"), "0")
     sp2.set(qn("w:after"), "100")
     pPr2.append(sp2)
-    append_rich_inline(p2, title, base_italic=True)
+    append_rich_inline(p2, title, base_italic=True, enable_refs=False)
     return p1, p2
 
 
@@ -656,7 +826,7 @@ def update_cover_page(cover_sdt: Any) -> None:
         ("PRÁCE", "INDIVIDUÁLNÍ SEMESTRÁLNÍ PRÁCE", None),
         ("Studijní program:", "Předmět: 4IT550 – Competitive Intelligence (ZS 2026/2027)", None),
         ("Specializace:", "Forma výstupu: Otevřená data a statistiky (Report o informačním zdroji)", None),
-        ("Autor:", "Autor: Patrik Trejtnar (trep01@vse.cz, TEAM9)", None),
+        ("Autor:", "Autor: Patrik Trejtnar (trep01@vse.cz)", None),
         ("Praha,", "Praha, prosinec 2026", None),
     ]
     to_remove = []
@@ -797,6 +967,64 @@ def main() -> None:
         body.remove(children[idx])
     set_simple_text_preserve_style(children[36], parsed["en_kw"])
 
+    # Insert Seznam zkratek (on a fresh Roman page inside Section 2 right after Obsah)
+    sect2_break = children[39]
+    p_zkr_h = make_p("Nadpis1neslovan")
+    p_zkr_pr = p_zkr_h.find(qn("w:pPr"))
+    if p_zkr_pr is None:
+        p_zkr_pr = OxmlElement("w:pPr")
+        p_zkr_h.insert(0, p_zkr_pr)
+    p_zkr_pr.append(OxmlElement("w:pageBreakBefore"))
+    add_run_xml(p_zkr_h, "Seznam zkratek")
+    sect2_break.addprevious(p_zkr_h)
+
+    abbr_headers = ["Zkratka", "Význam"]
+    abbr_rows = [
+        ["API", "Aplikační programové rozhraní (Application Programming Interface)"],
+        ["CERMAT", "Centrum pro zjišťování výsledků vzdělávání"],
+        ["CI", "Competitive Intelligence (konkurenční zpravodajství)"],
+        ["CSV", "Textový formát tabulkových dat (Comma-Separated Values)"],
+        ["ČJ", "Český jazyk a literatura (dílčí test JPZ, max. 50 b.)"],
+        ["ČR", "Česká republika"],
+        ["ČSÚ", "Český statistický úřad"],
+        ["ČŠI", "Česká školní inspekce"],
+        ["DA", "Algoritmus odloženého přijetí (Deferred Acceptance)"],
+        ["DiPSy", "Digitální přihlašovací systém na střední školy"],
+        ["ETL", "Extrakce, transformace a nahrání dat (Extract, Transform, Load)"],
+        ["FE", "Fixní efekty zdrojové a cílové školy (Fixed Effects)"],
+        ["GDPR", "Obecné nařízení o ochraně osobních údajů (EU 2016/679)"],
+        ["GDS", "Neo4j Graph Data Science"],
+        ["GEXF", "Otevřený grafový formát (Graph Exchange XML Format)"],
+        ["HHI", "Herfindahlův–Hirschmanův index koncentrace zdrojů"],
+        ["I&W", "Indikátory včasného varování (Indications and Warnings)"],
+        ["JPZ", "Jednotná přijímací zkouška (ČJ + MA, škála 0–100 b.)"],
+        ["KIQ", "Klíčová zpravodajská otázka (Key Intelligence Question)"],
+        ["KIT", "Klíčové zpravodajské téma (Key Intelligence Topic)"],
+        ["KKOV", "Klasifikace kmenových oborů vzdělání"],
+        ["LKOD", "Lokální katalog otevřených dat"],
+        ["MA", "Matematika a její aplikace (dílčí test JPZ, max. 50 b.)"],
+        ["MAE", "Průměrná absolutní chyba (Mean Absolute Error)"],
+        ["MedAE", "Mediánová absolutní chyba (Median Absolute Error)"],
+        ["MŠMT", "Ministerstvo školství, mládeže a tělovýchovy"],
+        ["NMI", "Normalizovaná vzájemná informace (Normalized Mutual Information)"],
+        ["NSI", "Index čistého směrového přelivu (Net Spillover Index)"],
+        ["NUTS", "Nomenklatura územních statistických jednotek (NUTS 3 = kraj)"],
+        ["OLS", "Metoda nejmenších čtverců (Ordinary Least Squares)"],
+        ["ORP", "Obec s rozšířenou působností"],
+        ["P1 / P2+", "První priorita / souhrn druhé až páté priority na přihlášce"],
+        ["PPML", "Poissonova pseudo-maximální věrohodnost (Poisson Pseudo-Maximum Likelihood)"],
+        ["PSČ", "Poštovní směrovací číslo"],
+        ["REDIZO", "Resortní identifikátor právnické osoby v Rejstříku škol MŠMT"],
+        ["RÚIAN", "Registr územní identifikace, adres a nemovitostí"],
+        ["SDEU", "Soudní dvůr Evropské unie"],
+        ["SŠ", "Střední škola"],
+        ["WCC", "Slabě souvislá komponenta grafu (Weakly Connected Component)"],
+        ["XLSX", "Tabulkový formát OpenXML (Microsoft Excel)"],
+    ]
+    sect2_break.addprevious(
+        build_styl1_table(doc, abbr_headers, abbr_rows, [2.7, 12.8], font_size_pt=8.2)
+    )
+
     # 4. SECTION 3: Delete all template instructions / dummy body (B040..B190), KEEP B191 section break!
     sect3_break = children[191]
     for idx in range(40, 191):
@@ -811,8 +1039,14 @@ def main() -> None:
         add_run_xml(p, title)
         add_s3(p)
 
-    def add_body_p(text: str) -> None:
+    def add_body_p(text: str, *, keep_next: bool = False) -> None:
         p = make_p("Normln")
+        if keep_next:
+            pPr = p.find(qn("w:pPr"))
+            if pPr is None:
+                pPr = OxmlElement("w:pPr")
+                p.insert(0, pPr)
+            pPr.append(OxmlElement("w:keepNext"))
         append_rich_inline(p, text)
         add_s3(p)
 
@@ -845,77 +1079,74 @@ def main() -> None:
 
     # Tabulka 1.1 (Caption ABOVE, Styl1 table, Zdroj BELOW)
     c1, c2 = make_template_caption_pair(
-        "Tabulka", "Tab.", "1", "1", "Souhrnný CI audit otevřených datových zdrojů"
+        "Tabulka", "Tab.", "1", "1", "Souhrnný CI audit otevřených datových zdrojů", bookmark_name="ref_tab_1_1"
     )
     add_s3(c1)
     add_s3(c2)
     t1_headers = ["Informační zdroj", "Pokrytí a granularita", "Formát, otevřenost a latence", "Klíčové nálezy CI auditu", "Hodnocení pro CI"]
     t1_rows = [
-        ["CERMAT DiPSy (2024–2026)", "511 557 uchazečů (6 kol), ČR", "XLSX (3★, bez licence); dny po kole", "40→41 sloupců, SŠ1, \"NULL\", prominutý ČJ, PORG, nepropojená kola", "Velmi vysoké (po ETL)"],
-        ["CERMAT školobory a JPZ", "1 361 škol, 5 734 školoborů (2017–2026)", "XLSX (3★, bez licence); ročně", "Nahrazuje nefunkční LKOD MŠMT; historická časová kotva", "Velmi vysoké"],
-        ["ČSÚ DataStat & 130052-24", "ČR 3 varianty + 14 krajů (věky 11, 13, 15)", "REST JSON / XLSX (3★, volné užití)", "Sync API odmítá OBY02PROJ2A (400); nutný krajský archiv", "Vysoké (podmíněné)"],
-        ["MŠMT, ČŠI & Vzdělávání v datech", "Roční zprávy a mapové portály", "Web / PDF (1–2★); se zpožděním", "Staré LKOD 404; popisné agregace bez meziškolní sítě", "Doplňkové"],
+        ["CERMAT DiPSy (2024–2026)", "511 557 uchazečů (6 kol), ČR", "XLSX (2★, právně 0★ – bez licence); dny po kole", "40→41 sloupců, SŠ1, \"NULL\", prominutý ČJ, PORG, nepropojená kola", "Velmi vysoké (po ETL)"],
+        ["CERMAT školobory a JPZ", "1 361 škol, 5 734 školoborů (2017–2026)", "XLSX (2★, právně 0★ – bez licence); ročně", "Nahrazuje nefunkční LKOD MŠMT; historická časová kotva", "Velmi vysoké"],
+        ["ČSÚ DataStat & 130052-24", "ČR 3 varianty + 14 krajů (věky 11, 13, 15)", "REST JSON (3★) / XLSX (2★, volné užití)", "Sync API odmítá OBY02PROJ2A (400); nutný krajský archiv", "Vysoké (podmíněné)"],
+        ["MŠMT (InspIS DATA, Vzdělávání v datech) & ČŠI", "Roční zprávy a mapové portály", "Web / PDF (1–2★); se zpožděním", "Staré LKOD 404; popisné agregace bez meziškolní sítě", "Doplňkové"],
     ]
     add_s3(build_styl1_table(doc, t1_headers, t1_rows, [3.0, 2.9, 2.7, 4.5, 2.4], font_size_pt=8.1))
-    add_s3(make_note_below("Zdroj: Vlastní audit otevřených zdrojů CERMAT (2026), ČSÚ (2024, 2026) a MŠMT (2023, 2026)."))
+    add_s3(make_note_below("Poznámka: LKOD = Lokální katalog otevřených dat MŠMT; 0★–3★ = stupně technické a právní otevřenosti dat dle Berners-Leeho. Zdroj: Vlastní audit otevřených zdrojů CERMAT (2026), ČSÚ (Český statistický úřad, 2024, 2026), MŠMT (2023, 2026) a ČŠI (Česká školní inspekce, 2024)."))
 
-    # --- KAPITOLA 2 (Nadpis1 — auto-numbered '2') ---
+    # --- KAPITOLA 2 (Nadpis1 — synced 1:1 from docs/report_ci_cermat_csu.md) ---
     add_h("Nadpis1", "Metodika: multiplexní graf, gravitační model a stres-test DA")
-    add_body_p(
-        "Přes Parquet staging byla data uložena do databáze `asymetrie` v Neo4j Enterprise 2026.10.2 s Graph Data Science (GDS) 2026.10.2. "
-        "Podle teorie vícevrstvých sítí (Boccaletti et al., 2014) propojuje model 1 361 uzlů `:Skola` (14 `:Kraj`) a 5 734 uzlů `:Skolobor` (20 `:OborKKOV`); u smíšených gymnázií ($n = 252$) se tak na uzlu `:Skola` spojují toky 5., 7. a 9. ročníku, zatímco oborový pohled KKOV a simulace DA tyto věkové trhy přísně oddělují. "
-        "Nad školami vznikly pro šest kol tři orientované vrstvy (359 203 hran) a 5 121 hran `:PRELIV_SB_REALIZOVANY` pro vnitroškolní přeliv:"
+    kap2_md = extract_md_block(
+        md_text,
+        "## 2. Metodika: multiplexní graf, gravitační model a stres-test DA",
+        "## 3. Empirické výsledky",
     )
-    add_s3(make_list_p("**Vrstva 1 (`:PRELIV_PREFERENCE`, $u \\to v$):** Páry priorit $(i < j)$ z preferovanější školy $u$ k záložní $v$ (63 893 meziškolních hran, váha 330 331; 78 852 smyček v 1. kole 2026).", num_id="8"))
-    add_s3(make_list_p("**Vrstva 2 (`:PRELIV_REALIZOVANY`, $u \\to v$):** Kapacitní odmítnutí na $u$ a přijetí níže na $v$ (25 150 případů v 2026: 20 403 meziškolních na 10 270 hranách a 4 747 vnitroškolních).", num_id="8"))
-    add_s3(make_list_p("**Vrstva 3 (`:PRELIV_VYSAVANI`, $v \\to u$):** Nepřijetí na $v$ pro přijetí na vyšší prioritu na $u$ (40 705 hran, váha 140 184).", num_id="8"))
-
-    add_body_p("Hrany nesou objem $w_{uv}$ a výsledek JPZ převedený z `c_m_procentni_skor` (0–200 %) dělením dvěma na škálu 0–100 bodů (`50 b. ČJ + 50 b. MA = 100 b.`, číselně shodné s průměrnou úspěšností v %). Podíly přijatých z nižších priorit (P2+) u zřizovatelů se počítají nad aktivním pořadím priorit v mikrodatech uchazečů bez zkreslení zpětvzatou 1. prioritou. Párovou asymetrii ($w_{uv} + w_{vu} \\ge 3$) a čistou pozici školy $i$ definují rovnice (2.1) a (2.2):")
-    add_s3(build_eq_2_1())
-    add_body_p("kde $w_{uv}$ je přeliv ze školy $u$ do $v$ a $w_{vu}$ opačný tok; $|A_{uv}| = 1$ znamená čistě jednosměrný tok.")
-    add_s3(build_eq_2_2())
-    add_body_p("kde $w_i^{\\text{out}}$ značí odchozí a $w_i^{\\text{in}}$ příchozí přeliv školy $i$. Pro znaménkovou konvenci platí, že $\\text{NSI}_i > 0$ značí čistého exportéra ($w_i^{\\text{out}} > w_i^{\\text{in}}$), kdežto čistá krajská a oborová bilance v kapitole 3 vyjadřuje saldo z pohledu příjemce ($w^{\\text{in}} - w^{\\text{out}}$).")
-
-    add_body_p("Všech 1 361 škol bylo geokódováno přes 5místné PSČ v GeoNames CZ (99,78 % škol, 438 unikátních PSČ; 3 školy doplněny obecním centroidem). Pro korektní práci s 99,01 % nulových párů bez log-transformačního zkreslení při heteroskedasticitě byl nad plnou maticí 1 039 486 aktivních párů Vrstvy 2 ($u \\neq v$) odhadnut gravitační nulový model pomocí Poissonovy pseudo-maximální věrohodnosti (PPML) s Eickerovými–Huberovými–Whiteovými robustními směrodatnými chybami (Santos Silva & Tenreyro, 2006) (2.3), doplněný o OLS kontrolu nad 10 270 realizovanými hranami:")
-    add_s3(build_eq_2_3())
-    add_body_p("kde $W_u^{\\text{out}}$ a $W_v^{\\text{in}}$ jsou celkové toky škol, $d_{uv}$ Haversinova vzdálenost PSČ v km a $I(\\text{kraj}_u = \\text{kraj}_v)$ indikátor shodného kraje; poměr $w_{uv}/\\mathbb{E}[w_{uv}]$ měří abnormální tah (*Excess Lift*).")
-
-    add_body_p(
-        "V Neo4j GDS byly spočteny PageRank přímý (`pr_sink`) i reverzní (`pr_pull`), Betweenness, WCC, Node Similarity a komunity Louvain (Blondel et al., 2008) a Leiden (Traag et al., 2019) (Výpis 2.1). "
-        "Globální hierarchii měří SpringRank (De Bacco et al., 2018) a trofická koherence $1 - F_0$ (MacKay et al., 2020)."
-    )
-
-    # Výpis 2.1 (Caption ABOVE, Textprogramovhokdu shaded numbered code, Zdroj BELOW)
-    vc1, vc2 = make_template_caption_pair(
-        "Výpis", "Výpis", "2", "1", "Detekce funkčních komunit algoritmem Leiden v Neo4j GDS 2026.10.2"
-    )
-    add_s3(vc1)
-    add_s3(vc2)
-    add_s3(
-        make_code_listing_p(
-            [
-                "MATCH (s:Skola)-[r:PRELIV_PREFERENCE {rok: 2026, kolo: 1}]->(t:Skola)",
-                "WITH gds.graph.project('g_pref_2026', s, t,",
-                "  {relationshipProperties: {weight: r.weight}}) AS g",
-                "CALL gds.leiden.stream('g_pref_2026',",
-                "  {relationshipWeightProperty: 'weight', randomSeed: 42})",
-                "YIELD nodeId, communityId",
-                "RETURN communityId, count(*) AS skoly ORDER BY skoly DESC;",
-            ]
-        )
-    )
-    add_s3(make_note_below("Zdroj: Vlastní zpracování v Neo4j GDS (databáze asymetrie)."))
-
-    add_body_p(
-        "Pro KIQ-4 proběhla kontrafaktuální re-simulace student-optimálního DA (100 Monte Carlo replikací, fixní kapacity 2026) (Abdulkadiroğlu & Sönmez, 2003; Bó & Hakimov, 2022) odděleně pro věky 15, 11 a 13 let škálované dle ČSÚ `130052-24`. "
-        "Robustnost ověřil 500× bootstrap (95% CI) a práh vzorku $n \\ge 30$ přijatých."
-    )
+    kap2_blocks = [x.strip() for x in kap2_md.split("\n\n") if x.strip()]
+    for b_idx, block in enumerate(kap2_blocks):
+        next_blk = kap2_blocks[b_idx + 1] if b_idx + 1 < len(kap2_blocks) else ""
+        if block.startswith("$$"):
+            if "(2.1)" in block:
+                add_s3(build_eq_2_1())
+            elif "(2.2)" in block:
+                add_s3(build_eq_2_2())
+            elif "(2.3)" in block:
+                add_s3(build_eq_2_3())
+        elif block.startswith("```"):
+            vc1, vc2 = make_template_caption_pair(
+                "Výpis", "Výpis", "2", "1", "Detekce funkčních komunit algoritmem Leiden v Neo4j GDS 2026.10.2", bookmark_name="ref_vypis_2_1"
+            )
+            add_s3(vc1)
+            add_s3(vc2)
+            add_s3(
+                make_code_listing_p(
+                    [
+                        "MATCH (s:Skola)-[r:PRELIV_PREFERENCE {rok: 2026, kolo: 1}]->(t:Skola)",
+                        "WITH gds.graph.project('g_pref_2026', s, t,",
+                        "  {relationshipProperties: {weight: r.weight}}) AS g",
+                        "CALL gds.leiden.stream('g_pref_2026',",
+                        "  {relationshipWeightProperty: 'weight', randomSeed: 42})",
+                        "YIELD nodeId, communityId",
+                        "RETURN communityId, count(*) AS skoly ORDER BY skoly DESC;",
+                    ]
+                )
+            )
+            add_s3(make_note_below("Zdroj: Vlastní zpracování v Neo4j GDS (databáze asymetrie)."))
+        elif block.startswith("*Výpis"):
+            continue
+        elif block.startswith("- "):
+            for line in block.splitlines():
+                line = re.sub(r"^-\s+", "", line.strip())
+                if line:
+                    add_s3(make_list_p(line, num_id="8"))
+        else:
+            add_body_p(block, keep_next=next_blk.startswith("$$"))
 
     # --- KAPITOLA 3 (Nadpis1 — auto-numbered '3') ---
-    add_h("Nadpis1", "Empirické výsledky 2024–2026 a demografická projekce 2026–2035")
+    add_h("Nadpis1", "Empirické výsledky 2024–2026 a demografická projekce 2026–2040")
 
     def add_figure_block(fig_num: str, title: str, img_name: str, note: str) -> None:
-        fc1, fc2 = make_template_caption_pair("Obrázek", "Obr.", "3", fig_num, title)
+        fc1, fc2 = make_template_caption_pair(
+            "Obrázek", "Obr.", "3", fig_num, title, bookmark_name=f"ref_obr_3_{fig_num}"
+        )
         add_s3(fc1)
         add_s3(fc2)
         add_s3(make_image_p(doc, FIG_DIR / img_name, width_cm=PRINT_WIDTH_CM))
@@ -982,8 +1213,8 @@ def main() -> None:
             add_body_p(block)
 
     # 3.3 (Nadpis2)
-    add_h("Nadpis2", "Nelineární demografický stres-test tří věkových kohort (KIQ-4)")
-    s33_md = extract_md_block(md_text, "### 3.3 Nelineární demografický stres-test tří věkových kohort (KIQ-4)", "## 4. Indikátory")
+    add_h("Nadpis2", "Nelineární demografický stres-test tří věkových kohort do let 2035 a 2040 (KIQ-4)")
+    s33_md = extract_md_block(md_text, "### 3.3 Nelineární demografický stres-test tří věkových kohort do let 2035 a 2040 (KIQ-4)", "## 4. Indikátory")
     for block in [x.strip() for x in s33_md.split("\n\n") if x.strip()]:
         if "fig3_7_demografie_2017_2040.png" in block:
             add_figure_block(
@@ -1013,20 +1244,35 @@ def main() -> None:
 
     # Tabulka 3.1 (Caption ABOVE, Styl1 table, Zdroj BELOW)
     tc1, tc2 = make_template_caption_pair(
-        "Tabulka", "Tab.", "3", "1", "Nelineární dopad demografie 2026–2035 na pět archetypů škol (9. ročník)"
+        "Tabulka", "Tab.", "3", "1", "Nelineární dopad demografie 2026–2040 na pět archetypů škol (9. ročník)", bookmark_name="ref_tab_3_1"
     )
     add_s3(tc1)
     add_s3(tc2)
-    t3_headers = ["Archetyp školy (2026)", "Škol", "Přijatí 2026", "Závislost P2+ (%)", "Příchozí JPZ (b.)", "DA celkem 2035 (%)", "DA P2+ 2035 (%)"]
-    t3_rows = [
-        ["Gravitační tahoun", "278", "28\u00a0627", "13,33", "58,7", "−2,44", "−20,97"],
-        ["Smíšený / přestupní uzel", "268", "35\u00a0635", "24,94", "48,6", "−4,79", "−23,75"],
-        ["Stabilní lokální jádro", "257", "4\u00a0656", "5,05", "42,2", "−7,07", "−26,89"],
-        ["Elitní sběrač přelivu", "190", "12\u00a0781", "35,55", "55,1", "−7,11", "−21,07"],
-        ["Záchranná síť", "368", "40\u00a0232", "27,72", "34,6", "−7,92", "−26,85"],
+    t3_headers = ["Archetyp školy (2026)", "Škol", "Přijatí 2026", "P2+ (%)", "JPZ (b.)", "DA 2035 (%)", "P2+ 2035 (%)", "DA 2040 (%)", "P2+ 2040 (%)"]
+    arch_order = [
+        "Gravitační tahoun",
+        "Smíšený / přestupní uzel",
+        "Stabilní lokální jádro",
+        "Elitní sběrač přelivu",
+        "Záchranná síť",
     ]
-    add_s3(build_styl1_table(doc, t3_headers, t3_rows, [4.3, 1.3, 2.0, 2.0, 1.9, 2.0, 2.0], right_align_cols={1, 2, 3, 4, 5, 6}, font_size_pt=8.5))
-    add_s3(make_note_below("Zdroj: Vlastní 100× Monte Carlo DA simulace nad daty CERMAT (2026) a ČSÚ (2024)."))
+    arch_map = {row["archetyp"]: row for row in summary["archetype_stresstest_2026_2035"]}
+    t3_rows = []
+    for name in arch_order:
+        r = arch_map[name]
+        t3_rows.append([
+            name,
+            fmt_cz(r["pocet_skol"], 0),
+            fmt_cz(r["prijati_2026_sim"], 0),
+            fmt_cz(r["prum_zavislost_p2plus_pct"], 2),
+            fmt_cz(r["prum_real_in_jpz"], 1),
+            fmt_cz(r["da_zmena_2035_pct"], 2, signed=True),
+            fmt_cz(r["da_zmena_p2plus_2035_pct"], 2, signed=True),
+            fmt_cz(r.get("da_zmena_2040_pct"), 2, signed=True),
+            fmt_cz(r.get("da_zmena_p2plus_2040_pct"), 2, signed=True),
+        ])
+    add_s3(build_styl1_table(doc, t3_headers, t3_rows, [3.7, 1.0, 1.6, 1.4, 1.3, 1.6, 1.7, 1.6, 1.6], right_align_cols={1, 2, 3, 4, 5, 6, 7, 8}, font_size_pt=7.9))
+    add_s3(make_note_below("Poznámka: P2+ = podíl přijatých z 2.–5. priority; JPZ = průměr příchozího přelivu; DA 2035/2040 = simulovaná změna přijatých oproti bázi 2026. Zdroj: Vlastní 100× Monte Carlo DA simulace nad daty CERMAT (2026) a ČSÚ (Český statistický úřad, 2024)."))
 
     # --- KAPITOLA 4 (Nadpis1 — auto-numbered '4') ---
     add_h("Nadpis1", "Indikátory včasného varování, distribuce CI a doporučení")
@@ -1116,8 +1362,8 @@ def main() -> None:
         [
             "Datové inženýrství, grafová databáze a simulace (kap. 1–3)",
             "Antigravity / Gemini (asistence při psaní kódu Python/Cypher)",
-            "Návrh a refaktoring ETL skriptů, Neo4j GDS dotazů, PSČ geokódování, PPML gravitačního modelu, SpringRanku, trofické koherence a 100× DA stres-testu",
-            "Definice výzkumného designu, audit 6 datových anomálií (vč. ruční identifikace a opravy vícekampusového PORG 600006018), nezávislé spuštění a křížová verifikace všech čísel proti primárním souborům CERMAT a ČSÚ",
+            "Návrh a refaktoring ETL skriptů, Neo4j GDS dotazů, PSČ geokódování, PPML gravitačního modelu, SpringRanku, trofické koherence, 100× DA stres-testu do let 2035/2040 a out-of-sample backtestu 2025→2026",
+            "Definice výzkumného designu, audit čtyř kategorií datových pastí (vč. vícekampusového PORG 600006018 a skrytých odloučených pracovišť 610450671 a 651014271), nezávislé spuštění a křížová verifikace všech čísel proti primárním souborům CERMAT a ČSÚ",
         ],
         [
             "Jazyková redakce, textové úpravy a sazba (celý report)",
@@ -1129,7 +1375,7 @@ def main() -> None:
             "Interaktivní webová aplikace a otevřené exporty (Příloha B)",
             "Antigravity / Gemini (TypeScript, Vite, Sigma.js, ECharts)",
             "Generování rozhraní pro průzkum 1 361 škol, semaforu I&W a grafických komponent nad statickým JSON datovým modelem",
-            "Návrh analytické architektury, definice etického prahu n ≥ 30 (1 050 nad / 311 pod prahem), funkční kontrola zobrazení a kontrola shody zobrazovaných dat s reportem",
+            "Návrh analytické architektury, definice etického prahu n ≥ 30 (1 050 nad / 311 pod prahem) i sub-kohort n₉ ≥ 30, funkční kontrola zobrazení a kontrola shody zobrazovaných dat s reportem",
         ],
     ]
     add_s4(build_styl1_table(doc, ai_headers, ai_rows, [3.0, 2.8, 4.5, 5.2], font_size_pt=8.0))
@@ -1141,8 +1387,14 @@ def main() -> None:
     add_run_xml(pb_h, "Rozšířené empirické výsledky, regionální profily a doprovodné výstupy")
     add_s4(pb_h)
 
-    # B.1: Complete 6-round DiPSy microdata overview (referenced from Section 1.2)
-    add_s4_subh("**B.1 Přehled objemu individuálních mikrodat DiPSy napříč 6 koly (2024–2026)**")
+    # B.1: Complete 6-round DiPSy microdata overview (referenced as Tabulka B.1)
+    tb1_c1, tb1_c2 = make_template_caption_pair(
+        "Tabulka", "Tab.", "B.", "1",
+        "Přehled objemu individuálních mikrodat DiPSy napříč 6 koly (2024–2026)",
+        bookmark_name="ref_tab_B_1",
+    )
+    add_s4(tb1_c1)
+    add_s4(tb1_c2)
     rs = summary["round_stats"]
     ss1_missing = {"2024_k1": 255, "2024_k2": 110, "2025_k1": 251, "2025_k2": 98, "2026_k1": 279, "2026_k2": 117}
     r_labels = [
@@ -1167,75 +1419,133 @@ def main() -> None:
         r_rows.append([lbl] + [fmt_cz(v, 0) for v in vals])
     r_rows.append(["Celkem (6 kol)"] + [fmt_cz(v, 0) for v in tot_r])
     add_s4(build_styl1_table(doc, r_headers, r_rows, [2.6, 1.7, 1.9, 1.6, 1.6, 2.0, 2.1, 2.0], right_align_cols={1, 2, 3, 4, 5, 6, 7}, font_size_pt=7.8))
-    add_s4(make_note_below("Zdroj: Vlastní zpracování mikrodat CERMAT DiPSy (2024–2026). V 1. kole 2026 tvoří vnitroškolní přelivy 4 747 a meziškolní hrany 20 403 případů."))
+    add_s4(make_note_below("Poznámka: P1 = 1. priorita; P2+ = 2.–5. priorita; V2 = realizovaný přeliv; SŠ1 = zpětvzatá 1. priorita (`ss1_redizo` prázdné); v 1. kole 2026 tvoří vnitroškolní přelivy 4 747 a meziškolní hrany 20 403 případů. Zdroj: Vlastní zpracování mikrodat CERMAT DiPSy (2024–2026)."))
 
-    # B.2: Complete 14-region table with Trophic Coherence & 100x DA 2035
-    add_s4_subh("**B.2 Kompletní profil všech 14 krajů ČR (2026, trofická koherence a stres-test 2035)**")
+    # B.2: Complete 14-region table with Trophic Coherence & 100x DA 2035 & 2040
+    tb2_c1, tb2_c2 = make_template_caption_pair(
+        "Tabulka", "Tab.", "B.", "2",
+        "Kompletní profil všech 14 krajů ČR (2026, trofická koherence a stres-test 2035 / 2040)",
+        bookmark_name="ref_tab_B_2",
+    )
+    add_s4(tb2_c1)
+    add_s4(tb2_c2)
     df_km = df_kraje.merge(df_troph[["kraj_kod", "trophic_coherence", "reciprocity_pct"]], on="kraj_kod", how="left")
     df_km = df_km.sort_values("da_zmena_p2plus_2035_pct", ascending=True)
-    k_headers = ["Kraj", "Škol", "V2 bil.", "Přeshr. V1 (%)", "Koh. 1−F₀", "Recip. (%)", "ČSÚ 35 (%)", "DA celk. (%)", "DA P2+ (%)"]
+    k_headers = ["Kraj", "Škol", "V2 bil.", "Přeshr. V1", "1−F₀", "Recip.", "ČSÚ 35", "DA 35", "P2+ 35", "DA 40", "P2+ 40"]
     k_rows = []
     for r in df_km.itertuples(index=False):
         k_rows.append([
             str(r.kraj_nazev),
             fmt_cz(r.pocet_skol, 0),
             fmt_cz(r.l2_cista_bilance, 0, signed=True),
-            fmt_cz(r.l1_podil_mezikraj_pct, 1),
+            fmt_cz(r.l1_podil_mezikraj_pct, 1, " %"),
             fmt_cz(r.trophic_coherence, 3),
-            fmt_cz(r.reciprocity_pct, 1),
-            fmt_cz(r.csu_zmena_2026_2035_pct, 2, signed=True),
-            fmt_cz(r.da_zmena_prijatych_2035_pct, 2, signed=True),
-            fmt_cz(r.da_zmena_p2plus_2035_pct, 2, signed=True),
+            fmt_cz(r.reciprocity_pct, 1, " %"),
+            fmt_cz(r.csu_zmena_2026_2035_pct, 1, " %", signed=True),
+            fmt_cz(r.da_zmena_prijatych_2035_pct, 1, " %", signed=True),
+            fmt_cz(r.da_zmena_p2plus_2035_pct, 1, " %", signed=True),
+            fmt_cz(getattr(r, "da_zmena_prijatych_2040_pct", None), 1, " %", signed=True),
+            fmt_cz(getattr(r, "da_zmena_p2plus_2040_pct", None), 1, " %", signed=True),
         ])
-    add_s4(build_styl1_table(doc, k_headers, k_rows, [2.7, 1.0, 1.4, 1.8, 1.6, 1.5, 1.8, 1.8, 1.9], right_align_cols={1, 2, 3, 4, 5, 6, 7, 8}, font_size_pt=7.8))
-    add_s4(make_note_below("Zdroj: Vlastní výpočet v Neo4j GDS a 100× Monte Carlo DA simulace nad daty CERMAT (2026) a ČSÚ (2024)."))
+    add_s4(build_styl1_table(doc, k_headers, k_rows, [2.35, 1.00, 1.15, 1.40, 1.10, 1.25, 1.45, 1.40, 1.50, 1.40, 1.50], right_align_cols={1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, font_size_pt=7.4))
+    add_s4(make_note_below("Poznámka: V2 bil. = čistá mezikrajská bilance import − export (Vrstva 2); 1−F₀ = trofická koherence; Recip. = reciprocita hran; DA 35/40 a P2+ 35/40 = změna přijatých celkem a z 2.–5. priority v letech 2035 a 2040 oproti 2026. Zdroj: Vlastní výpočet v Neo4j GDS a 100× Monte Carlo DA simulace nad daty CERMAT (2026) a ČSÚ (Český statistický úřad, 2024)."))
 
-    # B.3: 3 Age Cohorts ČSÚ + 100x DA 2035
-    add_s4_subh("**B.3 Srovnání tří oddělených věkových kohort ČSÚ (11, 13 a 15 let) a simulace DA 2035**")
+    # B.3: 3 Age Cohorts ČSÚ + 100x DA 2035 & 2040
+    tb3_c1, tb3_c2 = make_template_caption_pair(
+        "Tabulka", "Tab.", "B.", "3",
+        "Srovnání tří oddělených věkových kohort ČSÚ (11, 13 a 15 let) a simulace DA 2035 / 2040",
+        bookmark_name="ref_tab_B_3",
+    )
+    add_s4(tb3_c1)
+    add_s4(tb3_c2)
     adv = summary["advanced_extensions"]
     c3 = adv["csu_three_cohorts_11_13_15"]
     d8 = adv["da_stresstest_8yr_age11_2035"]
     d6 = adv["da_stresstest_6yr_age13_2035"]
-    c_headers = ["Vzdělávací proud (kohorta)", "ČSÚ 2026", "ČSÚ 2035", "ČSÚ 26→35", "ČSÚ 26→40", "DA celk. 35", "DA P2+ 35"]
+    d8_40 = adv["da_stresstest_8yr_age11_2040"]
+    d6_40 = adv["da_stresstest_6yr_age13_2040"]
+    df_da_nat = pd.read_parquet(ROOT / "data" / "staging" / "staging_da_stresstest_2026_2035.parquet")
+    da_yr = df_da_nat.groupby("rok")[["sim_prijati", "sim_p2plus"]].sum()
+    da9_tot_35 = (da_yr.loc[2035, "sim_prijati"] / da_yr.loc[2026, "sim_prijati"] - 1.0) * 100.0
+    da9_p2_35 = (da_yr.loc[2035, "sim_p2plus"] / da_yr.loc[2026, "sim_p2plus"] - 1.0) * 100.0
+    da9_tot_40 = (da_yr.loc[2040, "sim_prijati"] / da_yr.loc[2026, "sim_prijati"] - 1.0) * 100.0
+    da9_p2_40 = (da_yr.loc[2040, "sim_p2plus"] / da_yr.loc[2026, "sim_p2plus"] - 1.0) * 100.0
+    c_headers = ["Vzdělávací proud (kohorta)", "ČSÚ 2026", "ČSÚ 2035", "ČSÚ 26→35", "ČSÚ 26→40", "DA 35", "P2+ 35", "DA 40", "P2+ 40"]
     c_rows = [
-        ["8letá gymnázia (věk 11 let)", fmt_cz(c3["11"]["2026"], 0), fmt_cz(c3["11"]["2035"], 0), fmt_cz(c3["11"]["chg_2026_2035_pct"], 2, " %", signed=True), fmt_cz(c3["11"]["chg_2026_2040_pct"], 2, " %", signed=True), fmt_cz(d8["da_total_chg_2035_pct"], 2, " %", signed=True), fmt_cz(d8["da_p2plus_chg_2035_pct"], 2, " %", signed=True)],
-        ["6letá gymnázia (věk 13 let)", fmt_cz(c3["13"]["2026"], 0), fmt_cz(c3["13"]["2035"], 0), fmt_cz(c3["13"]["chg_2026_2035_pct"], 2, " %", signed=True), fmt_cz(c3["13"]["chg_2026_2040_pct"], 2, " %", signed=True), fmt_cz(d6["da_total_chg_2035_pct"], 2, " %", signed=True), fmt_cz(d6["da_p2plus_chg_2035_pct"], 2, " %", signed=True)],
-        ["4leté, 3leté a 2leté (věk 15 let)", fmt_cz(c3["15"]["2026"], 0), fmt_cz(c3["15"]["2035"], 0), fmt_cz(c3["15"]["chg_2026_2035_pct"], 2, " %", signed=True), fmt_cz(c3["15"]["chg_2026_2040_pct"], 2, " %", signed=True), "−5,60 %", "−24,03 %"],
+        ["8letá gymnázia (věk 11 let)", fmt_cz(c3["11"]["2026"], 0), fmt_cz(c3["11"]["2035"], 0), fmt_cz(c3["11"]["chg_2026_2035_pct"], 2, " %", signed=True), fmt_cz(c3["11"]["chg_2026_2040_pct"], 2, " %", signed=True), fmt_cz(d8["da_total_chg_2035_pct"], 2, " %", signed=True), fmt_cz(d8["da_p2plus_chg_2035_pct"], 2, " %", signed=True), fmt_cz(d8_40["da_total_chg_2040_pct"], 2, " %", signed=True), fmt_cz(d8_40["da_p2plus_chg_2040_pct"], 2, " %", signed=True)],
+        ["6letá gymnázia (věk 13 let)", fmt_cz(c3["13"]["2026"], 0), fmt_cz(c3["13"]["2035"], 0), fmt_cz(c3["13"]["chg_2026_2035_pct"], 2, " %", signed=True), fmt_cz(c3["13"]["chg_2026_2040_pct"], 2, " %", signed=True), fmt_cz(d6["da_total_chg_2035_pct"], 2, " %", signed=True), fmt_cz(d6["da_p2plus_chg_2035_pct"], 2, " %", signed=True), fmt_cz(d6_40["da_total_chg_2040_pct"], 2, " %", signed=True), fmt_cz(d6_40["da_p2plus_chg_2040_pct"], 2, " %", signed=True)],
+        ["4leté, 3leté a 2leté (věk 15 let)", fmt_cz(c3["15"]["2026"], 0), fmt_cz(c3["15"]["2035"], 0), fmt_cz(c3["15"]["chg_2026_2035_pct"], 2, " %", signed=True), fmt_cz(c3["15"]["chg_2026_2040_pct"], 2, " %", signed=True), fmt_cz(da9_tot_35, 2, " %", signed=True), fmt_cz(da9_p2_35, 2, " %", signed=True), fmt_cz(da9_tot_40, 2, " %", signed=True), fmt_cz(da9_p2_40, 2, " %", signed=True)],
     ]
-    add_s4(build_styl1_table(doc, c_headers, c_rows, [4.3, 1.7, 1.7, 1.9, 1.9, 2.0, 2.0], right_align_cols={1, 2, 3, 4, 5, 6}, font_size_pt=8.0))
-    add_s4(make_note_below("Zdroj: ČSÚ 130052-24 (součet 14 krajů) a vlastní 100× Monte Carlo DA simulace pro 1. kolo 2026."))
+    add_s4(build_styl1_table(doc, c_headers, c_rows, [3.7, 1.35, 1.35, 1.5, 1.5, 1.45, 1.5, 1.5, 1.65], right_align_cols={1, 2, 3, 4, 5, 6, 7, 8}, font_size_pt=7.5))
+    add_s4(make_note_below("Poznámka: Kalibrace 2026 (20 replikací) dává r = 0,9989 (školy, MAE 1,84) a r = 0,9962 (školobory, MAE 0,69); out-of-sample backtest 2025→2026 (50 replikací) r = 0,9842 (MAE 8,55) a r = 0,9544 (MAE 3,57). Zdroj: ČSÚ 130052-24 (Český statistický úřad, 2024) a vlastní Monte Carlo DA simulace."))
 
     # B.4: Top 10 PPML Gravity Excess Lift pairs
-    add_s4_subh("**B.4 Top 10 abnormálních konkurenčních párů nad PSČ PPML gravitačním modelem (Excess Lift)**")
-    g_headers = ["Zdrojová škola → cílová škola", "Kraj", "Skut.", "Oček.", "Lift", "km", "JPZ (b.)"]
+    tb4_c1, tb4_c2 = make_template_caption_pair(
+        "Tabulka", "Tab.", "B.", "4",
+        "Top 10 abnormálních konkurenčních párů nad PSČ PPML gravitačním modelem (Excess Lift)",
+        bookmark_name="ref_tab_B_4",
+    )
+    add_s4(tb4_c1)
+    add_s4(tb4_c2)
+    KRAJ_SHORT = {
+        "Hl. m. Praha": "PHA", "Středočeský": "STC", "Jihočeský": "JHC", "Plzeňský": "PLK",
+        "Karlovarský": "KVK", "Ústecký": "ULK", "Liberecký": "LBK", "Královéhradecký": "HKK",
+        "Pardubický": "PAK", "Vysočina": "VYS", "Jihomoravský": "JHM", "Olomoucký": "OLK",
+        "Zlínský": "ZLK", "Moravskoslezský": "MSK",
+    }
+    def clean_grav_name(name: str, redizo: str) -> str:
+        s = str(name).strip()
+        s = s.replace("Vyšší polic.škola a Střed.polic.škola MV", "VPŠ a SPŠ MV")
+        s = s.replace("Bezpečnostně právní akademie, stř. škola", "Bezpečnostně právní akademie")
+        s = s.replace("Cyrilometodějské gymnázium, SPedŠ a MŠ", "Cyrilometodějské gymn. a SPedŠ")
+        s = s.replace("Krkonošské gymnázium a Střední odborná škola", "Krkonošské gymn. a SOŠ (Vrchlabí)")
+        s = s.replace("Gymn., SOŠ a Střední zdravot. škola", "Gymn., SOŠ a SZŠ (Jilemnice)")
+        s = s.replace("Akademie ped., soc. a hot. - SOŠ, s.r.o.", "Akademie ped., soc. a hot. (Kolín/Brno)")
+        s = s.replace("Střední škola rybářská a vodohospodářská", "SŠ rybářská a vodohospodářská")
+        s = s.replace("Střední odborné učiliště, Valašské Klobouky", "SOU Valašské Klobouky")
+        if redizo == "651014271":
+            s = "Bezpečnostně právní akad. (Svatoň./P9)"
+        return s if len(s) <= 42 else s[:41] + "…"
+
+    g_headers = ["Zdrojová škola → cílová škola", "Kraje (Z→C)", "Skut.", "Oček.", "Lift", "km", "JPZ (b.)"]
     g_rows = []
     for r in df_grav.head(10).itertuples(index=False):
-        s_short = str(r.src_nazev)[:38] + ("…" if len(str(r.src_nazev)) > 38 else "")
-        d_short = str(r.dst_nazev)[:38] + ("…" if len(str(r.dst_nazev)) > 38 else "")
+        s_short = clean_grav_name(r.src_nazev, r.src_redizo)
+        d_short = clean_grav_name(r.dst_nazev, r.dst_redizo)
+        bn = str(getattr(r, "branch_note", "") or "")
+        marker = "*" if bn.startswith("Skryté") else ("†" if bn.startswith("Sousední") else "")
+        kraj_pair = f"{KRAJ_SHORT.get(str(r.src_kraj), str(r.src_kraj))}→{KRAJ_SHORT.get(str(r.dst_kraj), str(r.dst_kraj))}"
         g_rows.append([
-            f"{s_short} → {d_short}",
-            str(r.src_kraj),
+            f"{s_short} → {d_short}{marker}",
+            kraj_pair,
             fmt_cz(r.weight, 0),
             fmt_cz(r.expected_w, 2),
             f"{fmt_cz(r.excess_lift, 1)}×",
             fmt_cz(r.dist_km, 1),
             fmt_cz(r.avg_jpz, 1),
         ])
-    add_s4(build_styl1_table(doc, g_headers, g_rows, [6.9, 2.4, 1.1, 1.2, 1.4, 1.1, 1.4], right_align_cols={2, 3, 4, 5, 6}, font_size_pt=7.6))
-    add_s4(make_note_below("Zdroj: Vlastní plnomaticový PPML model nad 1 039 486 aktivními páry (1 358/1 361 škol geokódováno podle 5místného PSČ)."))
+    add_s4(build_styl1_table(doc, g_headers, g_rows, [7.3, 2.0, 1.0, 1.2, 1.4, 1.1, 1.5], right_align_cols={2, 3, 4, 5, 6}, font_size_pt=7.5))
+    add_s4(make_note_below("Poznámka: * skryté odloučené pracoviště pod jedním REDIZO (výuka v jiném kraji než sídlo); † sousední města přes krajskou hranici; Skut. = skutečný tok; Oček. = očekávaný tok PPML; Lift = poměr skutečný/očekávaný. Robustnostní kontrola s fixními efekty škol potvrzuje vzdálenostní bariéru ($\\beta_3^{\\text{FE}} = -0{,}8007$; $\\text{pseudo-}R^2 = 0{,}2602$). Zdroj: Vlastní plnomaticový PPML model nad 1 039 486 aktivními páry (1 358/1 361 škol geokódováno podle 5místného PSČ)."))
 
-    # B.5: Webapp 8 modules, QR callout & live screenshot
-    add_s4_subh("**B.5 Interaktivní webová aplikace, otevřené exporty a reprodukovatelnost**")
+    # B.5: Webapp 8 modules, QR callout & live screenshot (starts on its own page so never splits)
+    tb5_c1, tb5_c2 = make_template_caption_pair(
+        "Tabulka", "Tab.", "B.", "5",
+        "Interaktivní webová aplikace, otevřené exporty a reprodukovatelnost",
+        bookmark_name="ref_tab_B_5",
+        page_break_before=True,
+    )
+    add_s4(tb5_c1)
+    add_s4(tb5_c2)
     m_headers = ["Modul webové aplikace", "Hlavní analytická funkce a přínos pro CI praxi"]
     m_rows = [
-        ["1. Průzkumník školy", "Ego-síť tří vrstev (2024–2026, 1. i 2. kolo), filtr KKOV, skrytí rivalové, živý třísignálový semafor I&W a komplexní vícestránkový PDF/tiskový profil školy (manažerský přehled, grafy, obory, rivalové a stres-test)"],
-        ["2. Porovnávač & JPZ", "Přímé srovnání 2–3 vybraných škol a orientace šancí přijetí podle bodového výsledku uchazeče z JPZ"],
-        ["3. Kraje a obory", "Čisté saldo, přeshraniční koridory 14 krajů, mezioborová kaskáda 20 skupin KKOV a matice zřizovatelů"],
+        ["1. Průzkumník školy", "Ego-síť tří vrstev (2024–2026, 1. i 2. kolo), filtr KKOV, skrytí rivalové, rozpad oborů včetně DA 2035/2040, živý třísignálový semafor I&W a vícestránkový PDF/tiskový profil školy"],
+        ["2. Porovnávač & JPZ", "Přímé srovnání 2–3 vybraných škol a orientace šancí přijetí podle bodového výsledku uchazeče z JPZ (ČJ + MA)"],
+        ["3. Kraje a obory", "Čisté saldo, přeshraniční koridory 14 krajů, mezioborová kaskáda 20 skupin KKOV (262 oborů 2024–2026) a matice zřizovatelů"],
         ["4. Mapa ČR", "Prostorová síť mezikrajských a meziměstských toků s jednotnou znaménkovou bilancí a filtrem minimální váhy"],
         ["5. Mapa pozic (NSI × JPZ)", "Rozložení škol v kvadrantech 5 archetypů s meziroční trajektorií pozic (2024→2026) a odlišením velikosti kapacit"],
-        ["6. Stres-test & Data", "Simulátor dopadu demografické projekce do roku 2035 s přepínačem 3 věkových kohort (11, 13 a 15 let) a stažitelnými exporty"],
-        ["7. Studie & shrnutí", "Interaktivní syntéza 5 hlavních empirických zjištění, typické případové studie a přímé stažení plného PDF reportu"],
-        ["8. Průvodce & slovník", "Metodické definice ukazatelů (NSI, trofická koherence, PPML, I&W prahy), etický práh n ≥ 30 a interpretační zásady"],
+        ["6. Stres-test & Data", "Interaktivní What-if simulátor do let 2035 a 2040 s oddělením proudů u smíšených gymnázií, krajský CSV export registru I&W, kohorty 11/13/15 let a 11 otevřených exportů (1 GEXF, 10 CSV)"],
+        ["7. Studie & shrnutí", "Interaktivní syntéza 5 hlavních empirických zjištění, typické případové studie a přímé stažení plného PDF reportu (tlačítko Studie PDF v záhlaví)"],
+        ["8. Průvodce & slovník", "Metodické definice ukazatelů (NSI, trofická koherence, PPML, I&W prahy), směrovost V1–V3 (A → B), etický práh n ≥ 30 i sub-kohort n₉ ≥ 30"],
     ]
     add_s4(build_styl1_table(doc, m_headers, m_rows, [4.2, 11.3], font_size_pt=7.8))
     add_s4(make_note_below("Poznámka: Aplikace nevyžaduje backend, ukládá stav v URL pro sdílení a exportuje grafy v PNG s licencí CC BY 4.0."))
@@ -1294,27 +1604,12 @@ def main() -> None:
         append_rich_inline(p_q._p, qline, size_pt=8.4)
     add_s4(qr_tbl._tbl)
 
-    # Obrázek B.1 (Explicit B.1 Titulek caption so STYLEREF 1 never resolves to Chapter 4)
-    fb1 = make_p("Titulek")
-    fb1_pr = fb1.find(qn("w:pPr"))
-    fb1_pr.append(OxmlElement("w:keepNext"))
-    sp_fb1 = OxmlElement("w:spacing")
-    sp_fb1.set(qn("w:before"), "140")
-    sp_fb1.set(qn("w:after"), "20")
-    fb1_pr.append(sp_fb1)
-    jc_fb1 = OxmlElement("w:jc")
-    jc_fb1.set(qn("w:val"), "left")
-    fb1_pr.append(jc_fb1)
-    add_run_xml(fb1, "Obrázek B.1", bold=True)
-
-    fb2 = make_p("Titulek")
-    fb2_pr = fb2.find(qn("w:pPr"))
-    fb2_pr.append(OxmlElement("w:keepNext"))
-    sp_fb2 = OxmlElement("w:spacing")
-    sp_fb2.set(qn("w:before"), "0")
-    sp_fb2.set(qn("w:after"), "80")
-    fb2_pr.append(sp_fb2)
-    append_rich_inline(fb2, "Náhled živé webové aplikace – ego-síť školy a integrovaný semafor I&W", base_italic=True)
+    # Obrázek B.1 (Explicit B.1 Titulek caption with bookmark so STYLEREF 1 never resolves to Chapter 4)
+    fb1, fb2 = make_template_caption_pair(
+        "Obrázek", "Obr.", "B.", "1",
+        "Náhled živé webové aplikace – ego-síť školy a integrovaný semafor I&W",
+        bookmark_name="ref_obr_B_1",
+    )
 
     add_s4(fb1)
     add_s4(fb2)

@@ -44,7 +44,7 @@ export interface CompareHost {
 }
 
 const COMPARE_LINE_COLORS = ["#0F766E", "#4F46E5", "#E11D48"];
-const CURVE_YEARS = ["2026", "2028", "2030", "2032", "2035"];
+const CURVE_YEARS = ["2026", "2028", "2030", "2032", "2035", "2037", "2040"];
 
 let compareCurvesChart: ECharts | null = null;
 let wired = false;
@@ -425,13 +425,13 @@ function renderSchoolsComparison(host: CompareHost): void {
 
       <div class="cmp-card">
         <div class="cmp-card-head">
-          <h4>Demografický výhled počtu přijatých (2026–2035)</h4>
+          <h4>Demografický výhled počtu přijatých (2026–2040)</h4>
           <button type="button" class="btn-export-png" id="cmp-export-curves-png" title="Stáhnout PNG">Stáhnout PNG</button>
         </div>
         <div id="compare-curves-chart" class="chart-box-sm"></div>
         ${
           selected.every((s) => CURVE_YEARS.every((yr) => (s.curve?.[yr] ?? 0) === 0))
-            ? `<p class="fg-muted mt-sm">Všechny vybrané školy si v simulaci DA do roku 2035 udrží plnou naplněnost (0 % změna celkového počtu přijatých); demografický pokles u nich tlumí převis poptávky.</p>`
+            ? `<p class="fg-muted mt-sm">Všechny vybrané školy si v simulaci DA do roku 2040 udrží plnou naplněnost (0 % změna celkového počtu přijatých); demografický pokles u nich tlumí převis poptávky.</p>`
             : ""
         }
       </div>
@@ -467,7 +467,7 @@ function renderSchoolsComparison(host: CompareHost): void {
   contentEl.querySelector("#cmp-export-curves-png")?.addEventListener("click", () => {
     exportEChartsPng(compareCurvesChart, {
       filename: `porovnani-krivek-${selected.map((s) => s.id).join("-")}.png`,
-      title: "Porovnání demografické projekce přijatých (2026–2035)",
+      title: "Porovnání demografické projekce přijatých (2026–2040)",
       subtitle: selected.map((s) => shortLabel(s.n, 32)).join(" vs. "),
       legendItems: selected.map((s, idx) => ({
         label: shortLabel(s.n, 28),
