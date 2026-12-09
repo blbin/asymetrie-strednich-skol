@@ -3223,6 +3223,17 @@ tr.is-field-active .field-filter-link {
   gap: 8px;
 }
 
+.iw-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.iw-title-wrap .tip-btn {
+  margin-left: 0;
+}
+
 .iw-title {
   font-size: 12px;
   font-weight: 600;
@@ -3235,6 +3246,15 @@ tr.is-field-active .field-filter-link {
   padding: 1px 7px;
   border-radius: 999px;
   white-space: nowrap;
+}
+
+.iw-badge[data-tip] {
+  cursor: help;
+}
+
+.iw-badge[data-tip]:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
 }
 
 .iw-badge.is-high {

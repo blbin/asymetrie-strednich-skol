@@ -2064,43 +2064,31 @@ function renderExplorer(): void {
   const onlyOut = topOut.filter((e) => !bothIds.has(e[1]));
   const mutual = [...bothIds];
 
-  const inSpan = Math.min(Math.PI * 0.94, Math.max(Math.PI * 0.68, onlyIn.length * 0.13));
-  const inStart = Math.PI - inSpan / 2;
   onlyIn.forEach((e, idx) => {
     const id = e[0];
     if (placed.has(id)) return;
     placed.add(id);
     const nb = schoolById.get(id);
-    const angle =
-      onlyIn.length === 1
-        ? Math.PI
-        : inStart + (idx / (onlyIn.length - 1)) * inSpan;
-    const r = 1.18 + (idx % 2) * 0.36;
+    const t = onlyIn.length === 1 ? 0 : -1 + (2 * idx) / (onlyIn.length - 1);
     graph.addNode(id, {
       label: nb ? `${shortLabel(nb.n, 20)} (${e[2]})` : `${id} (${e[2]})`,
-      x: Math.cos(angle) * r,
-      y: Math.sin(angle) * r,
+      x: -1.15 - Math.sqrt(Math.max(0, 1 - 0.65 * t * t)) * 0.45,
+      y: t * 1.15,
       size: 6 + (e[2] / maxW) * 8,
       color: "#2B7A78",
     });
   });
 
-  const outSpan = Math.min(Math.PI * 0.94, Math.max(Math.PI * 0.68, onlyOut.length * 0.13));
-  const outStart = -outSpan / 2;
   onlyOut.forEach((e, idx) => {
     const id = e[1];
     if (placed.has(id)) return;
     placed.add(id);
     const nb = schoolById.get(id);
-    const angle =
-      onlyOut.length === 1
-        ? 0
-        : outStart + (idx / (onlyOut.length - 1)) * outSpan;
-    const r = 1.18 + (idx % 2) * 0.36;
+    const t = onlyOut.length === 1 ? 0 : -1 + (2 * idx) / (onlyOut.length - 1);
     graph.addNode(id, {
       label: nb ? `${shortLabel(nb.n, 20)} (${e[2]})` : `${id} (${e[2]})`,
-      x: Math.cos(angle) * r,
-      y: Math.sin(angle) * r,
+      x: 1.15 + Math.sqrt(Math.max(0, 1 - 0.65 * t * t)) * 0.45,
+      y: t * 1.15,
       size: 6 + (e[2] / maxW) * 8,
       color: "#C85A32",
     });
@@ -2150,10 +2138,10 @@ function renderExplorer(): void {
         labelFont: "Inter, sans-serif",
         labelSize: 11,
         labelWeight: "500",
-        labelDensity: 0.55,
-        labelGridCellSize: 190,
+        labelDensity: 0.45,
+        labelGridCellSize: 220,
         labelRenderedSizeThreshold: 6,
-        stagePadding: 125,
+        stagePadding: 130,
         defaultEdgeType: "arrow",
       });
       if (!sigmaBound) {
@@ -2533,7 +2521,21 @@ function renderInspector(
   const nsiClass = nsiVal !== null && nsiVal > 0.25 ? "pos" : nsiVal !== null && nsiVal < -0.25 ? "neg" : "";
 
   // Live 3-Signal Early Warning (I&W) Scorecard (Chapter 4 thresholds)
-  const iwSignals: Array<{ title: string; status: "high" | "med" | "low" | "na"; badge: string; detail: string }> = [];
+  const iwTipStructural =
+    "Měří dlouhodobou zranitelnost školy při poklesu ročníků. P2+ = podíl přijatých z 2.–5. priority, NSI = čistý přeliv (−1 až +1), kraj = demografie kraje do 2035, DA 2035 = simulovaná změna přijatých. Kritické: P2+ > 35 %, NSI < −0,25 a kraj < −8 %. Zvýšené: P2+ > 35 % nebo DA 2035 ≤ −10 %. Jinak Stabilní.";
+  const iwTipJpzTrend =
+    "Sleduje změnu bodového odstupu uchazečů přelitých do školy oproti celostátnímu mediánu JPZ daného roku. Varování: pokles > 2,5 b.; Mírný pokles: −1,0 až −2,5 b.; Bez propadu: ≥ −1,0 b. Nehodnotí se při změně kapacity ≥ 25 % (Změna portfolia) ani při příchozím přelivu < 10 žáků (Malý vzorek).";
+  const iwTipHhi =
+    "Měří závislost příchozího přelivu (V2, hrany ≥ 2 žáci) na malém počtu zdrojových škol a jiných krajích. HHI (0–1): čím vyšší, tím větší závislost na 1–2 školách; přeshraničně = podíl z jiných krajů. Koncentrované: HHI > 0,40 nebo > 20 %; Střední vazba: > 0,25 nebo > 12 %; jinak Diverzifikované.";
+
+  const iwSignals: Array<{
+    title: string;
+    status: "high" | "med" | "low" | "na";
+    badge: string;
+    detail: string;
+    tip: string;
+    badgeTip: string;
+  }> = [];
   const kdemoVal = s.kdemo ?? 0;
   if (s.dep > 35 && s.nsi < -0.25 && kdemoVal < -8) {
     iwSignals.push({
@@ -2541,13 +2543,26 @@ function renderInspector(
       status: "high",
       badge: "Kritické riziko",
       detail: `P2+ ${fmtNum(s.dep, 1, " %")} (> 35 %), NSI ${fmtSigned(s.nsi, 2)}, kraj ${fmtSigned(kdemoVal, 1, " %")}`,
+      tip: iwTipStructural,
+      badgeTip:
+        "Škola současně spoléhá na přeliv z 2.+ priorit (P2+ > 35 %), je čistým příjemcem přelivu (NSI < −0,25) a leží v demograficky klesajícím kraji (< −8 % do 2035).",
     });
   } else if (s.dep > 35 || (s.da35 !== null && s.da35 <= -10)) {
+    const depHigh = s.dep > 35;
+    const daLow = s.da35 !== null && s.da35 <= -10;
+    const medBadgeTip =
+      depHigh && daLow
+        ? "Škola má vysokou závislost na 2.+ prioritách (P2+ > 35 %) a simulace DA 2035 ukazuje pokles přijatých alespoň o 10 %, ale nesplňuje všechny tři podmínky kritického rizika."
+        : depHigh
+          ? "Škola je výrazně závislá na přijatých z 2.+ priorit (P2+ > 35 %), takže je citlivá na pokles převisu na okolních školách."
+          : "Demografická simulace DA 2035 promítá pokles přijatých alespoň o 10 % i přes nižší současnou závislost na 2.+ prioritách.";
     iwSignals.push({
       title: "1. Strukturální expozice",
       status: "med",
       badge: "Zvýšené riziko",
       detail: `P2+ ${fmtNum(s.dep, 1, " %")} · DA 2035: ${fmtSigned(s.da35, 1, " %")}`,
+      tip: iwTipStructural,
+      badgeTip: medBadgeTip,
     });
   } else {
     iwSignals.push({
@@ -2555,6 +2570,9 @@ function renderInspector(
       status: "low",
       badge: "Stabilní",
       detail: `P2+ ${fmtNum(s.dep, 1, " %")} · DA 2035: ${fmtSigned(s.da35, 1, " %")}`,
+      tip: iwTipStructural,
+      badgeTip:
+        "Závislost na přelivu z 2.+ priorit je do 35 % a demografický stres-test DA 2035 neukazuje propad o 10 % a více.",
     });
   }
 
@@ -2581,6 +2599,8 @@ function renderInspector(
         status: "na",
         badge: "Změna portfolia",
         detail: `Kapacita ${fmtSigned(kapChgPct, 0, " %")} (${fmtNum(refPt.kap, 0)} → ${fmtNum(pt26.kap, 0)}) – sloučení / změna oborů`,
+        tip: iwTipJpzTrend,
+        badgeTip: `Kapacita školy se mezi lety ${refPt.year} a 2026 změnila o ${fmtSigned(kapChgPct, 0, " %")} (≥ 25 %), např. sloučením škol či změnou oborů. Srovnání JPZ přelivu v čase by bylo zkreslené, proto se signál nehodnotí.`,
       });
     } else if (wInRef < 10 || wIn26 < 10) {
       iwSignals.push({
@@ -2588,6 +2608,9 @@ function renderInspector(
         status: "na",
         badge: "Malý vzorek",
         detail: `Příchozí přeliv pod prahem spolehlivosti (${refPt.year}: n = ${fmtNum(wInRef, 0)}, 2026: n = ${fmtNum(wIn26, 0)}; min. 10)`,
+        tip: iwTipJpzTrend,
+        badgeTip:
+          "V jednom z porovnávaných let přišlo přelivem méně než 10 žáků, takže meziroční změnu průměrného JPZ nelze spolehlivě vyhodnotit.",
       });
     } else {
       const dDelta = +(pt26.delta - refPt.delta).toFixed(1);
@@ -2597,6 +2620,8 @@ function renderInspector(
           status: "high",
           badge: "Varování",
           detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku (práh < −2,5 b.)`,
+          tip: iwTipJpzTrend,
+          badgeTip: `Odstup průměrného JPZ příchozího přelivu oproti mediánu roku klesl mezi lety ${refPt.year} a 2026 o ${fmtNum(Math.abs(dDelta), 1, " b.")} (více než práh 2,5 b.) – přicházejí slabší přelití uchazeči.`,
         });
       } else if (dDelta < -1.0) {
         iwSignals.push({
@@ -2604,6 +2629,8 @@ function renderInspector(
           status: "med",
           badge: "Mírný pokles",
           detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+          tip: iwTipJpzTrend,
+          badgeTip: `Odstup JPZ příchozího přelivu oproti mediánu roku mírně klesl (${fmtSigned(dDelta, 1, " b.")}), zatím však nepřekročil varovný práh −2,5 b.`,
         });
       } else {
         iwSignals.push({
@@ -2611,6 +2638,8 @@ function renderInspector(
           status: "low",
           badge: "Bez propadu",
           detail: `${fmtSigned(dDelta, 1, " b.")} oproti mediánu roku`,
+          tip: iwTipJpzTrend,
+          badgeTip: `Kvalita uchazečů příchozích přelivem oproti celostátnímu mediánu neklesá (${fmtSigned(dDelta, 1, " b.")}).`,
         });
       }
     }
@@ -2620,6 +2649,10 @@ function renderInspector(
       status: "na",
       badge: extendedEdges ? "Nehodnoceno" : "Načítám…",
       detail: extendedEdges ? "Chybí srovnatelné JPZ přelivu v předchozích letech" : "Čekám na data 2024–2025",
+      tip: iwTipJpzTrend,
+      badgeTip: extendedEdges
+        ? "Pro tuto školu chybí srovnatelná data JPZ příchozího přelivu v předchozích letech."
+        : "Historická data přelivů 2024–2025 se právě načítají.",
     });
   }
 
@@ -2634,18 +2667,34 @@ function renderInspector(
     }, 0);
     const cbPct = (cbWeight / wInSum) * 100;
     if (hhi > 0.4 || cbPct > 20) {
+      const highBadgeTip =
+        hhi > 0.4 && cbPct > 20
+          ? "Příchozí přeliv je silně soustředěn do malého počtu zdrojových škol (HHI > 0,40) a přes 20 % žáků přichází z jiných krajů."
+          : hhi > 0.4
+            ? "Příchozí přeliv silně závisí na jedné či dvou zdrojových školách (HHI > 0,40); změna jejich kapacity či poptávky může školu citelně zasáhnout."
+            : "Více než 20 % příchozího přelivu pochází ze škol v jiných krajích – škola je citlivá na změny za hranicí vlastního kraje.";
       iwSignals.push({
         title: "3. Koncentrace zdrojů (HHI)",
         status: "high",
         badge: "Koncentrované",
         detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
+        tip: iwTipHhi,
+        badgeTip: highBadgeTip,
       });
     } else if (hhi > 0.25 || cbPct > 12) {
+      const medBadgeTip =
+        hhi > 0.25 && cbPct > 12
+          ? "Příchozí přeliv má střední koncentraci do několika klíčových škol (HHI > 0,25) a současně zvýšený podíl žáků z jiných krajů (> 12 %)."
+          : hhi > 0.25
+            ? "Příchozí přeliv je středně soustředěn do několika hlavních zdrojových škol (HHI > 0,25), ale pod varovným prahem 0,40."
+            : "Přes 12 % příchozího přelivu přichází ze škol v jiných krajích (pod varovným prahem 20 %).";
       iwSignals.push({
         title: "3. Koncentrace zdrojů (HHI)",
         status: "med",
         badge: "Střední vazba",
         detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
+        tip: iwTipHhi,
+        badgeTip: medBadgeTip,
       });
     } else {
       iwSignals.push({
@@ -2653,6 +2702,9 @@ function renderInspector(
         status: "low",
         badge: "Diverzifikované",
         detail: `HHI = ${fmtNum(hhi, 2)} · přeshraničně ${fmtNum(cbPct, 1, " %")}`,
+        tip: iwTipHhi,
+        badgeTip:
+          "Příchozí přeliv je rozložen mezi více zdrojových škol (HHI ≤ 0,25) převážně v rámci vlastního kraje (přeshraničně ≤ 12 %).",
       });
     }
   } else {
@@ -2661,6 +2713,8 @@ function renderInspector(
       status: "na",
       badge: "Nízký přítok",
       detail: `Příchozí V2 nad prahem w ≥ 2 činí ${fmtNum(wInSum, 0)} žáků`,
+      tip: iwTipHhi,
+      badgeTip: `Celkový příchozí přeliv V2 (hrany ≥ 2 žáci) činí jen ${fmtNum(wInSum, 0)} žáků (pod prahem 5), proto koncentraci zdrojů HHI nelze smysluplně hodnotit.`,
     });
   }
 
@@ -2700,8 +2754,11 @@ function renderInspector(
               (sig) => `
             <div class="iw-row">
               <div class="iw-row-top">
-                <span class="iw-title">${esc(sig.title)}</span>
-                <span class="iw-badge is-${sig.status}">${esc(sig.badge)}</span>
+                <span class="iw-title-wrap">
+                  <span class="iw-title">${esc(sig.title)}</span>
+                  ${tipIcon(sig.tip, `Vysvětlení signálu: ${sig.title}`)}
+                </span>
+                <span class="iw-badge is-${sig.status}" data-tip="${esc(sig.badgeTip)}" tabindex="0">${esc(sig.badge)}</span>
               </div>
               <div class="iw-detail">${esc(sig.detail)}</div>
             </div>
@@ -5539,12 +5596,25 @@ function renderWhatIfSimulator(): void {
 
   let riskBadge = "Stabilní";
   let riskCls = "is-low";
+  let riskTip = "Simulovaná naplněnost v roce 2035 neklesá pod 88 % a pokles přijatých oproti roku 2026 nepřesahuje 7 %.";
   if (occ35 < 75 || chgVs26 <= -15) {
     riskBadge = "Kritické riziko";
     riskCls = "is-high";
+    riskTip =
+      occ35 < 75 && chgVs26 <= -15
+        ? "Naplněnost upravené kapacity v roce 2035 klesá pod 75 % a počet přijatých padá alespoň o 15 % oproti roku 2026."
+        : occ35 < 75
+          ? "Naplněnost upravené kapacity v roce 2035 klesá pod kritický práh 75 %."
+          : "Počet přijatých v roce 2035 klesá alespoň o 15 % oproti roku 2026.";
   } else if (occ35 < 88 || chgVs26 <= -7) {
     riskBadge = "Zvýšené riziko";
     riskCls = "is-med";
+    riskTip =
+      occ35 < 88 && chgVs26 <= -7
+        ? "Naplněnost upravené kapacity je pod 88 % a počet přijatých klesá alespoň o 7 % oproti roku 2026."
+        : occ35 < 88
+          ? "Naplněnost upravené kapacity v roce 2035 klesá pod 88 %."
+          : "Počet přijatých v roce 2035 klesá alespoň o 7 % oproti roku 2026.";
   }
 
   outEl.innerHTML = `
@@ -5564,8 +5634,8 @@ function renderWhatIfSimulator(): void {
       <span class="ft-kpi-sub">Volných míst: ${fmtNum(Math.max(0, adjCap - projPrij35), 0)}</span>
     </div>
     <div class="whatif-kpi">
-      <span class="ft-kpi-lbl">Signál I&amp;W po zásahu</span>
-      <div><span class="iw-badge ${riskCls}">${riskBadge}</span></div>
+      <span class="ft-kpi-lbl">Signál I&amp;W po zásahu ${tipIcon("Kritické riziko: naplněnost < 75 % nebo pokles přijatých ≤ −15 % oproti 2026; Zvýšené riziko: naplněnost < 88 % nebo pokles ≤ −7 %; jinak Stabilní.", "Vysvětlení prahů signálu I&W po zásahu")}</span>
+      <div><span class="iw-badge ${riskCls}" data-tip="${esc(riskTip)}" tabindex="0">${riskBadge}</span></div>
       <span class="ft-kpi-sub">Základní DA 2035 bez zásahu: ${fmtSigned(s.da35, 1, " %")}</span>
     </div>
   `;
