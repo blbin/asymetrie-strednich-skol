@@ -1284,7 +1284,7 @@ def main() -> None:
 
     qr_lines = [
         "**Živá webová aplikace:** `https://patriktrejtnar.cz/asymetrie-strednich-skol`",
-        "**Otevřený repozitář:** `https://github.com/blbin/asymetrie-ss` (webová aplikace, analytické skripty Python/Cypher, technická příloha, PRISMA audit 27 zdrojů a stažitelné PDF reportu)",
+        "**Otevřený repozitář:** `https://github.com/blbin/asymetrie-strednich-skol` (webová aplikace, analytické skripty Python/Cypher, technická příloha, PRISMA audit 27 zdrojů a stažitelné PDF reportu)",
         "**Exporty pro datovou žurnalistiku:** Síťový graf Gephi Lite `.gexf` (1 042 škol, 3 666 hran V2) a 10 čistých UTF-8-BOM CSV sad pro Datawrapper / Flourish (náhled viz Obrázek B.1).",
     ]
     for idx_ql, qline in enumerate(qr_lines):

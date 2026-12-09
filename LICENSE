@@ -1,0 +1,136 @@
+Copyright (c) 2026 Patrik Trejtnar
+
+This repository uses a dual non-commercial licensing structure:
+
+1. Source Code (`src/`, `analysis/scripts/`, build and configuration files):
+   Licensed under the PolyForm Noncommercial License 1.0.0
+   (https://polyformproject.org/licenses/noncommercial/1.0.0/).
+
+2. Academic Report, Documentation, Figures, and Derived Analytical Exports
+   (`analysis/docs/`, `public/report_ci_cermat_csu.pdf`, `public/exports/`):
+   Licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+   International License (CC BY-NC-SA 4.0)
+   (https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+3. Third-Party Open Datasets Attribution:
+   Underlying raw and derived public datasets originate from CERMAT
+   (https://data.cermat.cz/), the Czech Statistical Office / ČSÚ (DataStat &
+   publication 130052-24, https://csu.gov.cz/), the Ministry of Education,
+   Youth and Sports / MŠMT (https://isv.gov.cz/), and GeoNames (CC BY 4.0,
+   https://download.geonames.org/). All third-party data remain subject to their
+   respective source terms.
+
+Required Notice: Copyright (c) 2026 Patrik Trejtnar (https://patriktrejtnar.cz/asymetrie-strednich-skol)
+
+================================================================================
+1. PolyForm Noncommercial License 1.0.0
+================================================================================
+
+https://polyformproject.org/licenses/noncommercial/1.0.0
+
+## Acceptance
+
+In order to get any license under these terms, you must agree to them as both
+strict obligations and conditions to all your licenses.
+
+## Copyright License
+
+The licensor grants you a copyright license for the software to do everything
+you might do with the software that would otherwise infringe the licensor's
+copyright in it for any permitted purpose. However, you may only distribute the
+software according to Distribution License and make changes or new works based on
+the software according to Changes and New Works License.
+
+## Distribution License
+
+The licensor grants you an additional copyright license to distribute copies of
+the software. Your license to distribute covers distributing the software with
+changes and new works permitted by Changes and New Works License.
+
+## Notices
+
+You must ensure that anyone who gets a copy of any part of the software from you
+also gets a copy of these terms or the URL for them above, as well as copies of
+any plain-text lines beginning with `Required Notice:` that the licensor
+provided with the software. For example:
+
+> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+
+## Changes and New Works License
+
+The licensor grants you an additional copyright license to make changes and new
+works based on the software for any permitted purpose.
+
+## Patent License
+
+The licensor grants you a patent license for the software that covers patent
+claims the licensor can license, or becomes able to license, that you would
+infringe by using the software.
+
+## Noncommercial Purposes
+
+Any noncommercial purpose is a permitted purpose.
+
+## Personal Uses
+
+Personal use for research, experiment, and testing for the benefit of public
+knowledge, personal study, private entertainment, hobby projects, amateur
+pursuits, or religious observance, without any anticipated commercial
+application, is use for a permitted purpose.
+
+## Noncommercial Organizations
+
+Use by any charitable organization, educational institution, public research
+organization, public safety or health organization, environmental protection
+organization, or government institution is use for a permitted purpose
+regardless of the source of funding or obligations resulting.
+
+## Fair Use
+
+The license is not intended to restrict or condition any use that is fair use
+under copyright law.
+
+## No Other Rights
+
+The licenses granted above are the only licenses granted under these terms. No
+other licenses are granted, whether by implication, estoppel, or otherwise.
+Without limiting that rule, these terms do not grant any patent, trademark, or
+trade secret rights.
+
+## Patent Defense
+
+Any patent claim assertion you bring against the licensor, with respect to the
+software or any work based on the software, terminates your patent license
+immediately. These terms terminate automatically for you if you initiate patent
+litigation against anyone alleging that the software infringes a patent.
+
+## Violations
+
+The first time you violate these terms, your licenses will automatically
+reinstate if you cure the violation within 30 days of discovery. They terminate
+permanently if you do not cure within 30 days, or if you violate these terms
+again after curing.
+
+## No Liability
+
+As far as the law allows, the software comes as is, without any warranty, and
+the licensor will not be liable to you for any damages arising out of these
+terms or the use or distribution of the software, under any legal theory.
+
+## Definitions
+
+* **Licensor** means the person or entity offering these terms.
+* **Software** means the software code the licensor makes available under
+  these terms.
+* **You** means the individual or entity agreeing to these terms.
+
+================================================================================
+2. Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+================================================================================
+
+The academic report, documentation, figures, and derived analytical exports in
+`analysis/docs/`, `public/report_ci_cermat_csu.pdf`, and `public/exports/` are
+licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+International License. To view a copy of this license, visit
+https://creativecommons.org/licenses/by-nc-sa/4.0/ or send a letter to Creative
+Commons, PO Box 1866, Mountain View, CA 94042, USA.

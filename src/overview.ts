@@ -173,7 +173,7 @@ export function renderOverviewView(
           <button type="button" class="btn-primary" id="ov-go-explorer">Otevřít Průzkumník školy</button>
           <button type="button" class="btn-secondary" id="ov-go-compare">Porovnávač &amp; JPZ</button>
           <a class="btn-secondary" href="./report_ci_cermat_csu.pdf" target="_blank" rel="noopener noreferrer">Stáhnout report (PDF)</a>
-          <a class="btn-secondary" href="https://github.com/blbin/asymetrie-ss" target="_blank" rel="noopener noreferrer">Kód &amp; repozitář (GitHub)</a>
+          <a class="btn-secondary" href="https://github.com/blbin/asymetrie-strednich-skol" target="_blank" rel="noopener noreferrer">Kód &amp; repozitář (GitHub)</a>
         </div>
       </div>
       <div class="ov-kpi-grid">

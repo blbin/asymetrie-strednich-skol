@@ -3,4 +3,6 @@
 node_modules
 dist
 analysis
+LICENSE
+README.md
 .DS_Store

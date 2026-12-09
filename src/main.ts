@@ -99,7 +99,8 @@ let geoJsonPromise: Promise<boolean> | null = null;
 let geoDataFailed = false;
 
 const defaultInspectorOpen = typeof window === "undefined" || window.innerWidth > 1024;
-const inspectorOpenState: Record<"fields" | "flows" | "rivals" | "curve", boolean> = {
+const inspectorOpenState: Record<"iw" | "fields" | "flows" | "rivals" | "curve", boolean> = {
+  iw: false,
   fields: defaultInspectorOpen,
   flows: defaultInspectorOpen,
   rivals: defaultInspectorOpen,
@@ -2364,28 +2365,53 @@ function renderInspector(
     });
   }
 
+  const iwHighCount = iwSignals.filter((sig) => sig.status === "high").length;
+  const iwMedCount = iwSignals.filter((sig) => sig.status === "med").length;
+  const iwNaCount = iwSignals.filter((sig) => sig.status === "na").length;
+  const iwOverallStatus: "high" | "med" | "low" | "na" =
+    iwHighCount > 0
+      ? "high"
+      : iwMedCount > 0
+        ? "med"
+        : iwNaCount === iwSignals.length
+          ? "na"
+          : "low";
+  const iwOverallBadge =
+    iwHighCount > 0
+      ? `${iwHighCount}/3 varování`
+      : iwMedCount > 0
+        ? `${iwMedCount}/3 zvýšené`
+        : iwNaCount === iwSignals.length
+          ? "Nehodnoceno"
+          : "Stabilní (0/3)";
+
   const iwCardHtml = `
-    <div class="iw-card">
-      <div class="iw-card-head">
-        <span>Semafor včasného varování (I&amp;W)</span>
-        ${tipIcon("Tři prahové signály včasného varování CI: (1) P2+ > 35 % při NSI < −0,25 a poklesu kraje > 8 %; (2) pokles příchozího JPZ 2024→2026 oproti mediánu o více než 2,5 b.; (3) koncentrace příchozích zdrojů HHI > 0,40 nebo přeshraniční podíl > 20 %.", "Vysvětlení semaforu I&W")}
-      </div>
-      <div class="iw-rows">
-        ${iwSignals
-          .map(
-            (sig) => `
-          <div class="iw-row">
-            <div class="iw-row-top">
-              <span class="iw-title">${esc(sig.title)}</span>
-              <span class="iw-badge is-${sig.status}">${esc(sig.badge)}</span>
+    <details class="inspector-section iw-section" data-section="iw"${inspectorOpenState.iw ? " open" : ""}>
+      <summary class="inspector-summary">
+        <span class="inspector-summary-left">
+          <span>Semafor včasného varování (I&amp;W)${activeField ? ` <span class="kpi-scope-tag">celá škola</span>` : ""}</span>
+          ${tipIcon("Tři prahové signály včasného varování CI (za celou školu REDIZO): (1) P2+ > 35 % při NSI < −0,25 a poklesu kraje > 8 %; (2) pokles příchozího JPZ 2024→2026 oproti mediánu o více než 2,5 b.; (3) koncentrace příchozích zdrojů HHI > 0,40 nebo přeshraniční podíl > 20 %.", "Vysvětlení semaforu I&W")}
+        </span>
+        <span class="iw-badge is-${iwOverallStatus}">${esc(iwOverallBadge)}</span>
+      </summary>
+      <div class="inspector-section-body iw-section-body">
+        <div class="iw-rows">
+          ${iwSignals
+            .map(
+              (sig) => `
+            <div class="iw-row">
+              <div class="iw-row-top">
+                <span class="iw-title">${esc(sig.title)}</span>
+                <span class="iw-badge is-${sig.status}">${esc(sig.badge)}</span>
+              </div>
+              <div class="iw-detail">${esc(sig.detail)}</div>
             </div>
-            <div class="iw-detail">${esc(sig.detail)}</div>
-          </div>
-        `
-          )
-          .join("")}
+          `
+            )
+            .join("")}
+        </div>
       </div>
-    </div>
+    </details>
   `;
 
   const rivalsHtml =
@@ -2648,9 +2674,9 @@ function renderInspector(
       ${kpiCardsHtml}
     </div>
 
-    ${iwCardHtml}
-
     ${scopeNoteHtml}
+
+    ${iwCardHtml}
 
     <details class="inspector-section" data-section="fields"${inspectorOpenState.fields ? " open" : ""}>
       <summary class="inspector-summary">
@@ -2830,6 +2856,11 @@ function renderInspector(
     addSchoolToCompare(s.id);
   });
   panel.querySelector("#insp-print-profile")?.addEventListener("click", () => {
+    const iwDet = panel.querySelector<HTMLDetailsElement>('.inspector-section[data-section="iw"]');
+    if (iwDet && !iwDet.open) {
+      iwDet.dataset.preprintOpen = "0";
+      iwDet.open = true;
+    }
     window.print();
   });
   panel.querySelector("#btn-export-insp-curve-png")?.addEventListener("click", () => {
@@ -5875,6 +5906,22 @@ function wireControls(): void {
     },
     { passive: true }
   );
+
+  window.addEventListener("beforeprint", () => {
+    const iwDet = document.querySelector<HTMLDetailsElement>('.inspector-section[data-section="iw"]');
+    if (iwDet && iwDet.dataset.preprintOpen === undefined) {
+      iwDet.dataset.preprintOpen = iwDet.open ? "1" : "0";
+      iwDet.open = true;
+    }
+  });
+
+  window.addEventListener("afterprint", () => {
+    const iwDet = document.querySelector<HTMLDetailsElement>('.inspector-section[data-section="iw"]');
+    if (iwDet && iwDet.dataset.preprintOpen !== undefined) {
+      iwDet.open = iwDet.dataset.preprintOpen === "1";
+      delete iwDet.dataset.preprintOpen;
+    }
+  });
 
   window.addEventListener("resize", () => {
     if (siteHeader && window.innerWidth > 768) {

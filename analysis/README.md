@@ -18,7 +18,7 @@ Reprodukovatelný datový, grafový a webový projekt k semestrální práci **4
 - `exports/figures_web/` – 9 samostatných webových/časopisových vizualizací se záhlavím, podtitulkem a patičkou `Zdroj:` přímo v obrázku (PNG 300 DPI + SVG)
 - `exports/gephi_lite/skoly_preliv_2026.gexf` – orientovaná síť realizovaného přelivu pro Gephi Lite (1 042 škol, 3 666 hran)
 - `exports/datawrapper_csv/` – 10 připravených CSV tabulek (UTF-8-BOM) pro Datawrapper a Flourish
-- `webapp/` – statická interaktivní webová aplikace (Vite + TypeScript + Sigma.js + Apache ECharts) nad `exports/app_data.json` (nasazeno na `https://patriktrejtnar.cz/asymetrie-strednich-skol`, repozitář `https://github.com/blbin/asymetrie-ss`)
+- `webapp/` – statická interaktivní webová aplikace (Vite + TypeScript + Sigma.js + Apache ECharts) nad `exports/app_data.json` (nasazeno na `https://patriktrejtnar.cz/asymetrie-strednich-skol`, repozitář `https://github.com/blbin/asymetrie-strednich-skol`)
 
 ## Požadavky a reprodukce
 
@@ -46,4 +46,4 @@ npm run build
 npm run preview
 ```
 
-Statický výstup `webapp/dist/` nevyžaduje backend a je nasazen na `https://patriktrejtnar.cz/asymetrie-strednich-skol` (zdrojové kódy webové části viz `https://github.com/blbin/asymetrie-ss`).
+Statický výstup `webapp/dist/` nevyžaduje backend a je nasazen na `https://patriktrejtnar.cz/asymetrie-strednich-skol` (zdrojové kódy webové části viz `https://github.com/blbin/asymetrie-strednich-skol`).
