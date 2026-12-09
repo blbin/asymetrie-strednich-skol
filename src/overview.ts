@@ -172,6 +172,7 @@ export function renderOverviewView(
         <div class="ov-hero-cta">
           <button type="button" class="btn-primary" id="ov-go-explorer">Otevřít Průzkumník školy</button>
           <button type="button" class="btn-secondary" id="ov-go-compare">Porovnávač &amp; JPZ</button>
+          <a class="btn-secondary" href="./report_ci_cermat_csu.pdf" target="_blank" rel="noopener noreferrer">Stáhnout report (PDF)</a>
           <a class="btn-secondary" href="https://github.com/blbin/asymetrie-ss" target="_blank" rel="noopener noreferrer">Kód &amp; repozitář (GitHub)</a>
         </div>
       </div>
@@ -223,7 +224,7 @@ export function renderOverviewView(
         <button type="button" class="ov-finding-card" data-ov-tab="map" data-ov-arch="Záchranná síť">
           <span class="ov-num">04</span>
           <strong>Strukturální rozdělení do 5 empirických archetypů</strong>
-          <p>Gravitační tahouni čelí nejnižšímu poklesu (−2,5 %), zatímco Elitní sběrači přelivu (−7,1 %) i Záchranné sítě (−7,9 %) nesou hlavní tíhu úbytku po roce 2030.</p>
+          <p>Gravitační tahouni čelí nejnižšímu poklesu (−2,4 %), zatímco Elitní sběrači přelivu (−7,1 %) i Záchranné sítě (−7,9 %) nesou hlavní tíhu úbytku po roce 2030.</p>
         </button>
         <button type="button" class="ov-finding-card" data-ov-tab="stresstest">
           <span class="ov-num">05</span>

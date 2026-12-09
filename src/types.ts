@@ -185,12 +185,18 @@ export interface AdvancedBundle {
   >;
   gravity_null_model: {
     n_edges: number;
+    n_pairs_full_matrix?: number;
+    zero_flow_share_pct?: number;
     r2: number;
+    ppml_pseudo_r2?: number;
+    ols_r2?: number;
     beta_ln_dist1: number;
+    p_ln_dist1?: number;
     weighted_mean_dist_km: number;
     weighted_median_dist_km: number;
     cross_border_median_dist_km: number;
-    share_same_municipality_pct: number;
+    share_same_psc_pct?: number;
+    share_same_municipality_pct?: number;
     share_over_25km_pct: number;
   };
   top_15_excess_lift: ExcessLiftRow[];

@@ -1020,7 +1020,7 @@
                       <button
                         type="button"
                         class="tip-btn"
-                        data-tip="Simulovaná procentní změna celkového počtu přijatých v roce 2035 oproti roku 2026 při fixních kapacitách (20 replikací Deferred Acceptance)."
+                        data-tip="Simulovaná procentní změna celkového počtu přijatých v roce 2035 oproti roku 2026 při fixních kapacitách (100 replikací Deferred Acceptance)."
                         aria-label="Vysvětlení DA celkem"
                       >?</button>
                     </th>
@@ -1295,7 +1295,7 @@
                 <div class="guide-card-title"><span class="arch-swatch" style="background:#0F4C5C"></span>Gravitační tahoun (278 škol)</div>
                 <div class="guide-card-meta">NSI ≥ +0,25</div>
                 <p class="guide-card-body">
-                  Vysoce poptávané školy, které přetlakem odmítnutých uchazečů sytí ostatní školy. Demograficky nejodolnější (DA 2035: <strong>−2,46 %</strong>). Příklad: Gymnázium Jana Keplera.
+                  Vysoce poptávané školy, které přetlakem odmítnutých uchazečů sytí ostatní školy. Demograficky nejodolnější (DA 2035: <strong>−2,44 %</strong>). Příklady: Gymnázium Jana Keplera, Smíchovská SPŠ.
                 </p>
               </div>
               <div class="guide-card">
@@ -1309,7 +1309,7 @@
                 <div class="guide-card-title"><span class="arch-swatch" style="background:#D98E2B"></span>Smíšený / přestupní uzel (268 škol)</div>
                 <div class="guide-card-meta">−0,25 &lt; NSI &lt; +0,25 (min. 5 přelivů)</div>
                 <p class="guide-card-body">
-                  Školy uprostřed trhu, které silné uchazeče částečně ztrácejí výše a současně přijímají přeliv z ještě selektivnějších oborů. Příklad: Smíchovská SPŠ.
+                  Školy uprostřed trhu, které silné uchazeče částečně ztrácejí výše a současně přijímají přeliv z ještě selektivnějších oborů. Příklady: SPŠ, SOŠ a G Podskalská, SOŠ Jarov.
                 </p>
               </div>
               <div class="guide-card">
@@ -1323,7 +1323,7 @@
                 <div class="guide-card-title"><span class="arch-swatch" style="background:#C85A32"></span>Záchranná síť (368 škol)</div>
                 <div class="guide-card-meta">NSI ≤ −0,25 · příchozí JPZ &lt; 44,73 b.</div>
                 <p class="guide-card-body">
-                  Školy silně závislé na žácích nepřijatých výše s nižším bodovým výsledkem JPZ (průměr 34,6 b.). Při poklesu kohort čelí nejhlubšímu propadu (DA 2035: <strong>−7,90 %</strong>).
+                  Školy silně závislé na žácích nepřijatých výše s nižším bodovým výsledkem JPZ (průměr 34,6 b.). Při poklesu kohort čelí nejhlubšímu propadu (DA 2035: <strong>−7,92 %</strong>).
                 </p>
               </div>
             </div>
@@ -1520,14 +1520,14 @@
                     <td>Poměr skutečného počtu přelitých žáků mezi dvěma školami vůči očekávání podle jejich velikosti, kraje a GPS vzdálenosti.</td>
                   </tr>
                   <tr data-glossary-row>
-                    <td class="glossary-term">R²</td>
-                    <td>Koeficient determinace</td>
-                    <td>Podíl variability toků vysvětlený gravitačním modelem (v ČR jen 13,7 % → 86,3 % toků tvoří oborové a prestižní preference, ne pouhá vzdálenost).</td>
+                    <td class="glossary-term">R² (PPML)</td>
+                    <td>Pseudo-koeficient determinace</td>
+                    <td>Podíl variability toků vysvětlený plnomaticovým PPML gravitačním modelem nad 1,04 mil. párů (v ČR jen 16,4 % → ~83,6 % toků tvoří oborové a prestižní preference, ne pouhá vzdálenost).</td>
                   </tr>
                   <tr data-glossary-row>
                     <td class="glossary-term">GPS km</td>
-                    <td>Haversinova vzdušná vzdálenost</td>
-                    <td>Vzdálenost v kilometrech mezi obcemi obou škol podle souřadnic GeoNames CZ (celorepublikový medián přelivu je 0,0 km v rámci jedné obce).</td>
+                    <td>Haversinova vzdušná vzdálenost (PSČ)</td>
+                    <td>Vzdálenost v kilometrech podle 5místných PSČ škol z GeoNames CZ (celorepublikový vážený medián přelivu je 9,2 km, průměr 18,1 km; v tomtéž PSČ probíhá 20,1 % přelivu).</td>
                   </tr>
                   <tr data-glossary-row>
                     <td class="glossary-term">Leiden #</td>
@@ -1694,7 +1694,7 @@
       <footer class="site-footer">
         <div class="footer-inner">
           <span>Autor analýzy a vizualizací: <a class="footer-link" href="https://patriktrejtnar.cz/">Patrik Trejtnar</a> · <a class="footer-link" href="mailto:email@patriktrejtnar.cz">email@patriktrejtnar.cz</a> · 4IT550 FIS VŠE</span>
-          <span>Zdroje: Otevřená data CERMAT (2017–2026), ČSÚ DataStat &amp; 130052-24, Neo4j GDS 2026.10.2 · <a class="footer-link" href="https://github.com/blbin/asymetrie-ss" target="_blank" rel="noopener noreferrer">GitHub</a></span>
+          <span>Zdroje: Otevřená data CERMAT (2017–2026), ČSÚ DataStat &amp; 130052-24, Neo4j GDS 2026.10.2 · <a class="footer-link" href="./report_ci_cermat_csu.pdf" target="_blank" rel="noopener noreferrer">Stáhnout report (PDF)</a> · <a class="footer-link" href="https://github.com/blbin/asymetrie-ss" target="_blank" rel="noopener noreferrer">GitHub</a></span>
         </div>
       </footer>
     </div>

@@ -2619,7 +2619,7 @@ function renderInspector(
         <div class="kpi-val">${fmtNum(s.iret, 1, " %")} (${fmtNum(s.iprel, 0)})</div>
       </div>
       <div class="kpi-item">
-        <div class="kpi-label"><span class="kpi-label-text">DA stres-test 2035 (báze 2026)</span>${tipIcon("Simulovaná procentní změna počtu přijatých v roce 2035 oproti roku 2026 při zachování dnešních kapacit (20 replikací Deferred Acceptance nad projekcí ČSÚ).", "Vysvětlení DA stres-testu")}</div>
+        <div class="kpi-label"><span class="kpi-label-text">DA stres-test 2035 (báze 2026)</span>${tipIcon("Simulovaná procentní změna počtu přijatých v roce 2035 oproti roku 2026 při zachování dnešních kapacit (100 replikací Deferred Acceptance nad projekcí ČSÚ).", "Vysvětlení DA stres-testu")}</div>
         <div class="kpi-val ${daClass}">${fmtSigned(s.da35, 1, " %")}</div>
       </div>
       <div class="kpi-item">
@@ -3110,7 +3110,9 @@ function renderRegionsAndSectors(): void {
     const gNote = document.getElementById("gravity-summary-note");
     if (gNote) {
       const gm = adv.gravity_null_model;
-      gNote.textContent = `Gravitační model (n = ${fmtNum(gm.n_edges, 0)} hran, R² = ${fmtNum(gm.r2, 3)}, β_dist = ${fmtNum(gm.beta_ln_dist1, 3)}): průměrná vzdálenost ${fmtNum(gm.weighted_mean_dist_km, 1)} km, ${fmtNum(gm.share_same_municipality_pct, 1)} % v téže obci.`;
+      const samePsc = gm.share_same_psc_pct ?? gm.share_same_municipality_pct ?? 20.1;
+      const pairsTxt = gm.n_pairs_full_matrix ? `${fmtNum(gm.n_pairs_full_matrix, 0)} párů` : `${fmtNum(gm.n_edges, 0)} hran`;
+      gNote.textContent = `PPML gravitační model (${pairsTxt}, pseudo-R² = ${fmtNum(gm.r2, 3)}, β_dist = ${fmtNum(gm.beta_ln_dist1, 3)}): průměrná PSČ vzdálenost ${fmtNum(gm.weighted_mean_dist_km, 1)} km (medián ${fmtNum(gm.weighted_median_dist_km, 1)} km), ${fmtNum(samePsc, 1)} % ve stejném PSČ.`;
     }
     const gBody = document.querySelector("#gravity-lift-table tbody");
     if (gBody) {
