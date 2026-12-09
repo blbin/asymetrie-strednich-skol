@@ -2,7 +2,7 @@ import "./styles.css";
 import Graph from "graphology";
 import Sigma from "sigma";
 import type { EChartsOption, SeriesOption } from "echarts";
-import { echarts, type ECharts } from "./echarts";
+import type { ECharts } from "./echarts";
 import type {
   AppData,
   CityEdgeTuple,
@@ -83,6 +83,9 @@ let validCityNames = new Set<string>();
 let extendedEdges: ExtendedEdgesData | null = null;
 let extendedEdgesPromise: Promise<ExtendedEdgesData | null> | null = null;
 let extendedEdgesFailed = false;
+let r1ExtraEdgesLoaded = false;
+let r1ExtraEdgesPromise: Promise<boolean> | null = null;
+let r1ExtraEdgesFailed = false;
 const fieldEdgesCache: Partial<Record<LayerKey, FieldLayerData>> = {};
 const fieldEdgesPromises: Partial<Record<LayerKey, Promise<FieldLayerData | null>>> = {};
 const fieldEdgesFailed: Partial<Record<LayerKey, boolean>> = {};
@@ -173,10 +176,13 @@ let ftMat: FtMatFilter = "ALL";
 let ftSort: FtSort = "kap";
 let ftQuery = "";
 
+type EChartsApi = (typeof import("./echarts"))["echarts"];
 type OverviewModule = typeof import("./overview");
 type CompareModule = typeof import("./compareAndScore");
 type SchoolReportModule = typeof import("./schoolReport");
 
+let echartsMod: EChartsApi | null = null;
+let echartsModPromise: Promise<EChartsApi> | null = null;
 let overviewMod: OverviewModule | null = null;
 let overviewModPromise: Promise<OverviewModule> | null = null;
 let compareMod: CompareModule | null = null;
@@ -190,6 +196,84 @@ let isPreparingPrint = false;
 const tabRenderKeys: Partial<Record<TabId, string>> = {};
 let stressStaticRendered = false;
 let resizeRafId: number | null = null;
+let graphLoaderTimer: number | null = null;
+
+interface IndexedEdges {
+  inBySchool: Map<string, EdgeTuple[]>;
+  outBySchool: Map<string, EdgeTuple[]>;
+}
+const edgeIndexCache = new WeakMap<EdgeTuple[], IndexedEdges>();
+
+function getIndexedEdges(edges: EdgeTuple[]): IndexedEdges {
+  let cached = edgeIndexCache.get(edges);
+  if (cached) return cached;
+  const inBySchool = new Map<string, EdgeTuple[]>();
+  const outBySchool = new Map<string, EdgeTuple[]>();
+  for (const e of edges) {
+    if (e[0] === e[1]) continue;
+    let outArr = outBySchool.get(e[0]);
+    if (!outArr) {
+      outArr = [];
+      outBySchool.set(e[0], outArr);
+    }
+    outArr.push(e);
+    let inArr = inBySchool.get(e[1]);
+    if (!inArr) {
+      inArr = [];
+      inBySchool.set(e[1], inArr);
+    }
+    inArr.push(e);
+  }
+  for (const arr of inBySchool.values()) arr.sort((a, b) => b[2] - a[2]);
+  for (const arr of outBySchool.values()) arr.sort((a, b) => b[2] - a[2]);
+  cached = { inBySchool, outBySchool };
+  edgeIndexCache.set(edges, cached);
+  return cached;
+}
+
+function scheduleGraphLoader(title: string, subtitle: string, delayMs = 220): void {
+  const loader = document.getElementById("graph-loader");
+  if (!loader) return;
+  if (graphLoaderTimer !== null) {
+    window.clearTimeout(graphLoaderTimer);
+    graphLoaderTimer = null;
+  }
+  const textEl = document.getElementById("graph-loader-text");
+  const subEl = document.getElementById("graph-loader-sub");
+  if (textEl) textEl.textContent = title;
+  if (subEl) subEl.textContent = subtitle;
+  if (!loader.hidden && (loader.classList.contains("is-initial") || loader.classList.contains("is-visible"))) {
+    return;
+  }
+  graphLoaderTimer = window.setTimeout(() => {
+    graphLoaderTimer = null;
+    loader.classList.remove("is-initial");
+    loader.classList.add("is-visible");
+    loader.hidden = false;
+  }, delayMs);
+}
+
+function hideGraphLoader(): void {
+  if (graphLoaderTimer !== null) {
+    window.clearTimeout(graphLoaderTimer);
+    graphLoaderTimer = null;
+  }
+  const loader = document.getElementById("graph-loader");
+  if (!loader) return;
+  loader.hidden = true;
+  loader.classList.remove("is-initial", "is-visible");
+}
+
+function loadEcharts(): Promise<EChartsApi> {
+  if (echartsMod) return Promise.resolve(echartsMod);
+  if (!echartsModPromise) {
+    echartsModPromise = import("./echarts").then((m) => {
+      echartsMod = m.echarts;
+      return m.echarts;
+    });
+  }
+  return echartsModPromise;
+}
 
 function loadOverviewMod(): Promise<OverviewModule> {
   if (overviewMod) return Promise.resolve(overviewMod);
@@ -240,10 +324,48 @@ async function ensureExtendedEdges(): Promise<ExtendedEdgesData | null> {
       })
       .catch(() => {
         extendedEdgesFailed = true;
+        extendedEdgesPromise = null;
         return null;
       });
   }
   return extendedEdgesPromise;
+}
+
+function hasR1Edges(year: YearKey, layer: LayerKey): boolean {
+  if (year === "2026" && layer === "PRELIV_REALIZOVANY") {
+    return Boolean(appData?.edges["2026"]?.PRELIV_REALIZOVANY);
+  }
+  return r1ExtraEdgesLoaded || Boolean(appData?.edges[year]?.[layer]);
+}
+
+async function ensureR1ExtraEdges(): Promise<boolean> {
+  if (r1ExtraEdgesLoaded) return true;
+  if (!r1ExtraEdgesPromise) {
+    r1ExtraEdgesPromise = fetch(`./data/edges_r1_extra.json?v=${__R1_EXTRA_EDGES_HASH__}`)
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.json() as Promise<Record<string, Partial<Record<LayerKey, EdgeTuple[]>>>>;
+      })
+      .then((extra) => {
+        if (appData) {
+          for (const yr of ["2024", "2025", "2026"] as const) {
+            const incomingYr = extra[yr];
+            if (!incomingYr) continue;
+            const existingYr = appData.edges[yr] ?? ({} as Record<LayerKey, EdgeTuple[]>);
+            appData.edges[yr] = { ...existingYr, ...incomingYr };
+          }
+        }
+        r1ExtraEdgesLoaded = true;
+        r1ExtraEdgesFailed = false;
+        return true;
+      })
+      .catch(() => {
+        r1ExtraEdgesFailed = true;
+        r1ExtraEdgesPromise = null;
+        return false;
+      });
+  }
+  return r1ExtraEdgesPromise;
 }
 
 const FIELD_LAYER_URLS: Record<LayerKey, string> = {
@@ -276,13 +398,15 @@ async function ensureFieldEdgesForLayer(layer: LayerKey): Promise<FieldLayerData
 async function ensureGeoData(): Promise<boolean> {
   if (geoJsonLoaded && cityFlows) return true;
   if (!geoJsonPromise) {
-    geoJsonPromise = fetch(`./data/cz_kraje.geojson?v=${__CZ_GEOJSON_HASH__}`)
-      .then((resp) => {
+    geoJsonPromise = Promise.all([
+      loadEcharts(),
+      fetch(`./data/cz_kraje.geojson?v=${__CZ_GEOJSON_HASH__}`).then((resp) => {
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         return resp.json();
-      })
-      .then((gj) => {
-        echarts.registerMap("cz_kraje", gj as Parameters<typeof echarts.registerMap>[1]);
+      }),
+    ])
+      .then(([ec, gj]) => {
+        ec.registerMap("cz_kraje", gj as Parameters<typeof ec.registerMap>[1]);
         geoJsonLoaded = true;
         return true;
       })
@@ -789,6 +913,18 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
   const panelEl = document.getElementById("trajectory-panel") as HTMLDetailsElement | null;
   if (!panelEl || !panelEl.open) return;
 
+  const chartEl = document.getElementById("chart-trajectory");
+  if (!chartEl) return;
+  const ec = echartsMod;
+  if (!ec) {
+    void loadEcharts().then(() => {
+      if (currentTab === "explorer" && selectedSchoolId === school.id) {
+        renderSchoolTrajectory(school);
+      }
+    });
+    return;
+  }
+
   if (!extendedEdges && !extendedEdgesFailed) {
     ensureExtendedEdges().then((ext) => {
       if (ext && currentTab === "explorer") {
@@ -798,10 +934,8 @@ function renderSchoolTrajectory(school: SchoolRecord): void {
     });
   }
 
-  const chartEl = document.getElementById("chart-trajectory");
-  if (!chartEl) return;
   if (!trajectoryChart) {
-    trajectoryChart = echarts.init(chartEl);
+    trajectoryChart = ec.init(chartEl);
     trajectoryChart.on("click", (params) => {
       const payload = params.data as { pointYear?: YearKey } | null | undefined;
       const targetYear = payload?.pointYear;
@@ -1556,11 +1690,12 @@ function getTabStateKey(tabId: TabId): string {
   if (tabId === "overview") return appData ? "ready" : "";
   if (tabId === "explorer") {
     const extReady = extendedEdges ? "1" : "0";
+    const r1Ready = r1ExtraEdgesLoaded ? "1" : "0";
     const fldReady =
       currentField === "ALL"
         ? "1"
         : `${fieldEdgesCache[currentLayer] ? "1" : "0"}:${fieldEdgesCache.PRELIV_REALIZOVANY ? "1" : "0"}`;
-    return `${selectedSchoolId}|${currentField}|${currentLayer}|${currentYear}|${currentRound}|${trajectoryMode}|${trajectoryScope}|${extReady}|${fldReady}`;
+    return `${selectedSchoolId}|${currentField}|${currentLayer}|${currentYear}|${currentRound}|${trajectoryMode}|${trajectoryScope}|${extReady}|${r1Ready}|${fldReady}`;
   }
   if (tabId === "compare") {
     return `${compareSub}|${compareSchools.join(",")}|${scoreCj}|${scoreMa}|${scoreRegion}|${scoreFounder}|${scoreLength}|${scoreSector}|${scoreKkov}`;
@@ -1623,6 +1758,10 @@ function selectTab(tabId: TabId, historyMode: HistoryMode = "push"): void {
     sec.classList.toggle("is-visible", sec.id === `view-${tabId}`);
   });
 
+  if (tabId !== "explorer") {
+    hideGraphLoader();
+  }
+
   const nextKey = getTabStateKey(tabId);
   if (tabRenderKeys[tabId] && tabRenderKeys[tabId] === nextKey) {
     window.requestAnimationFrame(() => resizeActiveTabCharts(tabId));
@@ -1639,7 +1778,7 @@ function selectTab(tabId: TabId, historyMode: HistoryMode = "push"): void {
   } else if (tabId === "explorer") {
     renderExplorer();
   } else if (tabId === "compare") {
-    void loadCompareMod().then((m) => {
+    void Promise.all([loadCompareMod(), ensureR1ExtraEdges()]).then(([m]) => {
       if (currentTab === "compare") {
         m.renderCompareAndScore(compareHost);
         tabRenderKeys.compare = getTabStateKey("compare");
@@ -1739,11 +1878,6 @@ function renderExplorer(): void {
 
   populateExplorerFieldSelect(school);
   const metaEl = document.getElementById("graph-meta");
-  if (!extendedEdges && !extendedEdgesFailed) {
-    ensureExtendedEdges().then((ext) => {
-      if (ext && currentTab === "explorer") renderExplorer();
-    });
-  }
 
   let incoming: EdgeTuple[] = [];
   let outgoing: EdgeTuple[] = [];
@@ -1764,9 +1898,20 @@ function renderExplorer(): void {
       }
       renderInspector(school, [], [], 0, 0, { activeFieldCode: currentField });
       renderSchoolTrajectory(school);
-      if (!fieldEdgesFailed[currentLayer]) {
+      if (fieldEdgesFailed[currentLayer]) {
+        hideGraphLoader();
+      } else {
+        scheduleGraphLoader(
+          `Načítání oborových toků (${currentField})…`,
+          `${formatPeriodLabel(currentYear, currentRound)} · ${LAYER_LABELS[currentLayer] ?? currentLayer}`
+        );
         ensureFieldEdgesForLayer(currentLayer).then((fd) => {
-          if (fd && currentTab === "explorer") renderExplorer();
+          if (!fd) {
+            hideGraphLoader();
+            if (metaEl) metaEl.textContent = `Nepodařilo se načíst oborové toky (${currentField}).`;
+            return;
+          }
+          if (currentTab === "explorer") renderExplorer();
         });
       }
       return;
@@ -1814,31 +1959,65 @@ function renderExplorer(): void {
   } else {
     let edgesYear: EdgeTuple[];
     if (currentRound === "1" && currentYear !== "ALL") {
+      if (!hasR1Edges(currentYear, currentLayer)) {
+        if (metaEl) {
+          metaEl.textContent = r1ExtraEdgesFailed
+            ? `Nepodařilo se načíst data pro ${formatPeriodLabel(currentYear, currentRound)}.`
+            : `Načítání dat pro ${formatPeriodLabel(currentYear, currentRound)}…`;
+        }
+        renderInspector(school, [], [], 0, 0);
+        renderSchoolTrajectory(school);
+        if (r1ExtraEdgesFailed) {
+          hideGraphLoader();
+        } else {
+          scheduleGraphLoader(
+            `Načítání vrstvy a ročníku (${formatPeriodLabel(currentYear, currentRound)})…`,
+            LAYER_LABELS[currentLayer] ?? currentLayer
+          );
+          ensureR1ExtraEdges().then((ok) => {
+            if (!ok) {
+              hideGraphLoader();
+              if (metaEl) metaEl.textContent = "Nepodařilo se načíst data pro vybrané období.";
+              return;
+            }
+            if (currentTab === "explorer") renderExplorer();
+          });
+        }
+        return;
+      }
       edgesYear = appData.edges[currentYear]?.[currentLayer] ?? [];
     } else if (extendedEdges) {
       edgesYear = extendedEdges[currentRound]?.[currentYear]?.[currentLayer] ?? [];
     } else {
       if (metaEl) {
-        metaEl.textContent = `Načítání dat pro ${formatPeriodLabel(currentYear, currentRound)}…`;
+        metaEl.textContent = extendedEdgesFailed
+          ? "Nepodařilo se načíst data pro vybrané období."
+          : `Načítání dat pro ${formatPeriodLabel(currentYear, currentRound)}…`;
       }
       renderInspector(school, [], [], 0, 0);
       renderSchoolTrajectory(school);
-      ensureExtendedEdges().then((ext) => {
-        if (!ext) {
-          if (metaEl) metaEl.textContent = "Nepodařilo se načíst data pro vybrané období.";
-          return;
-        }
-        if (currentTab === "explorer") renderExplorer();
-      });
+      if (extendedEdgesFailed) {
+        hideGraphLoader();
+      } else {
+        scheduleGraphLoader(
+          `Načítání dat pro ${formatPeriodLabel(currentYear, currentRound)}…`,
+          LAYER_LABELS[currentLayer] ?? currentLayer
+        );
+        ensureExtendedEdges().then((ext) => {
+          if (!ext) {
+            hideGraphLoader();
+            if (metaEl) metaEl.textContent = "Nepodařilo se načíst data pro vybrané období.";
+            return;
+          }
+          if (currentTab === "explorer") renderExplorer();
+        });
+      }
       return;
     }
 
-    for (const e of edgesYear) {
-      if (e[1] === school.id && e[0] !== school.id) incoming.push(e);
-      if (e[0] === school.id && e[1] !== school.id) outgoing.push(e);
-    }
-    incoming.sort((a, b) => b[2] - a[2]);
-    outgoing.sort((a, b) => b[2] - a[2]);
+    const indexed = getIndexedEdges(edgesYear);
+    incoming = indexed.inBySchool.get(school.id) ?? [];
+    outgoing = indexed.outBySchool.get(school.id) ?? [];
     totalInCount = incoming.length;
     totalOutCount = outgoing.length;
     inSum = incoming.reduce((acc, e) => acc + e[2], 0);
@@ -1991,6 +2170,7 @@ function renderExplorer(): void {
       sigmaInstance.refresh();
     }
   }
+  hideGraphLoader();
 
   renderInspector(
     school,
@@ -2084,10 +2264,11 @@ async function printCurrentSchoolProfile(
   }
 
   try {
-    const [reportMod, extEdges, v2Fields, , sigmaImageUrl] = await Promise.all([
+    const [reportMod, extEdges, v2Fields, , , sigmaImageUrl] = await Promise.all([
       loadSchoolReportMod(),
       ensureExtendedEdges(),
       ensureFieldEdgesForLayer("PRELIV_REALIZOVANY"),
+      ensureR1ExtraEdges(),
       ensureGeoData().catch(() => false),
       captureSigmaDataUrl(sigmaInstance),
     ]);
@@ -2377,13 +2558,6 @@ function renderInspector(
     });
   }
 
-  if (!extendedEdges && !extendedEdgesFailed) {
-    void ensureExtendedEdges().then((loaded) => {
-      if (loaded && currentTab === "explorer" && selectedSchoolId === s.id) {
-        renderExplorer();
-      }
-    });
-  }
   const pt24 = resolveTrajectoryPoint(s, "2024");
   const pt25 = resolveTrajectoryPoint(s, "2025");
   const pt26 = resolveTrajectoryPoint(s, "2026");
@@ -2450,7 +2624,7 @@ function renderInspector(
   }
 
   const edges26V2 = appData?.edges["2026"]?.PRELIV_REALIZOVANY ?? [];
-  const inEdges26 = edges26V2.filter((e) => e[1] === s.id);
+  const inEdges26 = getIndexedEdges(edges26V2).inBySchool.get(s.id) ?? [];
   const wInSum = inEdges26.reduce((acc, e) => acc + e[2], 0);
   if (wInSum >= 5) {
     const hhi = inEdges26.reduce((acc, e) => acc + (e[2] / wInSum) ** 2, 0);
@@ -2917,67 +3091,7 @@ function renderInspector(
     </details>
   `;
 
-  if (inspectorCurveChart) {
-    inspectorCurveChart.dispose();
-    inspectorCurveChart = null;
-  }
-  const curveEl = document.getElementById("inspector-curve-chart");
-  const curveKeys = ["2026", "2028", "2030", "2032", "2035"];
-  const curveVals = curveKeys.map((yr) => s.curve?.[yr] ?? null);
-  if (curveEl && curveVals.some((v) => v !== null)) {
-    const numericVals = curveVals.filter((v): v is number => v !== null);
-    const minVal = Math.min(0, ...numericVals);
-    const maxVal = Math.max(0, ...numericVals);
-    const yMin = Math.min(-10, Math.floor(minVal / 5) * 5 - 5);
-    const yMax = Math.max(2, Math.ceil(maxVal / 5) * 5);
-
-    inspectorCurveChart = echarts.init(curveEl);
-    inspectorCurveChart.setOption({
-      tooltip: {
-        trigger: "axis",
-        valueFormatter: (val: unknown) =>
-          typeof val === "number" ? fmtSigned(val, 1, " %") : "—",
-      },
-      grid: { left: 50, right: 16, top: 14, bottom: 26 },
-      xAxis: {
-        type: "category",
-        data: curveKeys,
-        axisLabel: { color: "#475569", fontSize: 11 },
-      },
-      yAxis: {
-        type: "value",
-        min: yMin,
-        max: yMax,
-        axisLabel: {
-          color: "#475569",
-          fontSize: 11,
-          formatter: (val: number) => fmtSigned(val, 0, " %"),
-        },
-        splitLine: { lineStyle: { color: "#E2E8F0", type: "dashed" } },
-      },
-      series: [
-        {
-          name: shortLabel(s.n, 28),
-          type: "line",
-          smooth: 0.25,
-          symbolSize: 7,
-          lineStyle: { width: 2.5, color: (s.da35 ?? 0) < -10 ? "#C85A32" : "#0F4C5C" },
-          itemStyle: { color: (s.da35 ?? 0) < -10 ? "#C85A32" : "#0F4C5C" },
-          areaStyle: {
-            color: (s.da35 ?? 0) < -10 ? "rgba(200, 90, 50, 0.14)" : "rgba(15, 76, 92, 0.12)",
-          },
-          markLine: {
-            silent: true,
-            symbol: "none",
-            lineStyle: { type: "dashed", color: "#94A3B8", width: 1 },
-            label: { show: false },
-            data: [{ yAxis: 0 }],
-          },
-          data: curveVals,
-        },
-      ],
-    });
-  }
+  renderInspectorCurveChart(s);
 
   panel.querySelector("#insp-clear-field")?.addEventListener("click", () => {
     currentField = "ALL";
@@ -3043,8 +3157,89 @@ function renderInspector(
   });
 }
 
+function renderInspectorCurveChart(s: SchoolRecord): void {
+  if (inspectorCurveChart) {
+    inspectorCurveChart.dispose();
+    inspectorCurveChart = null;
+  }
+  const curveEl = document.getElementById("inspector-curve-chart");
+  const curveKeys = ["2026", "2028", "2030", "2032", "2035"];
+  const curveVals = curveKeys.map((yr) => s.curve?.[yr] ?? null);
+  if (!curveEl || !curveVals.some((v) => v !== null)) return;
+
+  const ec = echartsMod;
+  if (!ec) {
+    void loadEcharts().then(() => {
+      if (currentTab === "explorer" && selectedSchoolId === s.id) {
+        renderInspectorCurveChart(s);
+      }
+    });
+    return;
+  }
+
+  const numericVals = curveVals.filter((v): v is number => v !== null);
+  const minVal = Math.min(0, ...numericVals);
+  const maxVal = Math.max(0, ...numericVals);
+  const yMin = Math.min(-10, Math.floor(minVal / 5) * 5 - 5);
+  const yMax = Math.max(2, Math.ceil(maxVal / 5) * 5);
+
+  inspectorCurveChart = ec.init(curveEl);
+  inspectorCurveChart.setOption({
+    tooltip: {
+      trigger: "axis",
+      valueFormatter: (val: unknown) =>
+        typeof val === "number" ? fmtSigned(val, 1, " %") : "—",
+    },
+    grid: { left: 50, right: 16, top: 14, bottom: 26 },
+    xAxis: {
+      type: "category",
+      data: curveKeys,
+      axisLabel: { color: "#475569", fontSize: 11 },
+    },
+    yAxis: {
+      type: "value",
+      min: yMin,
+      max: yMax,
+      axisLabel: {
+        color: "#475569",
+        fontSize: 11,
+        formatter: (val: number) => fmtSigned(val, 0, " %"),
+      },
+      splitLine: { lineStyle: { color: "#E2E8F0", type: "dashed" } },
+    },
+    series: [
+      {
+        name: shortLabel(s.n, 28),
+        type: "line",
+        smooth: 0.25,
+        symbolSize: 7,
+        lineStyle: { width: 2.5, color: (s.da35 ?? 0) < -10 ? "#C85A32" : "#0F4C5C" },
+        itemStyle: { color: (s.da35 ?? 0) < -10 ? "#C85A32" : "#0F4C5C" },
+        areaStyle: {
+          color: (s.da35 ?? 0) < -10 ? "rgba(200, 90, 50, 0.14)" : "rgba(15, 76, 92, 0.12)",
+        },
+        markLine: {
+          silent: true,
+          symbol: "none",
+          lineStyle: { type: "dashed", color: "#94A3B8", width: 1 },
+          label: { show: false },
+          data: [{ yAxis: 0 }],
+        },
+        data: curveVals,
+      },
+    ],
+  });
+}
+
 function renderRegionsAndSectors(): void {
   if (!appData) return;
+  const ec = echartsMod;
+  if (!ec) {
+    void loadEcharts().then(() => {
+      if (currentTab === "regions") renderRegionsAndSectors();
+    });
+    return;
+  }
 
   const periodLbl = formatPeriodLabel(flowsYear, flowsRound);
   const sankeyTitleEl = document.getElementById("sankey-title");
@@ -3063,7 +3258,7 @@ function renderRegionsAndSectors(): void {
   // 1. KKOV Sankey diagram (use distinct src/dst node prefixes to keep DAG strictly acyclic)
   const sankeyEl = document.getElementById("chart-sankey");
   if (sankeyEl) {
-    if (!sankeyChart) sankeyChart = echarts.init(sankeyEl);
+    if (!sankeyChart) sankeyChart = ec.init(sankeyEl);
     const flows = (
       appData.kkov_flows_ext?.[flowsRound]?.[flowsYear] ??
       appData.kkov_flows[flowsYear] ??
@@ -3155,7 +3350,7 @@ function renderRegionsAndSectors(): void {
   // 2. Regions diverging net balance for active (flowsRound, flowsYear)
   const balEl = document.getElementById("chart-regions-balance");
   if (balEl) {
-    if (!regionsBalanceChart) regionsBalanceChart = echarts.init(balEl);
+    if (!regionsBalanceChart) regionsBalanceChart = ec.init(balEl);
     const v1ByKraj = new Map(appData.kraje.map((r) => [r.kraj_kod, r.l1_podil_mezikraj_pct]));
     const extRows = appData.kraj_balance_ext?.[flowsRound]?.[flowsYear];
     const sorted = extRows
@@ -3349,7 +3544,13 @@ function renderFieldsTrends(): void {
 
   const chartEl = document.getElementById("chart-fields-trends-jpz");
   if (chartEl) {
-    if (!fieldsTrendsChart) fieldsTrendsChart = echarts.init(chartEl);
+    const ec = echartsMod;
+    if (!ec) {
+      void loadEcharts().then(() => {
+        if (currentTab === "regions") renderFieldsTrends();
+      });
+    } else {
+      if (!fieldsTrendsChart) fieldsTrendsChart = ec.init(chartEl);
     const jpzMacros = [...ft.macros]
       .filter(
         (m) =>
@@ -3506,6 +3707,7 @@ function renderFieldsTrends(): void {
       true
     );
     fieldsTrendsChart.resize();
+    }
   }
 
   renderFieldsTrendsTable();
@@ -4039,9 +4241,16 @@ function renderGeoMap(): void {
 
   const chartEl = document.getElementById("chart-geomap");
   if (!chartEl) return;
+  const ec = echartsMod;
+  if (!ec) {
+    void loadEcharts().then(() => {
+      if (currentTab === "geomap") renderGeoMap();
+    });
+    return;
+  }
 
   if (!geoChart) {
-    geoChart = echarts.init(chartEl);
+    geoChart = ec.init(chartEl);
     geoChart.on("click", (params) => {
       const pData = params.data as { cityIdx?: number; srcIdx?: number } | null | undefined;
       if (params.seriesType === "scatter" && typeof pData?.cityIdx === "number") {
@@ -4623,8 +4832,15 @@ function renderScatterMap(): void {
   if (!data) return;
   const el = document.getElementById("chart-scatter");
   if (!el) return;
+  const ec = echartsMod;
+  if (!ec) {
+    void loadEcharts().then(() => {
+      if (currentTab === "map") renderScatterMap();
+    });
+    return;
+  }
   if (!scatterChart) {
-    scatterChart = echarts.init(el);
+    scatterChart = ec.init(el);
     scatterChart.on("click", (params) => {
       const payload = params.data as { schoolId?: string } | null | undefined;
       const sid = payload?.schoolId;
@@ -4903,7 +5119,14 @@ function renderStressCsuChart(): void {
   if (!appData) return;
   const csuEl = document.getElementById("chart-csu-national");
   if (!csuEl) return;
-  if (!csuNationalChart) csuNationalChart = echarts.init(csuEl);
+  const ec = echartsMod;
+  if (!ec) {
+    void loadEcharts().then(() => {
+      if (currentTab === "stresstest") renderStressCsuChart();
+    });
+    return;
+  }
+  if (!csuNationalChart) csuNationalChart = ec.init(csuEl);
   const nc = appData.nat_curves;
   const titleEl = document.getElementById("csu-national-title");
 
@@ -5030,6 +5253,13 @@ function renderStressCsuChart(): void {
 
 function renderStressTest(): void {
   if (!appData) return;
+  const ec = echartsMod;
+  if (!ec) {
+    void loadEcharts().then(() => {
+      if (currentTab === "stresstest") renderStressTest();
+    });
+    return;
+  }
 
   const yearIdx = Math.max(0, Math.min(9, stressYear - 2026));
   const titleEl = document.getElementById("stress-regions-title");
@@ -5052,7 +5282,7 @@ function renderStressTest(): void {
   const stressEl = document.getElementById("chart-stress-regions");
   if (stressEl) {
     const isNarrow = window.innerWidth <= 640;
-    if (!stressRegionsChart) stressRegionsChart = echarts.init(stressEl);
+    if (!stressRegionsChart) stressRegionsChart = ec.init(stressEl);
     stressRegionsChart.setOption({
       animationDurationUpdate: 150,
       legend: { top: 0, textStyle: { fontSize: 11.5, color: "#141B24" } },
@@ -5214,7 +5444,7 @@ function renderStressTest(): void {
 
   const foundersEl = document.getElementById("chart-founders");
   if (foundersEl && founders.length > 0) {
-    if (!foundersChart) foundersChart = echarts.init(foundersEl);
+    if (!foundersChart) foundersChart = ec.init(foundersEl);
     foundersChart.setOption({
       tooltip: {
         trigger: "axis",
@@ -6181,11 +6411,60 @@ function pickRandomRichSchoolId(schools: SchoolRecord[]): string {
   return pool[Math.floor(Math.random() * pool.length)].id;
 }
 
+function scheduleBackgroundPrefetch(): void {
+  const startPrefetch = () => {
+    void loadEcharts();
+    void ensureExtendedEdges()
+      .then((ext) => {
+        if (!ext || currentTab !== "explorer") return;
+        const cur = schoolById.get(selectedSchoolId) ?? appData?.schools[0];
+        if (!cur) return;
+        if (currentRound === "1" && currentYear !== "ALL" && currentField === "ALL") {
+          populateExplorerFieldSelect(cur);
+          renderInspector(
+            cur,
+            lastExplorerInEdges.slice(0, 14),
+            lastExplorerOutEdges.slice(0, 14),
+            lastExplorerInEdges.length,
+            lastExplorerOutEdges.length
+          );
+          renderSchoolTrajectory(cur);
+          tabRenderKeys.explorer = getTabStateKey("explorer");
+        } else {
+          renderExplorer();
+        }
+      })
+      .finally(() => {
+        const ric = (
+          window as unknown as {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+          }
+        ).requestIdleCallback;
+        if (ric) {
+          ric(
+            () => {
+              void ensureR1ExtraEdges();
+            },
+            { timeout: 1500 }
+          );
+        } else {
+          window.setTimeout(() => {
+            void ensureR1ExtraEdges();
+          }, 250);
+        }
+      });
+  };
+
+  window.requestAnimationFrame(() => {
+    window.setTimeout(startPrefetch, 80);
+  });
+}
+
 async function init(): Promise<void> {
   wireControls();
   const loading = document.getElementById("loading-banner");
   try {
-    const resp = await fetch(`./data/app_data.json?v=${__APP_DATA_HASH__}`);
+    const resp = await fetch(`./data/app_data_core.json?v=${__APP_DATA_CORE_HASH__}`);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     appData = (await resp.json()) as AppData;
     schoolById = new Map(appData.schools.map((s) => [s.id, s]));
@@ -6246,9 +6525,13 @@ async function init(): Promise<void> {
 
     if (loading) loading.hidden = true;
     selectTab(currentTab, "replace");
+    scheduleBackgroundPrefetch();
     trackPageView(window.location.href, document.title);
   } catch (err) {
+    hideGraphLoader();
     if (loading) {
+      loading.hidden = false;
+      loading.classList.add("is-error");
       loading.textContent = `Chyba při načítání datové sady: ${String(err)}`;
     }
   }

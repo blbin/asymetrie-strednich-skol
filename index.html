@@ -62,7 +62,7 @@
       </header>
 
       <main class="main-shell">
-        <div id="loading-banner" class="loading-banner">Načítání celorepublikové sítě 1 361 škol…</div>
+        <div id="loading-banner" class="loading-banner" hidden></div>
 
         <!-- TAB 0: OVERVIEW / EXECUTIVE SUMMARY -->
         <section id="view-overview" class="view-section" aria-label="Přehled a hlavní zjištění">
@@ -171,7 +171,31 @@
                     </button>
                   </div>
                 </div>
-                <div id="sigma-container" class="sigma-canvas" role="img" aria-label="Interaktivní síťový graf vybrané školy"></div>
+                <div class="sigma-stage-wrap">
+                  <div id="sigma-container" class="sigma-canvas" role="img" aria-label="Interaktivní síťový graf vybrané školy"></div>
+                  <div id="graph-loader" class="graph-loader is-initial" role="status" aria-live="polite">
+                    <svg class="graph-loader-svg" viewBox="0 0 260 144" width="260" height="144" aria-hidden="true">
+                      <g class="gl-edges" fill="none" stroke-width="2" stroke-linecap="round">
+                        <line class="gl-edge gl-edge-in" x1="48" y1="30" x2="122" y2="68" />
+                        <line class="gl-edge gl-edge-in gl-d1" x1="34" y1="72" x2="120" y2="72" />
+                        <line class="gl-edge gl-edge-in gl-d2" x1="48" y1="114" x2="122" y2="76" />
+                        <line class="gl-edge gl-edge-out" x1="138" y1="68" x2="212" y2="30" />
+                        <line class="gl-edge gl-edge-out gl-d1" x1="140" y1="72" x2="226" y2="72" />
+                        <line class="gl-edge gl-edge-out gl-d2" x1="138" y1="76" x2="212" y2="114" />
+                      </g>
+                      <circle class="gl-ring" cx="130" cy="72" r="14" />
+                      <circle class="gl-node gl-node-in" cx="48" cy="30" r="7" />
+                      <circle class="gl-node gl-node-in gl-d1" cx="34" cy="72" r="8.5" />
+                      <circle class="gl-node gl-node-in gl-d2" cx="48" cy="114" r="6.5" />
+                      <circle class="gl-node-center" cx="130" cy="72" r="12" />
+                      <circle class="gl-node gl-node-out" cx="212" cy="30" r="7" />
+                      <circle class="gl-node gl-node-out gl-d1" cx="226" cy="72" r="8.5" />
+                      <circle class="gl-node gl-node-out gl-d2" cx="212" cy="114" r="6.5" />
+                    </svg>
+                    <p id="graph-loader-text" class="graph-loader-text">Načítání síťového grafu škol…</p>
+                    <p id="graph-loader-sub" class="graph-loader-sub">Připravuji data CERMAT DiPSy (1 361 škol)</p>
+                  </div>
+                </div>
                 <p class="stage-hint">
                   Kliknutím na libovolný sousední uzel v grafu se přepnete na jeho síť. Kolečkem myši lze graf přibližovat.
                   <button type="button" class="inline-guide-link" data-goto-tab="guide">Vysvětlivky pojmů a barev →</button>
@@ -1328,7 +1352,7 @@
                 <div class="guide-card-title"><span class="arch-swatch" style="background:#0F4C5C"></span>Gravitační tahoun (278 škol)</div>
                 <div class="guide-card-meta">NSI ≥ +0,25</div>
                 <p class="guide-card-body">
-                  Vysoce poptávané školy, které přetlakem odmítnutých uchazečů sytí ostatní školy. Demograficky nejodolnější (DA 2035: <strong>−2,44 %</strong>). Příklady: Gymnázium Jana Keplera, Smíchovská SPŠ.
+                  Vysoce poptávané školy, které přetlakem odmítnutých uchazečů sytí ostatní školy. Demograficky nejodolnější (DA 2035: <strong>−1,21 %</strong>). Příklady: Gymnázium Jana Keplera, Smíchovská SPŠ.
                 </p>
               </div>
               <div class="guide-card">
@@ -1356,7 +1380,7 @@
                 <div class="guide-card-title"><span class="arch-swatch" style="background:#C85A32"></span>Záchranná síť (368 škol)</div>
                 <div class="guide-card-meta">NSI ≤ −0,25 · příchozí JPZ &lt; 44,73 b.</div>
                 <p class="guide-card-body">
-                  Školy silně závislé na žácích nepřijatých výše s nižším bodovým výsledkem JPZ (průměr 34,6 b.). Při poklesu kohort čelí nejhlubšímu propadu (DA 2035: <strong>−7,92 %</strong>).
+                  Školy silně závislé na žácích nepřijatých výše s nižším bodovým výsledkem JPZ (průměr 34,6 b.). Při poklesu kohort čelí nejhlubšímu propadu (DA 2035: <strong>−7,39 %</strong>).
                 </p>
               </div>
             </div>
@@ -1678,15 +1702,15 @@
                 </p>
               </div>
               <div class="guide-card">
-                <div class="guide-card-title">Neveřejné proměnné CERMAT</div>
+                <div class="guide-card-title">Neveřejné proměnné CERMAT a odloučená pracoviště</div>
                 <p class="guide-card-body">
-                  Veřejná mikrodata neobsahují adresu bydliště uchazeče, kmenovou ZŠ ani body ze školní části přijímací zkoušky (až 40 %, u sportovních gymnázií 60 %). Prostorové toky proto vycházejí z obcí škol.
+                  Veřejná mikrodata neobsahují adresu bydliště uchazeče, kmenovou ZŠ ani body ze školní části přijímací zkoušky (až 40 %, u sportovních gymnázií 60 %). Prostorové toky vycházejí z 5místných PSČ sídel škol (99,78 %); extrémní gravitační lift odhaluje i skrytá odloučená pracoviště pod jedním REDIZO.
                 </p>
               </div>
               <div class="guide-card">
-                <div class="guide-card-title">Jak číst projekci 2035 (fixní kapacity)</div>
+                <div class="guide-card-title">Jak číst projekci 2035 (školobory, validace a I&amp;W filtry)</div>
                 <p class="guide-card-body">
-                  Stres-test DA nepředpovídá administrativní rušení tříd – ukazuje, co by se stalo v roce 2035 při zachování dnešních kapacit oborů a preferencí uchazečů. Slouží jako systém včasného varování pro zřizovatele a vedení škol.
+                  Stres-test DA běží na úrovni jednotlivých školoborů (9. ročník: validace 2026 <em>r</em> = 0,999, MAE = 1,94 žáka na školu) pro 1. kolo při fixních kapacitách. Signál I&amp;W trendu JPZ chrání proti šumu malých vzorků (<em>n</em> &lt; 10) i skokům ze sloučení škol (|Δkapacita| ≥ 25 %).
                 </p>
               </div>
               <div class="guide-card">
