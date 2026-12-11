@@ -1,6 +1,8 @@
 import "./styles.css";
 import Graph from "graphology";
 import Sigma from "sigma";
+import type { Settings } from "sigma/settings";
+import type { NodeDisplayData, PartialButFor } from "sigma/types";
 import type { EChartsOption, SeriesOption } from "echarts";
 import type { ECharts } from "./echarts";
 import type {
@@ -1872,6 +1874,279 @@ function populateExplorerFieldSelect(school: SchoolRecord): void {
   if (clearEl) clearEl.hidden = currentField === "ALL";
 }
 
+type EgoLabelPos = "left" | "right" | "top" | "bottom";
+
+type EgoNodeDisplayData = PartialButFor<
+  NodeDisplayData,
+  "x" | "y" | "size" | "label" | "color"
+> & {
+  labelPos?: EgoLabelPos;
+  labelPrefix?: string;
+  labelSuffix?: string;
+  fullLabel?: string;
+  isCenter?: boolean;
+};
+
+function truncateCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string {
+  if (maxWidth <= 20) return "";
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let end = text.length;
+  while (end > 0 && ctx.measureText(`${text.slice(0, end)}…`).width > maxWidth) {
+    end--;
+  }
+  return end > 0 ? `${text.slice(0, end)}…` : "";
+}
+
+function formatFittingLabel(
+  ctx: CanvasRenderingContext2D,
+  prefix: string,
+  suffix: string,
+  maxWidth: number
+): string {
+  if (maxWidth <= 20) return "";
+  const full = `${prefix}${suffix}`;
+  if (ctx.measureText(full).width <= maxWidth) return full;
+  if (!suffix) return truncateCanvasText(ctx, prefix, maxWidth);
+
+  const suffixW = ctx.measureText(suffix).width;
+  const ellipsisW = ctx.measureText("…").width;
+  if (maxWidth <= suffixW + ellipsisW + 16) {
+    return truncateCanvasText(ctx, full, maxWidth);
+  }
+
+  const availPrefixW = maxWidth - suffixW;
+  let end = prefix.length;
+  while (
+    end > 0 &&
+    ctx.measureText(`${prefix.slice(0, end).trimEnd()}…`).width > availPrefixW
+  ) {
+    end--;
+  }
+  const trimmed = prefix.slice(0, end).replace(/[\s,.\-–—]+$/u, "");
+  return trimmed
+    ? `${trimmed}…${suffix}`
+    : truncateCanvasText(ctx, full, maxWidth);
+}
+
+function drawRoundedPill(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+const drawEgoNodeLabel: Settings["defaultDrawNodeLabel"] = (
+  context,
+  rawData,
+  settings
+) => {
+  const data = rawData as EgoNodeDisplayData;
+  if (!data.label) return;
+
+  context.save();
+  try {
+    const labelPos: EgoLabelPos = data.labelPos ?? "right";
+    const isCenter = Boolean(data.isCenter);
+    const size = isCenter ? settings.labelSize + 1 : settings.labelSize;
+    const weight = isCenter ? "600" : settings.labelWeight;
+    context.font = `${weight} ${size}px ${settings.labelFont}`;
+
+    const viewW = context.canvas.clientWidth || context.canvas.width;
+    const edgePad = 10;
+    const gap = 7;
+
+    let anchorX = data.x;
+    let anchorY = data.y;
+    let align: CanvasTextAlign = "left";
+    let baseline: CanvasTextBaseline = "middle";
+    let maxW = viewW - edgePad * 2;
+
+    if (labelPos === "left") {
+      anchorX = data.x - data.size - gap;
+      anchorY = data.y;
+      align = "right";
+      baseline = "middle";
+      maxW = anchorX - edgePad;
+    } else if (labelPos === "right") {
+      anchorX = data.x + data.size + gap;
+      anchorY = data.y;
+      align = "left";
+      baseline = "middle";
+      maxW = viewW - edgePad - anchorX;
+    } else if (labelPos === "top") {
+      anchorX = data.x;
+      anchorY = data.y - data.size - gap;
+      align = "center";
+      baseline = "bottom";
+      maxW = Math.min(280, viewW - edgePad * 2);
+    } else {
+      anchorX = data.x;
+      anchorY = data.y + data.size + gap;
+      align = "center";
+      baseline = "top";
+      maxW = Math.min(280, viewW - edgePad * 2);
+    }
+
+    const text =
+      typeof data.labelPrefix === "string"
+        ? formatFittingLabel(
+            context,
+            data.labelPrefix,
+            data.labelSuffix ?? "",
+            Math.max(48, maxW)
+          )
+        : truncateCanvasText(context, data.label, Math.max(48, maxW));
+    if (!text) return;
+
+    const textW = context.measureText(text).width;
+    if (labelPos === "top" || labelPos === "bottom") {
+      anchorX = Math.max(
+        edgePad + textW / 2,
+        Math.min(viewW - edgePad - textW / 2, anchorX)
+      );
+    }
+
+    context.textAlign = align;
+    context.textBaseline = baseline;
+
+    if (isCenter) {
+      const padX = 7;
+      const padY = 3;
+      const pillW = textW + padX * 2;
+      const pillH = size + padY * 2;
+      const pillX = anchorX - pillW / 2;
+      const pillY =
+        baseline === "bottom" ? anchorY - size - padY : anchorY - padY;
+
+      drawRoundedPill(context, pillX, pillY, pillW, pillH, 5);
+      context.fillStyle = "rgba(252, 252, 251, 0.94)";
+      context.fill();
+      context.strokeStyle = "#CBD5E1";
+      context.lineWidth = 1;
+      context.stroke();
+
+      context.textBaseline = "middle";
+      context.fillStyle = "#0F172A";
+      context.fillText(text, anchorX, pillY + pillH / 2);
+    } else {
+      context.lineJoin = "round";
+      context.lineWidth = 3.5;
+      context.strokeStyle = "rgba(252, 252, 251, 0.92)";
+      context.strokeText(text, anchorX, anchorY);
+
+      context.fillStyle = "#1E293B";
+      context.fillText(text, anchorX, anchorY);
+    }
+  } finally {
+    context.restore();
+  }
+};
+
+const drawEgoNodeHover: Settings["defaultDrawNodeHover"] = (
+  context,
+  rawData,
+  settings
+) => {
+  const data = rawData as EgoNodeDisplayData;
+  context.save();
+  try {
+    context.beginPath();
+    context.arc(data.x, data.y, data.size + 3, 0, Math.PI * 2);
+    context.strokeStyle = data.color;
+    context.lineWidth = 2;
+    context.stroke();
+
+    const rawText = data.fullLabel || data.label || "";
+    if (!rawText) return;
+
+    const viewW = context.canvas.clientWidth || context.canvas.width;
+    const viewH = context.canvas.clientHeight || context.canvas.height;
+    const size = settings.labelSize + 0.5;
+    context.font = `600 ${size}px ${settings.labelFont}`;
+
+    const text = truncateCanvasText(context, rawText, Math.max(80, viewW - 36));
+    if (!text) return;
+
+    const textW = context.measureText(text).width;
+    const padX = 8;
+    const padY = 5;
+    const boxW = textW + padX * 2;
+    const boxH = size + padY * 2;
+    const gap = 8;
+    const labelPos: EgoLabelPos = data.labelPos ?? "right";
+
+    let boxX = data.x + data.size + gap;
+    let boxY = data.y - boxH / 2;
+
+    if (labelPos === "left") {
+      if (data.x - data.size - gap - boxW < 8) {
+        const aboveY = data.y - data.size - gap - boxH;
+        boxY = aboveY >= 8 ? aboveY : data.y + data.size + gap;
+        boxX = data.x - boxW / 2;
+      } else {
+        boxX = data.x - data.size - gap - boxW;
+      }
+    } else if (labelPos === "right") {
+      if (data.x + data.size + gap + boxW > viewW - 8) {
+        const aboveY = data.y - data.size - gap - boxH;
+        boxY = aboveY >= 8 ? aboveY : data.y + data.size + gap;
+        boxX = data.x - boxW / 2;
+      } else {
+        boxX = data.x + data.size + gap;
+      }
+    } else if (labelPos === "top") {
+      boxX = data.x - boxW / 2;
+      boxY = data.y - data.size - gap - boxH;
+    } else {
+      boxX = data.x - boxW / 2;
+      boxY = data.y + data.size + gap;
+    }
+
+    boxX = Math.max(8, Math.min(viewW - boxW - 8, boxX));
+    boxY = Math.max(8, Math.min(viewH - boxH - 8, boxY));
+
+    drawRoundedPill(context, boxX, boxY, boxW, boxH, 6);
+    context.fillStyle = "#FFFFFF";
+    context.shadowColor = "rgba(15, 23, 42, 0.16)";
+    context.shadowBlur = 10;
+    context.shadowOffsetY = 2;
+    context.fill();
+
+    context.shadowColor = "transparent";
+    context.shadowBlur = 0;
+    context.shadowOffsetY = 0;
+    context.strokeStyle = "#CBD5E1";
+    context.lineWidth = 1;
+    context.stroke();
+
+    context.fillStyle = "#0F172A";
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    context.fillText(text, boxX + padX, boxY + boxH / 2);
+  } finally {
+    context.restore();
+  }
+};
+
 function renderExplorer(): void {
   if (!appData) return;
   const school = schoolById.get(selectedSchoolId) ?? appData.schools[0];
@@ -2041,13 +2316,8 @@ function renderExplorer(): void {
     currentField !== "ALL"
       ? `${shortLabel(school.n, 24)} · ${currentField}`
       : formatSchoolLabel(school, 28);
-  graph.addNode(school.id, {
-    label: centerLabel,
-    x: 0,
-    y: 0,
-    size: 16,
-    color: "#141B24",
-  });
+  const centerFullLabel =
+    currentField !== "ALL" ? `${school.n} · ${currentField}` : school.n;
 
   const maxW = Math.max(
     1,
@@ -2065,16 +2335,44 @@ function renderExplorer(): void {
   const onlyOut = topOut.filter((e) => !bothIds.has(e[1]));
   const mutual = [...bothIds];
 
+  const getMutualX = (idx: number): number =>
+    mutual.length === 1 ? 0 : -0.65 + (idx / (mutual.length - 1)) * 1.3;
+  const getMutualY = (idx: number): number => (idx % 2 === 0 ? 1.35 : -1.35);
+  const hasTopCenterMutual = mutual.some(
+    (_, idx) => getMutualY(idx) > 0 && Math.abs(getMutualX(idx)) < 0.2
+  );
+  const centerLabelPos: EgoLabelPos = hasTopCenterMutual ? "bottom" : "top";
+
+  graph.addNode(school.id, {
+    label: centerLabel,
+    labelPrefix: centerLabel,
+    labelSuffix: "",
+    fullLabel: centerFullLabel,
+    labelPos: centerLabelPos,
+    isCenter: true,
+    forceLabel: true,
+    x: 0,
+    y: 0,
+    size: 16,
+    color: "#141B24",
+  });
+
   onlyIn.forEach((e, idx) => {
     const id = e[0];
     if (placed.has(id)) return;
     placed.add(id);
     const nb = schoolById.get(id);
     const t = onlyIn.length === 1 ? 0 : -1 + (2 * idx) / (onlyIn.length - 1);
+    const name = nb ? nb.n : id;
+    const suffix = ` (${e[2]})`;
     graph.addNode(id, {
-      label: nb ? `${shortLabel(nb.n, 20)} (${e[2]})` : `${id} (${e[2]})`,
-      x: -1.15 - Math.sqrt(Math.max(0, 1 - 0.65 * t * t)) * 0.45,
-      y: t * 1.15,
+      label: `${name}${suffix}`,
+      labelPrefix: name,
+      labelSuffix: suffix,
+      fullLabel: `${name}${suffix}`,
+      labelPos: "left" as EgoLabelPos,
+      x: -0.82 - Math.sqrt(Math.max(0, 1 - 0.65 * t * t)) * 0.22,
+      y: t * 1.25,
       size: 6 + (e[2] / maxW) * 8,
       color: "#2B7A78",
     });
@@ -2086,10 +2384,16 @@ function renderExplorer(): void {
     placed.add(id);
     const nb = schoolById.get(id);
     const t = onlyOut.length === 1 ? 0 : -1 + (2 * idx) / (onlyOut.length - 1);
+    const name = nb ? nb.n : id;
+    const suffix = ` (${e[2]})`;
     graph.addNode(id, {
-      label: nb ? `${shortLabel(nb.n, 20)} (${e[2]})` : `${id} (${e[2]})`,
-      x: 1.15 + Math.sqrt(Math.max(0, 1 - 0.65 * t * t)) * 0.45,
-      y: t * 1.15,
+      label: `${name}${suffix}`,
+      labelPrefix: name,
+      labelSuffix: suffix,
+      fullLabel: `${name}${suffix}`,
+      labelPos: "right" as EgoLabelPos,
+      x: 0.82 + Math.sqrt(Math.max(0, 1 - 0.65 * t * t)) * 0.22,
+      y: t * 1.25,
       size: 6 + (e[2] / maxW) * 8,
       color: "#C85A32",
     });
@@ -2099,10 +2403,16 @@ function renderExplorer(): void {
     if (placed.has(id)) return;
     placed.add(id);
     const nb = schoolById.get(id);
-    const xPos = mutual.length === 1 ? 0 : -0.75 + (idx / (mutual.length - 1)) * 1.5;
-    const yPos = idx % 2 === 0 ? 1.28 : -1.28;
+    const xPos = getMutualX(idx);
+    const yPos = getMutualY(idx);
+    const name = nb ? nb.n : id;
+    const suffix = nb ? " (obousm.)" : "";
     graph.addNode(id, {
-      label: nb ? `${shortLabel(nb.n, 18)} (obousm.)` : id,
+      label: `${name}${suffix}`,
+      labelPrefix: name,
+      labelSuffix: suffix,
+      fullLabel: nb ? `${nb.n} (obousměrný tok)` : id,
+      labelPos: (yPos > 0 ? "top" : "bottom") as EgoLabelPos,
       x: xPos,
       y: yPos,
       size: 9.5,
@@ -2139,11 +2449,13 @@ function renderExplorer(): void {
         labelFont: "Inter, sans-serif",
         labelSize: 11,
         labelWeight: "500",
-        labelDensity: 0.45,
-        labelGridCellSize: 220,
-        labelRenderedSizeThreshold: 6,
-        stagePadding: 130,
+        labelDensity: 1,
+        labelGridCellSize: 24,
+        labelRenderedSizeThreshold: 0,
+        stagePadding: container.clientWidth < 520 ? 64 : 84,
         defaultEdgeType: "arrow",
+        defaultDrawNodeLabel: drawEgoNodeLabel,
+        defaultDrawNodeHover: drawEgoNodeHover,
       });
       if (!sigmaBound) {
         sigmaBound = true;
